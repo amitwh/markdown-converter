@@ -1,0 +1,64 @@
+{
+  "schema": 1,
+  "slug": "markdown-converter",
+  "name": "Markdown Converter",
+  "path": "markdown-converter",
+  "classification": "product",
+  "platform": "desktop",
+  "license_mode": "onprem",
+  "description": "Markdown editor and universal document converter with Pandoc.",
+  "subjects": [
+    "user",
+    "device",
+    "domain",
+    "subscriber"
+  ],
+  "stack": [
+    "electron",
+    "pandoc"
+  ],
+  "sdk": {
+    "language": "javascript",
+    "source": "sdks/javascript"
+  },
+  "call_home": {
+    "interval_hours": 24,
+    "grace_hours": 72
+  },
+  "env": {
+    "server_url": "LICENSING_SERVER_URL",
+    "app_slug": "LICENSING_APP_SLUG",
+    "public_key": "LICENSING_PUBLIC_KEY",
+    "serial_key": "LICENSING_KEY",
+    "api_key": "LICENSING_API_KEY"
+  },
+  "plans": [
+    {
+      "name": "Starter",
+      "description": "Small team rollout",
+      "seat_limit": 1,
+      "term_days": 365,
+      "billing_cycle": "annual",
+      "is_popular": false,
+      "sort_order": 10
+    },
+    {
+      "name": "Professional",
+      "description": "Standard commercial plan",
+      "seat_limit": 1,
+      "term_days": 365,
+      "billing_cycle": "annual",
+      "is_popular": true,
+      "sort_order": 20
+    },
+    {
+      "name": "Enterprise",
+      "description": "Unlimited seats, priority support",
+      "seat_limit": null,
+      "term_days": 365,
+      "billing_cycle": "annual",
+      "is_popular": false,
+      "sort_order": 30
+    }
+  ]
+}
