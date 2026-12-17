@@ -7,7 +7,8 @@
  * The generated `config.json` beside this file carries the app slug, server
  * URL, pinned RS256 public key and call-home cadence. Optional environment
  * overrides: LICENSING_SERVER_URL, LICENSING_APP_SLUG, LICENSING_PUBLIC_KEY,
- * LICENSING_KEY (serial), LICENSING_API_KEY (server-side), LICENSING_STORAGE_PATH.
+ * LICENSING_KEY (serial), LICENSING_API_KEY (server-side),
+ * LICENSING_CALL_HOME_ENFORCED (boolean), LICENSING_STORAGE_PATH.
  *
  *   const licensing = require('./lib/licensing')
  *   const state = await licensing.checkState()
@@ -19,6 +20,26 @@ const path = require('path')
 const { LicenseClient } = require('./sdk')
 
 const config = JSON.parse(fs.readFileSync(path.join(__dirname, 'config.json'), 'utf8'))
+
+function envBool(names) {
+  for (const name of names) {
+    const raw = process.env[name]
+    if (raw === undefined || !raw.trim()) continue
+    const value = raw.trim().toLowerCase()
+    if (['1', 'true', 'yes', 'on'].includes(value)) return true
+    if (['0', 'false', 'no', 'off'].includes(value)) return false
+  }
+  return undefined
+}
+
+const enforcedOverride = envBool([
+  'LICENSING_CALL_HOME_ENFORCED',
+  'CALL_HOME_ENFORCED',
+  'call_home.enforced',
+])
+if (enforcedOverride !== undefined) {
+  config.call_home = { ...(config.call_home || {}), enforced: enforcedOverride }
+}
 
 function resolved() {
   return {
