@@ -1,0 +1,24 @@
+{
+  "schema": 1,
+  "app_slug": "markdown-converter",
+  "server_url": "https://lic.concreteinfo.online",
+  "public_key": "-----BEGIN PUBLIC KEY-----\nMIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAtMUoKWni2OCr0JxD6loD\njMZm4moDTuwM1m749dtp/5Rg/TKLzEMIIrYvuO5ltRjybpi5tA4ZFGEem6bEnLOj\nC6HoxXSuuNEbidUz+3vE6Uq6Wp2B4ZAWu1+YxxBEbIU3V7fbBmuS0PS7Zr7yyySF\nrH6dUOm3/nybIqJQ7Iv8QwVBShxHy397i0i1XIOlsy2VqzZUUfuJoPd7VxoEgyqn\n5a8W8Mi78bbVhFlQuKdcg62s7H9j4aAtNrY9RaFDTICixIyc24tTE0ZOgnBU8UqT\nS91fVVEjqFCGZCTLcVWHuUOqG5+N/hin1FUOFdgIAFGJ9ACNk4UlLzbF4yLg7b3w\n0wIDAQAB\n-----END PUBLIC KEY-----\n",
+  "call_home": {
+    "interval_hours": 24,
+    "grace_hours": 72,
+    "enforced": false
+  },
+  "endpoints": {
+    "state": "/api/verify/state",
+    "v1_state": "/api/v1/licensing/state",
+    "bind": "/api/verify/bind",
+    "v1_bind": "/api/v1/licensing/bind"
+  },
+  "env": {
+    "server_url": "LICENSING_SERVER_URL",
+    "app_slug": "LICENSING_APP_SLUG",
+    "public_key": "LICENSING_PUBLIC_KEY",
+    "serial_key": "LICENSING_KEY",
+    "api_key": "LICENSING_API_KEY"
+  }
+}
