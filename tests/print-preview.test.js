@@ -118,4 +118,33 @@ describe('PrintPreview', () => {
     preview.open('<p>Hello World</p>');
     expect(preview._lastContent).toBe('<p>Hello World</p>');
   });
+
+  test('repeated open/print cycles send one do-print-with-options per click', () => {
+    const { PrintPreview } = require('../src/print-preview');
+    const { ipcRenderer } = require('electron');
+    ipcRenderer.send.mockClear();
+
+    const preview = new PrintPreview();
+    preview.open('<p>First</p>');
+    document.getElementById('print-execute').click();
+    preview.open('<p>Second</p>');
+    document.getElementById('print-execute').click();
+
+    expect(ipcRenderer.send).toHaveBeenCalledTimes(2);
+    expect(ipcRenderer.send).toHaveBeenCalledWith('do-print-with-options', expect.any(Object));
+  });
+
+  test('setupEventListeners does not accumulate duplicate listeners', () => {
+    const { PrintPreview } = require('../src/print-preview');
+    const { ipcRenderer } = require('electron');
+    ipcRenderer.send.mockClear();
+
+    const preview = new PrintPreview();
+    preview.setupEventListeners();
+    preview.setupEventListeners();
+    preview.open('<p>Once</p>');
+    document.getElementById('print-execute').click();
+
+    expect(ipcRenderer.send).toHaveBeenCalledTimes(1);
+  });
 });

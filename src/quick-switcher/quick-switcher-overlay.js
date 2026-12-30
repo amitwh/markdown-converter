@@ -56,13 +56,15 @@ function createQuickSwitcherOverlay(container, deps = {}) {
   let debounceTimer = null;
   let keyListener = null;
   let backdropListener = null;
+  let previousFocus = null;
+  let previousBodyOverflow = '';
 
   function buildDom() {
     const wrap = document.createElement('div');
     wrap.className = 'quick-switcher-wrap';
     wrap.innerHTML = `
       <div class="quick-switcher-backdrop"></div>
-      <div class="quick-switcher-modal" role="dialog" aria-label="Quick switcher">
+      <div class="quick-switcher-modal" role="dialog" aria-modal="true" aria-label="Quick switcher">
         <input class="quick-switcher-input" type="text" autocomplete="off" spellcheck="false"
           aria-label="Search files">
         <div class="quick-switcher-toolbar">
@@ -264,6 +266,12 @@ function createQuickSwitcherOverlay(container, deps = {}) {
       attachListeners();
     }
 
+    if (!open) {
+      previousFocus = document.activeElement;
+      previousBodyOverflow = document.body.style.overflow;
+      document.body.style.overflow = 'hidden';
+    }
+
     inputEl.value = '';
     workspaceToggleEl.setAttribute('aria-pressed', 'false');
     workspaceToggleEl.classList.remove('active');
@@ -275,11 +283,26 @@ function createQuickSwitcherOverlay(container, deps = {}) {
   }
 
   function hide() {
+    if (!open) {
+      if (modalEl) modalEl.classList.remove('open');
+      return;
+    }
     open = false;
     if (modalEl) modalEl.classList.remove('open');
+    document.body.style.overflow = previousBodyOverflow;
+    const restoreTarget = previousFocus;
+    previousFocus = null;
+    if (
+      restoreTarget &&
+      typeof restoreTarget.focus === 'function' &&
+      restoreTarget.isConnected !== false
+    ) {
+      restoreTarget.focus();
+    }
   }
 
   function destroy() {
+    if (open) hide();
     detachListeners();
     if (modalEl && modalEl.parentNode) modalEl.parentNode.removeChild(modalEl);
     modalEl = null;

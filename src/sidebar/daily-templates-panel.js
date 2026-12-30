@@ -1,3 +1,5 @@
+const { showFormDialog } = require('../renderer/prompt-dialog');
+
 /**
  * Sidebar panel: daily-note template gallery.
  *
@@ -114,30 +116,31 @@ function renderDailyTemplatesPanel(container, deps) {
     }
   }
 
-  function promptForName(defaultName) {
-    // Vanilla prompt is sufficient here — this is a small modal one-liner.
-    const answer = window.prompt('Template file name (.md added if missing):', defaultName);
-    if (typeof answer !== 'string') return null;
-    const trimmed = answer.trim();
-    if (!trimmed) return null;
-    return trimmed;
-  }
-
-  function promptForContent(defaultContent) {
-    const answer = window.prompt(
-      'Template body (use {date} and {weekday} as placeholders):',
-      defaultContent || '# {date} ({weekday})\n\n## Notes\n\n'
-    );
-    if (typeof answer !== 'string') return null;
-    return answer;
-  }
-
   newBtn.addEventListener('click', async () => {
     if (typeof saveTemplate !== 'function') return;
-    const name = promptForName('morning-pages.md');
+    const answer = await showFormDialog({
+      title: 'New Daily Template',
+      confirmLabel: 'Save',
+      fields: [
+        {
+          name: 'name',
+          label: 'Template file name (.md added if missing):',
+          type: 'text',
+          value: 'morning-pages.md',
+        },
+        {
+          name: 'content',
+          label: 'Template body (use {date} and {weekday} as placeholders):',
+          type: 'textarea',
+          value: '# {date} ({weekday})\n\n## Notes\n\n',
+          rows: 8,
+        },
+      ],
+    });
+    if (!answer) return;
+    const name = typeof answer.name === 'string' ? answer.name.trim() : '';
     if (!name) return;
-    const content = promptForContent('# {date} ({weekday})\n\n## Notes\n\n');
-    if (content === null) return;
+    const content = answer.content;
     setStatus('Saving…');
     try {
       await saveTemplate({ name, content });

@@ -669,6 +669,16 @@ body[data-app-theme] .modal-footer .danger {
   border-color: var(--cams-danger);
   color: #fff;
 }
+body[data-app-theme] .modal-body .btn-danger {
+  background: var(--cams-danger);
+  border-color: var(--cams-danger);
+  color: #fff;
+}
+body[data-app-theme] .modal-body .btn-danger:hover {
+  background: hsl(0, 84%, 52%);
+  border-color: hsl(0, 84%, 52%);
+  color: #fff;
+}
 body[data-app-theme] .modal :is(input, select, textarea):focus-visible,
 body[data-app-theme] .modal button:focus-visible {
   outline: 2px solid var(--cams-brand);
@@ -803,9 +813,27 @@ body[data-app-theme] .modal .form-row {
   align-items: center;
   gap: 10px;
 }
+body[data-app-theme] .modal .form-row:has(> button) {
+  grid-template-columns: minmax(0, 1fr) auto;
+}
 body[data-app-theme] .modal .form-row input,
 body[data-app-theme] .modal .form-row select {
   width: 100%;
+}
+body[data-app-theme] .modal .form-row > button {
+  justify-self: start;
+  min-height: 34px;
+  padding: 7px 14px;
+  border: 1px solid var(--modal-border);
+  border-radius: var(--cams-radius-md);
+  background: var(--modal-bg);
+  color: var(--modal-text);
+  font: 600 12.5px var(--cams-font-sans);
+  cursor: pointer;
+}
+body[data-app-theme] .modal .form-row > button:hover {
+  background: var(--modal-hover);
+  border-color: var(--modal-muted);
 }
 /* The operation panels fill the (now form-sized) PDF editor dialog; capping
    them separately left dead space beside the fields. */
@@ -1072,6 +1100,107 @@ body[data-app-theme] .ai-settings-dialog select {
   color: var(--modal-text);
   border: 1px solid var(--modal-border);
   border-radius: var(--cams-radius-md);
+}
+body[data-app-theme] .ai-settings-dialog {
+  font-family: var(--cams-font-sans);
+  gap: 12px;
+}
+body[data-app-theme] .ai-settings-dialog .btn {
+  flex: none;
+  min-height: 34px;
+  padding: 7px 15px;
+  border: 1px solid var(--modal-border);
+  border-radius: var(--cams-radius-md);
+  background: var(--modal-bg);
+  color: var(--modal-text);
+  font: 600 13px var(--cams-font-sans);
+  cursor: pointer;
+  transition:
+    background 140ms ease,
+    border-color 140ms ease;
+}
+body[data-app-theme] .ai-settings-dialog .btn:hover {
+  background: var(--modal-hover);
+  border-color: var(--modal-muted);
+}
+body[data-app-theme] .ai-settings-dialog .btn-primary {
+  background: var(--cams-brand);
+  border-color: var(--cams-brand);
+  color: #ffffff;
+}
+body[data-app-theme] .ai-settings-dialog .btn-primary:hover {
+  background: var(--cams-brand-dark);
+  border-color: var(--cams-brand-dark);
+}
+body[data-app-theme] .history-diff-dialog > .btn {
+  align-self: flex-end;
+}
+body[data-app-theme] .analytics-header {
+  border-bottom: 1px solid var(--modal-border);
+  padding: 18px 22px 14px;
+}
+body[data-app-theme] .analytics-header h2 {
+  font-size: 16px;
+  font-weight: 700;
+  letter-spacing: -0.015em;
+}
+body[data-app-theme] .analytics-close {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  border: none;
+  border-radius: var(--cams-radius-md);
+  background: transparent;
+  color: var(--modal-muted);
+  font-size: 0;
+}
+body[data-app-theme] .analytics-close:hover {
+  background: var(--modal-hover);
+  color: var(--modal-text);
+}
+body[data-app-theme] .analytics-close svg.lucide {
+  width: 18px;
+  height: 18px;
+}
+body[data-app-theme] .analytics-body {
+  padding: 16px 22px 22px;
+}
+body[data-app-theme] .analytics-section h3,
+body[data-app-theme] .analytics-label {
+  color: var(--modal-muted);
+}
+body[data-app-theme] .analytics-value {
+  color: var(--modal-text);
+}
+body[data-app-theme] .analytics-value small {
+  color: var(--modal-muted);
+}
+body[data-app-theme] .word-tag {
+  background: var(--modal-bg-2);
+  border: 1px solid var(--modal-border);
+  color: #3b4147;
+}
+body[data-app-theme] .print-preview-sidebar {
+  background: var(--modal-bg);
+  border-right: 1px solid var(--modal-border);
+  font-family: var(--cams-font-sans);
+}
+body[data-app-theme] .print-option-group label {
+  color: var(--modal-muted);
+  font-size: 12.5px;
+  font-weight: 600;
+}
+body[data-app-theme] .print-preview-content {
+  background: var(--modal-bg-2);
+}
+body[data-app-theme] .print-preview-content iframe {
+  background: #ffffff;
+  border: 1px solid var(--modal-border);
+  border-radius: 8px;
+  box-shadow: 0 2px 10px rgba(13, 11, 9, 0.08);
 }
 
 @media (max-width: 720px) {

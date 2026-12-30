@@ -11,7 +11,7 @@
  * a `.modal`-based dialog driven by ModalManager, folder pickers via the
  * existing generic `select-folder` / `folder-selected` IPC channels filtered by
  * a unique `type` per picker, and Process firing a fire-and-forget
- * `batch-pdf-operation` whose progress/completion arrive via `batch-progress`
+ * `batch-pdf-operation` whose progress/completion arrive via `pdf-batch-progress`
  * / `pdf-batch-complete` events sent by the `batch-pdf-operation` handler in
  * main.js (which delegates to src/main/PDFBatchOperations.js).
  *
@@ -274,6 +274,10 @@ function buildDialogDom() {
   modalEl.querySelector('#pdf-batch-cancel').addEventListener('click', hideDialog);
 
   modalManager = new window.ModalManager(modalEl);
+  modalEl.addEventListener('modal:close', () => {
+    clearStatus();
+    hideProgress();
+  });
 
   // Generic output-folder picker reply (shared with the batch converter's
   // input/output folder pickers) — filter by our own `type` so we only react
@@ -293,7 +297,7 @@ function buildDialogDom() {
 
   // Batch operation progress/completion (main.js: batch-pdf-operation handler,
   // delegating to runPDFBatchOperation() in src/main/PDFBatchOperations.js).
-  ipcRenderer.on('batch-progress', (event, { completed, failed, total, currentFile }) => {
+  ipcRenderer.on('pdf-batch-progress', (event, { completed, failed, total, currentFile }) => {
     if (!els.progress || els.progress.classList.contains('hidden')) return;
     const pct = total > 0 ? Math.round((completed / total) * 100) : 0;
     els.progressFill.style.width = `${pct}%`;
@@ -302,8 +306,10 @@ function buildDialogDom() {
       : `Processed ${completed}/${total}${failed ? ` (${failed} failed)` : ''}`;
   });
   ipcRenderer.on('pdf-batch-complete', (event, { success, completed, failed, total, error }) => {
+    const dialogOpen = !!(modalManager && modalManager.isOpen());
     runInFlight = false;
     hideProgress();
+    if (!dialogOpen) return;
     if (success) {
       showStatus(
         `Batch complete: ${completed}/${total} file(s) processed${failed ? ` (${failed} failed)` : ''}.`,

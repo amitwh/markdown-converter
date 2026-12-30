@@ -234,6 +234,27 @@ describe('ModalManager', () => {
       document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
       expect(manager.isOpen()).toBe(true);
     });
+
+    test('stacked modals: Escape closes only the top-most modal', () => {
+      const modalB = createModalElement('second-modal');
+      const managerB = new ModalManager(modalB);
+      manager.open();
+      managerB.open();
+
+      expect(modal.style.zIndex).toBe('201');
+      expect(modalB.style.zIndex).toBe('202');
+
+      document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+      expect(managerB.isOpen()).toBe(false);
+      expect(modalB.style.zIndex).toBe('');
+      expect(manager.isOpen()).toBe(true);
+
+      document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+      expect(manager.isOpen()).toBe(false);
+      expect(modal.style.zIndex).toBe('');
+
+      managerB.destroy();
+    });
   });
 
   // =========================================================

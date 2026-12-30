@@ -1,0 +1,269 @@
+/**
+ * AI Slop Checker dialog (src/renderer/ai-slop-dialog.js).
+ * Loaded after cams2-theme.css so the shared --modal-* / --cams-* tokens apply.
+ * Cards are fully bordered and tinted; no one-sided coloured borders or
+ * gradients are used.
+ */
+
+body[data-app-theme] .ai-slop-summary {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-bottom: 14px;
+  padding: 14px;
+  border: 1px solid var(--modal-border);
+  border-radius: var(--cams-radius-lg);
+  background: var(--modal-bg-2);
+}
+
+body[data-app-theme] .ai-slop-summary-cards {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+body[data-app-theme] .ai-slop-score {
+  display: inline-flex;
+  align-items: center;
+  padding: 5px 12px;
+  border-radius: 999px;
+  background: var(--cams-brand);
+  color: #ffffff;
+  font-family: var(--cams-font-sans);
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+}
+
+body[data-app-theme] .ai-slop-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px 10px;
+  border: 1px solid var(--modal-border);
+  border-radius: 999px;
+  font-family: var(--cams-font-sans);
+  font-size: 11.5px;
+  font-weight: 600;
+  line-height: 1.4;
+  white-space: nowrap;
+}
+
+body[data-app-theme] .ai-slop-pill--warning {
+  background: hsla(45, 93%, 47%, 0.14);
+  border-color: hsla(38, 92%, 44%, 0.32);
+  color: hsl(32, 80%, 30%);
+}
+
+body[data-app-theme] .ai-slop-pill--info {
+  background: hsla(199, 89%, 48%, 0.12);
+  border-color: hsla(199, 89%, 48%, 0.3);
+  color: hsl(205, 75%, 30%);
+}
+
+body[data-app-theme] .ai-slop-stats,
+body[data-app-theme] .ai-slop-provider-hint {
+  margin: 0;
+  font-family: var(--cams-font-sans);
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--modal-muted);
+}
+
+body[data-app-theme] .ai-slop-provider-hint--unavailable {
+  color: hsl(32, 80%, 32%);
+}
+
+body[data-app-theme] .ai-slop-status {
+  margin-bottom: 12px;
+  padding: 9px 12px;
+  border: 1px solid var(--modal-border);
+  border-radius: var(--cams-radius-md);
+  background: var(--modal-bg-2);
+  font-family: var(--cams-font-sans);
+  font-size: 12.5px;
+  line-height: 1.45;
+  color: var(--modal-text);
+}
+
+body[data-app-theme] .ai-slop-status--success {
+  background: hsla(160, 65%, 29%, 0.1);
+  border-color: hsla(160, 65%, 29%, 0.28);
+  color: hsl(160, 65%, 24%);
+}
+
+body[data-app-theme] .ai-slop-status--error {
+  background: hsla(0, 84%, 60%, 0.1);
+  border-color: hsla(0, 84%, 60%, 0.32);
+  color: hsl(0, 70%, 35%);
+}
+
+body[data-app-theme] .ai-slop-findings {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-height: 42vh;
+  overflow-y: auto;
+  padding-right: 2px;
+}
+
+body[data-app-theme] .ai-slop-empty {
+  margin: 0;
+  padding: 20px 16px;
+  border: 1px dashed var(--modal-border);
+  border-radius: var(--cams-radius-lg);
+  background: var(--modal-bg-2);
+  color: var(--modal-muted);
+  font-family: var(--cams-font-sans);
+  font-size: 13px;
+  text-align: center;
+}
+
+body[data-app-theme] .ai-slop-finding {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 11px 13px;
+  border: 1px solid var(--modal-border);
+  border-radius: var(--cams-radius-md);
+  background: var(--modal-bg);
+  cursor: pointer;
+  transition:
+    background 120ms ease,
+    border-color 120ms ease;
+}
+
+body[data-app-theme] .ai-slop-finding--warning {
+  background: hsla(45, 93%, 47%, 0.06);
+}
+
+body[data-app-theme] .ai-slop-finding--info {
+  background: hsla(199, 89%, 48%, 0.05);
+}
+
+body[data-app-theme] .ai-slop-finding:hover {
+  background: var(--modal-hover);
+  border-color: var(--cams-border-strong);
+}
+
+body[data-app-theme] .ai-slop-finding:focus-visible {
+  outline: 2px solid var(--cams-brand);
+  outline-offset: 2px;
+}
+
+body[data-app-theme] .ai-slop-finding-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+body[data-app-theme] .ai-slop-rule {
+  font-family: var(--cams-font-mono);
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--modal-text);
+}
+
+body[data-app-theme] .ai-slop-location {
+  margin-left: auto;
+  font-family: var(--cams-font-mono);
+  font-size: 11.5px;
+  color: var(--modal-muted);
+}
+
+body[data-app-theme] .ai-slop-match {
+  align-self: flex-start;
+  max-width: 100%;
+  padding: 2px 6px;
+  border: 1px solid var(--modal-border);
+  border-radius: var(--cams-radius-sm);
+  background: var(--modal-bg-2);
+  color: var(--modal-text);
+  font-family: var(--cams-font-mono);
+  font-size: 12px;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+body[data-app-theme] .ai-slop-message,
+body[data-app-theme] .ai-slop-suggestion {
+  margin: 0;
+  font-family: var(--cams-font-sans);
+  font-size: 12.5px;
+  line-height: 1.45;
+  color: var(--modal-text);
+}
+
+body[data-app-theme] .ai-slop-suggestion {
+  color: var(--modal-muted);
+}
+
+body[data-app-theme] .ai-slop-preview {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-top: 16px;
+  padding: 14px;
+  border: 1px solid var(--modal-border);
+  border-radius: var(--cams-radius-lg);
+  background: var(--modal-bg-2);
+}
+
+body[data-app-theme] .ai-slop-preview-title {
+  margin: 0;
+  font-family: var(--cams-font-sans);
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--modal-text);
+}
+
+body[data-app-theme] .modal-body .ai-slop-preview-text {
+  width: 100%;
+  min-height: 180px;
+  max-height: 40vh;
+  padding: 10px 12px;
+  border: 1px solid var(--modal-border);
+  border-radius: var(--cams-radius-md);
+  background: var(--modal-input);
+  color: var(--modal-text);
+  font-family: var(--cams-font-mono);
+  font-size: 12.5px;
+  line-height: 1.5;
+  overflow-y: auto;
+  resize: vertical;
+}
+
+body[data-app-theme] .ai-slop-preview-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+body[data-app-theme] .ai-slop-dialog-content .btn:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+@media (max-width: 720px) {
+  body[data-app-theme] .ai-slop-summary-cards {
+    align-items: flex-start;
+  }
+
+  body[data-app-theme] .ai-slop-location {
+    margin-left: 0;
+  }
+
+  body[data-app-theme] .ai-slop-findings {
+    max-height: none;
+  }
+
+  body[data-app-theme] .ai-slop-preview-actions {
+    justify-content: stretch;
+  }
+
+  body[data-app-theme] .ai-slop-preview-actions .btn {
+    flex: 1 1 auto;
+  }
+}

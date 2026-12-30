@@ -70,7 +70,7 @@ function buildDialogFixture(format = 'pdf') {
           <option value="margin=2in">2in</option>
           <option value="custom">Custom</option>
         </select>
-        <input type="text" id="custom-geometry" style="display: none" />
+        <input type="text" id="custom-geometry" class="hidden" />
       </div>
       <div class="export-section revealjs-only">
         <select id="reveal-theme"><option value="black">black</option><option value="white">white</option></select>
@@ -87,8 +87,8 @@ function buildDialogFixture(format = 'pdf') {
           <option value="default">Default</option>
           <option value="custom">Custom</option>
         </select>
-        <input type="file" id="template-file-input" style="display: none" />
-        <input type="text" id="custom-template-path" style="display: none" />
+        <input type="file" id="template-file-input" class="hidden" />
+        <input type="text" id="custom-template-path" class="hidden" />
         <div class="metadata-container"></div>
         <input type="checkbox" id="export-toc" />
         <input type="number" id="export-toc-depth" value="3" min="1" max="6" />
@@ -109,7 +109,7 @@ function buildDialogFixture(format = 'pdf') {
           <option value="portrait">Portrait</option>
           <option value="landscape">Landscape</option>
         </select>
-        <div id="custom-page-size" style="display: none">
+        <div id="custom-page-size" class="hidden">
           <input type="text" id="custom-width" />
           <input type="text" id="custom-height" />
         </div>
@@ -168,6 +168,23 @@ function rows() {
   return Array.from(document.querySelectorAll('#preset-dropdown-list .preset-row'));
 }
 
+function promptDialog() {
+  return document.querySelector('.modal-content.small')?.closest('.modal') || null;
+}
+
+function submitPrompt(value) {
+  const modal = promptDialog();
+  if (!modal) throw new Error('prompt dialog is not open');
+  modal.querySelector('.modal-body input').value = value;
+  modal.querySelector('.modal-footer .btn-primary').click();
+}
+
+function cancelPrompt() {
+  const modal = promptDialog();
+  if (!modal) throw new Error('prompt dialog is not open');
+  modal.querySelector('.modal-footer .btn-secondary').click();
+}
+
 describe('Export presets dialog', () => {
   let notify;
 
@@ -188,6 +205,7 @@ describe('Export presets dialog', () => {
       expect(rows()).toHaveLength(2);
       expect(rows()[0].textContent).toContain('Book PDF');
       expect(rows()[0].querySelector('.preset-delete')).not.toBeNull();
+      expect(rows()[0].querySelector('.preset-delete i[data-lucide="x"]')).not.toBeNull();
       expect(rows()[1].textContent).toContain('Quick HTML');
     });
 
@@ -237,7 +255,7 @@ describe('Export presets dialog', () => {
       expect(document.getElementById('custom-template-path').value).toBe(
         '/home/user/templates/book.tex'
       );
-      expect(document.getElementById('custom-template-path').style.display).toBe('block');
+      expect(document.getElementById('custom-template-path').classList.contains('hidden')).toBe(false);
       // Metadata rows rebuilt from the preset
       const keys = Array.from(document.querySelectorAll('.metadata-key')).map((i) => i.value);
       const values = Array.from(document.querySelectorAll('.metadata-value')).map((i) => i.value);
@@ -252,12 +270,12 @@ describe('Export presets dialog', () => {
       expect(document.getElementById('pdf-engine').value).toBe('lualatex');
       expect(document.getElementById('pdf-geometry').value).toBe('custom');
       expect(document.getElementById('custom-geometry').value).toBe('margin=2.5cm');
-      expect(document.getElementById('custom-geometry').style.display).toBe('block');
+      expect(document.getElementById('custom-geometry').classList.contains('hidden')).toBe(false);
       // Bibliography
       expect(document.getElementById('bibliography-file').value).toBe('/refs.bib');
       // Page setup
       expect(document.getElementById('page-size').value).toBe('custom');
-      expect(document.getElementById('custom-page-size').style.display).toBe('block');
+      expect(document.getElementById('custom-page-size').classList.contains('hidden')).toBe(false);
       expect(document.getElementById('custom-width').value).toBe('210mm');
       expect(document.getElementById('custom-height').value).toBe('297mm');
       expect(document.getElementById('page-orientation').value).toBe('landscape');
@@ -318,7 +336,6 @@ describe('Export presets dialog', () => {
       mockInvoke([]);
       await refreshExportPresets();
       await flush();
-      jest.spyOn(window, 'prompt').mockReturnValue('My Preset');
 
       // Configure the dialog the way a user would before saving.
       document.getElementById('advanced-export-toggle').checked = true;
@@ -327,6 +344,7 @@ describe('Export presets dialog', () => {
       document.getElementById('page-size').value = 'letter';
 
       document.getElementById('save-preset-btn').click();
+      submitPrompt('My Preset');
       await flush();
 
       expect(ipcRenderer.invoke).toHaveBeenCalledWith(
@@ -355,9 +373,9 @@ describe('Export presets dialog', () => {
       });
       await refreshExportPresets();
       await flush();
-      jest.spyOn(window, 'prompt').mockReturnValue('My Preset');
 
       document.getElementById('save-preset-btn').click();
+      submitPrompt('My Preset');
       await flush();
 
       expect(rows()).toHaveLength(1);
@@ -369,9 +387,9 @@ describe('Export presets dialog', () => {
       await refreshExportPresets();
       await flush();
       rows()[0].querySelector('.preset-row-select').click();
-      jest.spyOn(window, 'prompt').mockReturnValue('Book PDF v2');
 
       document.getElementById('save-preset-btn').click();
+      submitPrompt('Book PDF v2');
       await flush();
 
       const saved = ipcRenderer.invoke.mock.calls.find((c) => c[0] === 'save-export-preset')[1];
@@ -383,9 +401,9 @@ describe('Export presets dialog', () => {
       mockInvoke([]);
       await refreshExportPresets();
       await flush();
-      jest.spyOn(window, 'prompt').mockReturnValue(null);
 
       document.getElementById('save-preset-btn').click();
+      cancelPrompt();
       await flush();
 
       expect(ipcRenderer.invoke).toHaveBeenCalledTimes(1); // only the initial get
@@ -396,9 +414,9 @@ describe('Export presets dialog', () => {
       mockInvoke([]);
       await refreshExportPresets();
       await flush();
-      jest.spyOn(window, 'prompt').mockReturnValue('   ');
 
       document.getElementById('save-preset-btn').click();
+      submitPrompt('   ');
       await flush();
 
       expect(ipcRenderer.invoke).toHaveBeenCalledTimes(1);
@@ -411,9 +429,9 @@ describe('Export presets dialog', () => {
       );
       await refreshExportPresets();
       await flush();
-      jest.spyOn(window, 'prompt').mockReturnValue('My Preset');
 
       document.getElementById('save-preset-btn').click();
+      submitPrompt('My Preset');
       await flush();
 
       expect(notify).toHaveBeenCalledWith('Failed to save preset. Please try again.', 'warning');
@@ -516,7 +534,7 @@ describe('Export presets dialog', () => {
       initExportPresets({ notify });
       applyPresetToDialog({ options: captured });
       expect(document.getElementById('pdf-geometry').value).toBe('margin=2in');
-      expect(document.getElementById('custom-geometry').style.display).toBe('none');
+      expect(document.getElementById('custom-geometry').classList.contains('hidden')).toBe(true);
     });
 
     it('captures basic mode without any advanced keys leaking in', () => {
@@ -631,7 +649,6 @@ describe('Export presets dialog', () => {
     it('skips gracefully on a malformed legacy blob without breaking dialog init', async () => {
       mockStoredValue('{"Quick HTML": not valid json');
       const errorSpy = jest.spyOn(console, 'error').mockImplementation(() => {});
-      jest.spyOn(window, 'prompt').mockReturnValue(null);
 
       initExportPresets({ notify });
       await flush();
@@ -641,8 +658,9 @@ describe('Export presets dialog', () => {
       expect(jest.mocked(window.Storage.prototype.removeItem)).not.toHaveBeenCalled();
       expect(errorSpy).toHaveBeenCalled();
 
-      // Dialog init unaffected: the save button still works.
+      // Dialog init unaffected: the save button still opens its prompt.
       document.getElementById('save-preset-btn').click();
+      cancelPrompt();
       await flush();
       expect(ipcRenderer.invoke).toHaveBeenCalledTimes(0);
       expect(notify).not.toHaveBeenCalled();

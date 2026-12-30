@@ -100,6 +100,23 @@ describe('Document Compare dialog', () => {
 
       expect(statusText()).toContain('Error reading file');
     });
+
+    it('clears status and result when closed through the modal close button', async () => {
+      ipcRenderer.invoke.mockImplementation(() => 'same\ncontent');
+      document.getElementById('compare-file-a-input').value = '/a.md';
+      document.getElementById('compare-file-b-input').value = '/b.md';
+      clickCompare();
+      await flush();
+      expect(statusText()).toBe('Files are identical.');
+
+      document.querySelector('#document-compare-dialog .modal-close').click();
+
+      expect(statusText()).toBe('');
+      expect(document.getElementById('compare-status-message').classList.contains('hidden')).toBe(
+        true
+      );
+      expect(document.getElementById('compare-result').classList.contains('hidden')).toBe(true);
+    });
   });
 
   describe('git HEAD mode', () => {

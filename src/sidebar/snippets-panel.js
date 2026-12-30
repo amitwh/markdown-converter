@@ -1,3 +1,5 @@
+const { showFormDialog } = require('../renderer/prompt-dialog');
+
 function renderSnippetsPanel(container, { getSnippets, saveSnippet, deleteSnippet, onInsert }) {
   container.innerHTML = `
         <div class="snippets-panel">
@@ -67,12 +69,26 @@ function renderSnippetsPanel(container, { getSnippets, saveSnippet, deleteSnippe
     .getElementById('snippets-search')
     ?.addEventListener('input', (e) => renderList(e.target.value));
 
-  document.getElementById('snippets-add')?.addEventListener('click', () => {
-    const name = prompt('Snippet name:');
-    if (!name) return;
-    const language = prompt('Language (e.g., javascript, python, html):') || 'text';
-    const code = prompt('Paste your code snippet:');
-    if (!code) return;
+  document.getElementById('snippets-add')?.addEventListener('click', async () => {
+    const answer = await showFormDialog({
+      title: 'Add Snippet',
+      confirmLabel: 'Save',
+      fields: [
+        { name: 'name', label: 'Snippet name:', type: 'text', value: '' },
+        {
+          name: 'language',
+          label: 'Language (e.g., javascript, python, html):',
+          type: 'text',
+          value: 'text',
+        },
+        { name: 'code', label: 'Code:', type: 'textarea', value: '', rows: 8 },
+      ],
+    });
+    if (!answer) return;
+    const name = answer.name;
+    const language = answer.language || 'text';
+    const code = answer.code;
+    if (!name || !code) return;
 
     saveSnippet({ id: Date.now().toString(), name, language, code }).then(() => loadSnippets());
   });

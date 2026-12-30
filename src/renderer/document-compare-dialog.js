@@ -126,6 +126,10 @@ function buildDialogDom() {
   els.cancelBtn.addEventListener('click', hideDialog);
 
   modalManager = new window.ModalManager(modalEl);
+  modalEl.addEventListener('modal:close', () => {
+    clearStatus();
+    clearResult();
+  });
 }
 
 function ensureDialog() {

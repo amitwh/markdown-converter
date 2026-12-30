@@ -277,6 +277,7 @@ const ALLOWED_RECEIVE_CHANNELS = [
   'show-table-generator',
   'show-pdf-editor-dialog',
   'show-document-compare',
+  'show-ai-slop-checker',
 
   // Converter dialogs
   'show-image-converter',
@@ -290,6 +291,7 @@ const ALLOWED_RECEIVE_CHANNELS = [
   'conversion-status',
   'conversion-complete',
   'batch-progress',
+  'pdf-batch-progress',
   'image-conversion-complete',
   'audio-conversion-complete',
   'video-conversion-complete',

@@ -109,6 +109,8 @@ class ModalManager {
   }
 
   #handleKeydown(e) {
+    // Only the top-most open modal handles Escape and focus trapping.
+    if (ModalManager.#openModals[ModalManager.#openModals.length - 1] !== this) return;
     if (e.key === 'Escape' && this.#options.closeOnEscape) {
       e.preventDefault();
       this.close();
@@ -124,6 +126,8 @@ class ModalManager {
 
     // Track open modals
     ModalManager.#openModals.push(this);
+    // Stack above already-open modals (base matches css/modal.css: 201).
+    this.#modal.style.zIndex = String(201 + ModalManager.#openModals.length - 1);
 
     // Show modal: remove hidden first, force a reflow so the browser
     // records opacity:0 as the start state, then add 'open' to trigger
@@ -172,6 +176,7 @@ class ModalManager {
 
     // Start hide transition
     this.#modal.classList.remove('open');
+    this.#modal.style.zIndex = '';
     this.#isOpen = false;
 
     // Re-add 'hidden' after the CSS transition completes so the modal

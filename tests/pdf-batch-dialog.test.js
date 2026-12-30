@@ -21,7 +21,7 @@ require('../src/utils/ModalManager'); // sets window.ModalManager for the dialog
 const { ipcRenderer } = require('electron');
 const { showPdfBatchDialog } = require('../src/renderer/pdf-batch-dialog');
 
-// Captures the listeners the dialog registers (folder-selected, batch-progress,
+// Captures the listeners the dialog registers (folder-selected, pdf-batch-progress,
 // pdf-batch-complete) so tests can fire them like the main process would.
 const listeners = {};
 ipcRenderer.on.mockImplementation((channel, callback) => {
@@ -398,14 +398,17 @@ describe('PDF batch operations dialog', () => {
       ).toHaveLength(2);
     });
 
-    it('updates the progress bar from batch-progress events', () => {
+    it('updates the progress bar from pdf-batch-progress events', () => {
       openDialog();
       selectBatchType('operation');
       selectOperation('compress');
       setFolders();
       clickProcess();
 
-      listeners['batch-progress']({}, { completed: 1, failed: 0, total: 3, currentFile: 'a.pdf' });
+      listeners['pdf-batch-progress'](
+        {},
+        { completed: 1, failed: 0, total: 3, currentFile: 'a.pdf' }
+      );
 
       const fill = document.getElementById('pdf-batch-progress-fill');
       expect(fill.style.width).toBe('33%');
@@ -467,10 +470,38 @@ describe('PDF batch operations dialog', () => {
       selectBatchType('operation');
       selectOperation('compress');
 
-      listeners['batch-progress']({}, { completed: 1, failed: 0, total: 3, currentFile: 'a.pdf' });
+      listeners['pdf-batch-progress'](
+        {},
+        { completed: 1, failed: 0, total: 3, currentFile: 'a.pdf' }
+      );
 
       // Still the reset value — the event was ignored because no run is active.
       expect(document.getElementById('pdf-batch-progress-fill').style.width).toBe('0%');
+    });
+
+    it('clears status/progress on every close path and ignores completion after close', () => {
+      openDialog();
+      selectBatchType('operation');
+      selectOperation('compress');
+      setFolders();
+      clickProcess();
+      listeners['pdf-batch-progress'](
+        {},
+        { completed: 1, failed: 0, total: 3, currentFile: 'a.pdf' }
+      );
+      expect(document.getElementById('pdf-batch-progress').classList.contains('hidden')).toBe(
+        false
+      );
+
+      document.querySelector('#pdf-batch-dialog .modal-close').click();
+      expect(document.getElementById('pdf-batch-progress').classList.contains('hidden')).toBe(true);
+      expect(statusText()).toBe('');
+
+      listeners['pdf-batch-complete'](
+        {},
+        { success: true, completed: 3, failed: 0, total: 3, outputFolder: '/batch/out' }
+      );
+      expect(statusText()).toBe('');
     });
   });
 
