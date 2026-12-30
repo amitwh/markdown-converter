@@ -101,7 +101,28 @@
     "nth-check": "^2.1.1",
     "lodash.pick": "npm:lodash@^4.17.21",
     "lodash-es": "^4.18.1",
-    "lodash": "^4.17.21"
+    "lodash": "^4.17.21",
+    "cross-spawn": "^7.1.2",
+    "es-toolkit": "^1.54.0",
+    "semver": "^7.8.6",
+    "ws": "^8.23.4",
+    "tar": "^8.2.3",
+    "parse5": "^8.1.1",
+    "minimatch": "^11.0.31",
+    "glob": "^15.0.20",
+    "@electron/asar": {
+      "minimatch": "^3.1.5",
+      "glob": "^7.2.3"
+    },
+    "dir-compare": {
+      "minimatch": "^3.1.5"
+    },
+    "filelist": {
+      "minimatch": "^5.1.9"
+    },
+    "rimraf": {
+      "glob": "^7.2.3"
+    }
   },
   "allowScripts": {
     "ffmpeg-static": true
