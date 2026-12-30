@@ -11,6 +11,8 @@
  * @module DailyNotesTemplates
  */
 
+const { isValidTemplateName, safeJoinWithin } = require('./PathGuards');
+
 /** Title-case a name. "morning-pages.md" → "Morning Pages". */
 function labelFor(filename) {
   if (typeof filename !== 'string' || filename.length === 0) return '';
@@ -53,21 +55,26 @@ function listTemplates({ dir, fs, pathUtil }) {
 }
 
 /** Write a new template file. Returns the saved entry. */
-function saveTemplate({ dir, name, content, fs, pathUtil }) {
+function saveTemplate({ dir, name, content, fs }) {
   if (!dir) throw new Error('DailyNotesTemplates: dir is required');
   if (!name || typeof name !== 'string') throw new Error('name is required');
+  if (!isValidTemplateName(name)) throw new Error('Invalid template name');
   if (!/\.md$/i.test(name)) name = `${name}.md`;
   fs.mkdirSync(dir, { recursive: true });
-  const fullPath = pathUtil.join(dir, name);
+  const fullPath = safeJoinWithin(dir, name);
+  if (!fullPath) throw new Error('Invalid template path');
   fs.writeFileSync(fullPath, String(content || ''), 'utf-8');
   return { name, label: labelFor(name), content: String(content || '') };
 }
 
 /** Delete a template file. Returns true if removed. */
-function deleteTemplate({ dir, name, fs, pathUtil }) {
+function deleteTemplate({ dir, name, fs }) {
   if (!dir || !name) return false;
+  if (!isValidTemplateName(name)) return false;
+  const fullPath = safeJoinWithin(dir, name);
+  if (!fullPath) return false;
   try {
-    fs.unlinkSync(pathUtil.join(dir, name));
+    fs.unlinkSync(fullPath);
     return true;
   } catch (err) {
     if (err.code === 'ENOENT') return false;

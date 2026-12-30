@@ -10,6 +10,7 @@ const {
 } = require('@codemirror/view');
 const { EditorState, Compartment } = require('@codemirror/state');
 const { markdown, markdownLanguage } = require('@codemirror/lang-markdown');
+const { richTextDecorations } = require('../renderer/rich-text-decorations');
 // Language extensions loaded lazily on first use
 let _javascript, _html, _css, _json, _python;
 const { defaultKeymap, history, historyKeymap, indentWithTab } = require('@codemirror/commands');
@@ -126,6 +127,7 @@ function createEditor(parentElement, options = {}) {
 
   const extensions = [
     markdown({ base: markdownLanguage }),
+    richTextDecorations,
     history(),
     drawSelection(),
     highlightActiveLine(),

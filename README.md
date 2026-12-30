@@ -30,6 +30,36 @@ A powerful cross-platform Markdown editor and document converter powered by Pand
 - **Auto-save** - Automatic saving every 30 seconds
 - **Math support** - KaTeX integration for mathematical expressions
 
+#### Rich text syntax
+
+Inline formatting is rendered in the preview and styled live in the editor:
+
+- `==highlight==` - soft yellow highlight
+- `[text]{.red}` - coloured text using a palette name: `red`, `orange`, `yellow`, `green`, `blue`, `purple`, or `gray` (case-insensitive)
+- `[text]{color=#e5461f}` - custom text colour using a `#rgb` or `#rrggbb` hex value
+- `~subscript~` and `^superscript^` - subscript and superscript (single tildes; `~~text~~` remains strikethrough)
+- `++underline++` - underlined text
+- `<kbd>Ctrl</kbd>` - keyboard key styling
+
+Block syntax:
+
+- `- [ ] task` / `- [x] done` - GFM task list items. Preview checkboxes are interactive: clicking one toggles the matching source marker (`[ ]` ↔ `[x]`) and re-renders the preview.
+- `:::note` … `:::` - callout blocks in five types: `note`, `tip`, `warning`, `danger`, and `info`.
+
+The toolbar adds **Highlight**, **Underline**, **Subscript**, **Superscript**, **Inline keyboard**, **Text colour** (palette plus custom hex picker), **Emoji** picker, **Callout** picker (Note, Tip, Warning, Danger, Info), and **Task list** buttons, plus **Table Editor** in the insert group.
+
+#### Table Editor
+
+- **Table Editor** (toolbar) - build a markdown table interactively: set rows (1–30) and columns (1–12), edit cells in an accessible grid, toggle the header row, choose left/center/right alignment, preview the GFM markdown live, and insert the table at the cursor.
+
+#### Images
+
+- **Insert Image** (toolbar) - pick a local image file or paste an image URL, add alt text and an optional caption, and choose max width (16–4000 px, default 1200), quality (1–100), and output format (`auto`, WebP, PNG, JPEG). Files show a preview thumbnail and are resized down (never upscaled) and compressed with `sharp` into an `assets/` folder next to the document; URLs are inserted directly.
+- **Paste or drop** - pasted or dropped images are saved into `assets/` and embedded with the file name (without extension) as alt text.
+- **Animated images** - animated GIF and WebP files keep their original bytes when the format is `auto`; converting them to another format is rejected with a clear message.
+- **Sizing and captions** - `![alt](path){width=400}` sets the rendered width, `![alt](path){caption="Figure 1"}` wraps the image in a captioned figure, and both can be combined: `{width=400 caption="Figure 1"}`.
+- **Preview** - all preview images load lazily (`loading="lazy"`, `decoding="async"`); clicking an image opens a fullscreen zoom lightbox (close with click, Esc, or the close button).
+
 ### PDF Viewer & Editor
 
 - **Built-in PDF viewer** - Open and view PDF files directly in the app

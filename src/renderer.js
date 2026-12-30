@@ -7,6 +7,20 @@ const { ipcRenderer, webUtils } = require('electron');
 const { AutosaveController } = require('./renderer/autosave-client');
 const writingStats = require('./utils/writing-stats');
 const { mountFootnotePreview } = require('./renderer/footnote-preview');
+const {
+  richExtensions,
+  richImageRenderer,
+  DOMPURIFY_CONFIG,
+  installRichSanitizerHooks,
+  COLOR_PALETTE,
+  isValidHexColor,
+} = require('./markdown/rich-extensions');
+const {
+  CALLOUT_TYPES,
+  getTaskToggleEdit,
+  buildMarkdownTable,
+  buildCallout,
+} = require('./markdown/rich-blocks');
 
 // Renderer-side autosave controller. The TabManager calls into this when a
 // tab becomes dirty so the current buffer is periodically persisted under
@@ -19,6 +33,7 @@ const marked = require('marked');
 const { markedHighlight } = require('marked-highlight');
 const createDOMPurify = require('dompurify');
 const DOMPurify = createDOMPurify(window);
+installRichSanitizerHooks(DOMPurify);
 const hljs = require('highlight.js');
 const { createEditor } = require('./editor/codemirror-setup');
 const { undo, redo } = require('@codemirror/commands');
@@ -309,6 +324,11 @@ marked.use({
 const markedFootnote = require('marked-footnote');
 marked.use(markedFootnote());
 
+// Rich text inline syntax: ==highlight==, [text]{.red|color=#hex}, ~sub~, ^sup^, ++underline++,
+// and image width/caption attributes. The renderer hook adds lazy loading and
+// safe src handling to every preview image (plain markdown images included).
+marked.use({ extensions: richExtensions, renderer: richImageRenderer });
+
 // Admonitions support (:::note, :::warning, :::tip, :::danger, :::info)
 marked.use({
   extensions: [
@@ -447,6 +467,123 @@ function scopeCSS(cssText, scopeSelector) {
 
 // Module-level reference set by DOMContentLoaded after sidebar registration
 const outlinePanelContainer = null;
+
+// Curated emoji set for the toolbar emoji picker (~100 common symbols).
+const RICH_EMOJI = [
+  '😀',
+  '😃',
+  '😄',
+  '😁',
+  '😆',
+  '😅',
+  '😂',
+  '🤣',
+  '😊',
+  '😇',
+  '🙂',
+  '😉',
+  '😍',
+  '🥰',
+  '😘',
+  '😋',
+  '😎',
+  '🤩',
+  '🥳',
+  '😏',
+  '😌',
+  '😔',
+  '😢',
+  '😭',
+  '😤',
+  '😡',
+  '🤔',
+  '🤷',
+  '🤦',
+  '🤯',
+  '👍',
+  '👎',
+  '👌',
+  '✌️',
+  '🤞',
+  '🤟',
+  '🤘',
+  '👏',
+  '🙌',
+  '🙏',
+  '💪',
+  '👋',
+  '🖐️',
+  '✋',
+  '👊',
+  '🤝',
+  '📌',
+  '📎',
+  '📝',
+  '📖',
+  '📚',
+  '📅',
+  '📆',
+  '✅',
+  '❌',
+  '⚠️',
+  '❗',
+  '❓',
+  '💡',
+  '🔥',
+  '⭐',
+  '✨',
+  '🎉',
+  '🎯',
+  '🚀',
+  '💻',
+  '🖥️',
+  '📱',
+  '🔧',
+  '🔨',
+  '⚙️',
+  '📊',
+  '📈',
+  '📉',
+  '💰',
+  '📧',
+  '📁',
+  '📂',
+  '🔒',
+  '🔑',
+  '🔍',
+  '⏰',
+  '⌛',
+  '🧠',
+  '❤️',
+  '💯',
+  '➡️',
+  '⬅️',
+  '⬆️',
+  '⬇️',
+  '✔️',
+  '✖️',
+  '➕',
+  '➖',
+  '➗',
+  '🟢',
+  '🟡',
+  '🔴',
+  '🔵',
+  '⚪',
+  '⚫',
+  '🟠',
+  '🟣',
+  '💬',
+];
+
+// Enable GFM task list checkboxes in a rendered preview so clicks can toggle
+// the matching source line. The stored sanitized HTML is left untouched.
+function enableTaskListCheckboxes(root) {
+  if (!root) return;
+  root.querySelectorAll('li input[type="checkbox"]').forEach((box) => {
+    box.disabled = false;
+  });
+}
 
 // Tab Management
 class TabManager {
@@ -1042,7 +1179,7 @@ class TabManager {
           console.error('[_renderPreview] marked.parse returned a Promise! Need to await it.');
           return;
         }
-        sanitizedHtml = DOMPurify.sanitize(html);
+        sanitizedHtml = DOMPurify.sanitize(html, DOMPURIFY_CONFIG);
         // Add to cache and maintain cache size limit (100 entries)
         this.previewCache.set(contentHash, sanitizedHtml);
         if (this.previewCache.size > 100) {
@@ -1093,6 +1230,9 @@ class TabManager {
       if (sanitizedHtml.indexOf('[[') !== -1) {
         preview.innerHTML = renderWikiLinksInHtml(sanitizedHtml);
       }
+
+      // Enable interactive task-list checkboxes after the HTML is in the DOM.
+      enableTaskListCheckboxes(preview);
 
       // Render math expressions if KaTeX is available
       if (window.katex && window.renderMathInElement) {
@@ -1151,7 +1291,7 @@ class TabManager {
             // Mermaid 12 made ELK the default layout; keep the pre-v12 dagre
             // layout so existing documents render the same way.
             layout: 'dagre',
-            securityLevel: 'loose',
+            securityLevel: 'strict',
           });
           window.mermaid
             .run({
@@ -1566,6 +1706,293 @@ class TabManager {
       this.showLineNumbers = !this.showLineNumbers;
       this.updateLineNumbers();
     });
+
+    // Rich text: highlight, underline, subscript, superscript, inline kbd, task list
+    document.getElementById('btn-highlight').addEventListener('click', () => {
+      this.wrapSelection('==', '==');
+    });
+    document.getElementById('btn-underline').addEventListener('click', () => {
+      this.wrapSelection('++', '++');
+    });
+    document.getElementById('btn-subscript').addEventListener('click', () => {
+      this.wrapSelection('~', '~');
+    });
+    document.getElementById('btn-superscript').addEventListener('click', () => {
+      this.wrapSelection('^', '^');
+    });
+    document.getElementById('btn-kbd').addEventListener('click', () => {
+      this.wrapSelection('<kbd>', '</kbd>');
+    });
+    document.getElementById('btn-task-list').addEventListener('click', () => {
+      this.insertAtLineStart('- [ ] ');
+    });
+
+    this.setupRichTextPopovers();
+  }
+
+  // Build and wire the colour and emoji toolbar popovers.
+  setupRichTextPopovers() {
+    const btnColor = document.getElementById('btn-color');
+    const btnEmoji = document.getElementById('btn-emoji');
+    const btnCallout = document.getElementById('btn-callout');
+    if (!btnColor || !btnEmoji) return;
+
+    this.colorButton = btnColor;
+    this.emojiButton = btnEmoji;
+    this.calloutButton = btnCallout;
+
+    const colorPopover = document.createElement('div');
+    colorPopover.id = 'mc-color-popover';
+    colorPopover.className = 'mc-popover';
+    colorPopover.setAttribute('role', 'dialog');
+    colorPopover.setAttribute('aria-label', 'Text colour');
+    colorPopover.hidden = true;
+
+    const colorTitle = document.createElement('div');
+    colorTitle.className = 'mc-popover-title';
+    colorTitle.textContent = 'Text colour';
+    colorPopover.appendChild(colorTitle);
+
+    const swatchGrid = document.createElement('div');
+    swatchGrid.className = 'mc-swatch-grid';
+    swatchGrid.setAttribute('role', 'group');
+    swatchGrid.setAttribute('aria-label', 'Palette colours');
+    Object.entries(COLOR_PALETTE).forEach(([name, hex]) => {
+      const swatch = document.createElement('button');
+      swatch.type = 'button';
+      swatch.className = 'mc-swatch';
+      swatch.dataset.colorName = name;
+      swatch.style.background = hex;
+      swatch.title = `${name.charAt(0).toUpperCase()}${name.slice(1)} (${hex})`;
+      swatch.setAttribute('aria-label', `Apply ${name} text colour`);
+      swatch.addEventListener('click', () => {
+        this.applyRichColor({ name });
+        this.closeRichPopovers();
+      });
+      swatchGrid.appendChild(swatch);
+    });
+    colorPopover.appendChild(swatchGrid);
+
+    const customRow = document.createElement('div');
+    customRow.className = 'mc-color-custom-row';
+    const customInput = document.createElement('input');
+    customInput.type = 'color';
+    customInput.id = 'mc-color-custom-input';
+    customInput.value = '#e5461f';
+    customInput.setAttribute('aria-label', 'Custom text colour');
+    const applyButton = document.createElement('button');
+    applyButton.type = 'button';
+    applyButton.className = 'mc-apply-btn';
+    applyButton.textContent = 'Apply custom colour';
+    applyButton.addEventListener('click', () => {
+      const hex = customInput.value;
+      if (!isValidHexColor(hex)) return;
+      this.applyRichColor({ hex: hex.toLowerCase() });
+      this.closeRichPopovers();
+    });
+    customRow.appendChild(customInput);
+    customRow.appendChild(applyButton);
+    colorPopover.appendChild(customRow);
+
+    const emojiPopover = document.createElement('div');
+    emojiPopover.id = 'mc-emoji-popover';
+    emojiPopover.className = 'mc-popover';
+    emojiPopover.setAttribute('role', 'dialog');
+    emojiPopover.setAttribute('aria-label', 'Insert emoji');
+    emojiPopover.hidden = true;
+
+    const emojiTitle = document.createElement('div');
+    emojiTitle.className = 'mc-popover-title';
+    emojiTitle.textContent = 'Insert emoji';
+    emojiPopover.appendChild(emojiTitle);
+
+    const emojiGrid = document.createElement('div');
+    emojiGrid.className = 'mc-emoji-grid';
+    emojiGrid.setAttribute('role', 'group');
+    emojiGrid.setAttribute('aria-label', 'Emoji');
+    RICH_EMOJI.forEach((emoji) => {
+      const emojiButton = document.createElement('button');
+      emojiButton.type = 'button';
+      emojiButton.className = 'mc-emoji-btn';
+      emojiButton.textContent = emoji;
+      emojiButton.title = `Insert ${emoji}`;
+      emojiButton.setAttribute('aria-label', `Insert emoji ${emoji}`);
+      emojiButton.addEventListener('click', () => {
+        this.insertAtCursor(emoji);
+        this.closeRichPopovers();
+      });
+      emojiGrid.appendChild(emojiButton);
+    });
+    emojiPopover.appendChild(emojiGrid);
+
+    const calloutPopover = document.createElement('div');
+    calloutPopover.id = 'mc-callout-popover';
+    calloutPopover.className = 'mc-popover';
+    calloutPopover.setAttribute('role', 'dialog');
+    calloutPopover.setAttribute('aria-label', 'Insert callout');
+    calloutPopover.hidden = true;
+
+    const calloutTitle = document.createElement('div');
+    calloutTitle.className = 'mc-popover-title';
+    calloutTitle.textContent = 'Insert callout';
+    calloutPopover.appendChild(calloutTitle);
+
+    const calloutList = document.createElement('div');
+    calloutList.className = 'mc-callout-list';
+    calloutList.setAttribute('role', 'group');
+    calloutList.setAttribute('aria-label', 'Callout types');
+    CALLOUT_TYPES.forEach((type) => {
+      const option = document.createElement('button');
+      option.type = 'button';
+      option.className = `mc-callout-option mc-callout-option-${type}`;
+      option.dataset.calloutType = type;
+      option.setAttribute('aria-label', `Insert ${type} callout`);
+      const dot = document.createElement('span');
+      dot.className = 'mc-callout-dot';
+      dot.setAttribute('aria-hidden', 'true');
+      const label = document.createElement('span');
+      label.textContent = `${type.charAt(0).toUpperCase()}${type.slice(1)}`;
+      option.appendChild(dot);
+      option.appendChild(label);
+      option.addEventListener('click', () => {
+        this.applyRichCallout(type);
+        this.closeRichPopovers();
+      });
+      calloutList.appendChild(option);
+    });
+    calloutPopover.appendChild(calloutList);
+
+    document.body.appendChild(colorPopover);
+    document.body.appendChild(emojiPopover);
+    document.body.appendChild(calloutPopover);
+    this.colorPopover = colorPopover;
+    this.emojiPopover = emojiPopover;
+    this.calloutPopover = calloutPopover;
+    this.richOpenPopover = null;
+    this.richPopoverButton = null;
+
+    btnColor.addEventListener('click', () => {
+      if (this.richOpenPopover === this.colorPopover) {
+        this.closeRichPopovers();
+      } else {
+        this.openRichPopover('color');
+      }
+    });
+    btnEmoji.addEventListener('click', () => {
+      if (this.richOpenPopover === this.emojiPopover) {
+        this.closeRichPopovers();
+      } else {
+        this.openRichPopover('emoji');
+      }
+    });
+    if (btnCallout) {
+      btnCallout.addEventListener('click', () => {
+        if (this.richOpenPopover === this.calloutPopover) {
+          this.closeRichPopovers();
+        } else {
+          this.openRichPopover('callout');
+        }
+      });
+    }
+
+    document.addEventListener('mousedown', (event) => {
+      if (!this.richOpenPopover) return;
+      if (
+        this.richOpenPopover.contains(event.target) ||
+        (this.richPopoverButton && this.richPopoverButton.contains(event.target))
+      ) {
+        return;
+      }
+      this.closeRichPopovers();
+    });
+
+    document.addEventListener('keydown', (event) => {
+      if (event.key !== 'Escape' || !this.richOpenPopover) return;
+      const opener = this.richPopoverButton;
+      this.closeRichPopovers();
+      if (opener) opener.focus();
+    });
+  }
+
+  openRichPopover(kind) {
+    const targets = {
+      color: { button: this.colorButton, popover: this.colorPopover },
+      emoji: { button: this.emojiButton, popover: this.emojiPopover },
+      callout: { button: this.calloutButton, popover: this.calloutPopover },
+    };
+    const target = targets[kind];
+    if (!target || !target.button || !target.popover) return;
+    const { button, popover } = target;
+    this.closeRichPopovers();
+    const rect = button.getBoundingClientRect();
+    popover.hidden = false;
+    const width = popover.offsetWidth || 240;
+    const left = Math.min(Math.max(8, rect.left), Math.max(8, window.innerWidth - width - 8));
+    popover.style.left = `${left}px`;
+    popover.style.top = `${rect.bottom + 6}px`;
+    button.setAttribute('aria-expanded', 'true');
+    this.richOpenPopover = popover;
+    this.richPopoverButton = button;
+    const firstControl = popover.querySelector('button');
+    if (firstControl) firstControl.focus();
+  }
+
+  closeRichPopovers() {
+    if (this.colorPopover) this.colorPopover.hidden = true;
+    if (this.emojiPopover) this.emojiPopover.hidden = true;
+    if (this.calloutPopover) this.calloutPopover.hidden = true;
+    if (this.colorButton) this.colorButton.setAttribute('aria-expanded', 'false');
+    if (this.emojiButton) this.emojiButton.setAttribute('aria-expanded', 'false');
+    if (this.calloutButton) this.calloutButton.setAttribute('aria-expanded', 'false');
+    this.richOpenPopover = null;
+    this.richPopoverButton = null;
+  }
+
+  // Wrap the selection (or placeholder text) in a colour span.
+  applyRichColor(spec) {
+    const tab = this.tabs.get(this.activeTabId);
+    if (!tab?.editorView) return;
+    const view = tab.editorView;
+    const { from, to } = view.state.selection.main;
+    const selectedText = view.state.sliceDoc(from, to);
+    const inner = selectedText || 'text';
+    const suffix = spec.name ? `{.${spec.name}}` : `{color=${spec.hex}}`;
+    view.dispatch({
+      changes: {
+        from,
+        to,
+        insert: `[${inner}]${suffix}`,
+      },
+    });
+    view.focus();
+  }
+
+  // Replace the selection (or fallback text) with an admonition block.
+  applyRichCallout(type) {
+    const tab = this.tabs.get(this.activeTabId);
+    if (!tab?.editorView) return;
+    const view = tab.editorView;
+    const { from, to } = view.state.selection.main;
+    const selectedText = view.state.sliceDoc(from, to);
+    const content = selectedText.trim() ? selectedText : 'Callout text';
+    let block;
+    try {
+      block = buildCallout(type, content);
+    } catch {
+      return;
+    }
+    const doc = view.state.doc;
+    const needsLeading = from > 0 && doc.sliceString(from - 1, from) !== '\n';
+    const needsTrailing = to < doc.length && doc.sliceString(to, to + 1) !== '\n';
+    const insert = `${needsLeading ? '\n' : ''}${block}${needsTrailing ? '\n' : ''}`;
+    view.dispatch({
+      changes: {
+        from,
+        to,
+        insert,
+      },
+    });
+    view.focus();
   }
 
   // Helper function to wrap selected text
@@ -2235,6 +2662,8 @@ document.addEventListener('DOMContentLoaded', async () => {
   const headerFooterModal = new ModalManager('#header-footer-dialog');
   const fieldPickerModal = new ModalManager('#field-picker-dialog');
   const wordTemplateModal = new ModalManager('#word-template-dialog');
+  const imageInsertModal = new ModalManager('#image-insert-dialog');
+  const tableEditorModal = new ModalManager('#table-editor-dialog');
 
   // Make modals globally accessible for functions outside this scope
   window.modals = {
@@ -2248,7 +2677,19 @@ document.addEventListener('DOMContentLoaded', async () => {
     headerFooterModal,
     fieldPickerModal,
     wordTemplateModal,
+    imageInsertModal,
+    tableEditorModal,
   };
+
+  // Insert Image toolbar button (wired here so it can open the modal created above).
+  document.getElementById('btn-insert-image')?.addEventListener('click', () => {
+    openImageInsertDialog();
+  });
+
+  // Table Editor toolbar button.
+  document.getElementById('btn-table-editor')?.addEventListener('click', () => {
+    openTableEditorDialog();
+  });
 
   // Initialize sidebar
   const SidebarManager = getSidebarManager();
@@ -2477,6 +2918,36 @@ document.addEventListener('DOMContentLoaded', async () => {
           ipcRenderer.send('open-file-path', targetPath);
         });
     }
+  });
+
+  // External links in the Markdown preview open in the system browser.
+  // Fragment-only links (#heading) keep their default in-page scroll behavior.
+  document.addEventListener('click', (event) => {
+    const link = event.target.closest?.('.preview-content a[href]');
+    if (!link || link.classList.contains('wiki-link')) return;
+    const href = link.getAttribute('href');
+    if (!href) return;
+    const trimmed = href.trim();
+    if (!trimmed || trimmed.startsWith('#')) return;
+    event.preventDefault();
+    ipcRenderer.invoke('open-external', trimmed).catch(() => {});
+  });
+
+  // Interactive task-list checkboxes in the preview toggle the source marker.
+  document.addEventListener('click', (event) => {
+    const checkbox = event.target.closest?.('.preview-content li input[type="checkbox"]');
+    if (!checkbox) return;
+    const preview = checkbox.closest('.preview-content');
+    const tab = tabManager?.tabs?.get(tabManager.activeTabId);
+    const view = tab?.editorView;
+    if (!preview || !view) return;
+    const checkboxes = Array.from(preview.querySelectorAll('li input[type="checkbox"]'));
+    const ordinal = checkboxes.indexOf(checkbox);
+    if (ordinal < 0) return;
+    const edit = getTaskToggleEdit(view.state.doc.toString(), ordinal);
+    if (!edit) return;
+    event.preventDefault();
+    view.dispatch({ changes: edit });
   });
 
   // View menu: toggle a sidebar panel by id (explorer/git/snippets/templates/outline)
@@ -2830,6 +3301,275 @@ document.addEventListener('DOMContentLoaded', async () => {
     }
   }
 
+  // ============================================
+  // IMAGE INSERT DIALOG + PREVIEW LIGHTBOX
+  // ============================================
+
+  function focusActiveEditor() {
+    const tab = tabManager?.tabs?.get(tabManager.activeTabId);
+    if (tab?.editorView) tab.editorView.focus();
+  }
+
+  function basenameWithoutExtension(value) {
+    const clean = String(value || '').split(/[?#]/)[0];
+    const base = clean.split(/[/\\]/).pop() || '';
+    const dot = base.lastIndexOf('.');
+    return dot > 0 ? base.slice(0, dot) : base;
+  }
+
+  function setImageInsertStatus(message) {
+    const status = document.getElementById('image-insert-status');
+    if (!status) return;
+    if (message) {
+      status.textContent = message;
+      status.hidden = false;
+    } else {
+      status.textContent = '';
+      status.hidden = true;
+    }
+  }
+
+  function setImageInsertBusy(busy) {
+    const confirmBtn = document.getElementById('image-insert-confirm');
+    const cancelBtn = document.getElementById('image-insert-cancel');
+    const chooseBtn = document.getElementById('image-choose-file');
+    if (confirmBtn) {
+      confirmBtn.disabled = busy;
+      confirmBtn.textContent = busy ? 'Compressing…' : 'Insert Image';
+    }
+    if (cancelBtn) cancelBtn.disabled = busy;
+    if (chooseBtn) chooseBtn.disabled = busy;
+  }
+
+  function resetImageInsertDialog() {
+    const sourcePath = document.getElementById('image-source-path');
+    if (sourcePath) sourcePath.value = '';
+    const preview = document.getElementById('image-preview-img');
+    if (preview) {
+      preview.hidden = true;
+      preview.removeAttribute('src');
+    }
+    const meta = document.getElementById('image-file-meta');
+    if (meta) meta.textContent = '';
+    const url = document.getElementById('image-url');
+    if (url) url.value = '';
+    const alt = document.getElementById('image-alt');
+    if (alt) alt.value = '';
+    const caption = document.getElementById('image-caption');
+    if (caption) caption.value = '';
+    const maxWidth = document.getElementById('image-max-width');
+    if (maxWidth) maxWidth.value = '1200';
+    const quality = document.getElementById('image-quality');
+    if (quality) quality.value = '80';
+    const qualityValue = document.getElementById('image-quality-value');
+    if (qualityValue) qualityValue.textContent = '80';
+    const format = document.getElementById('image-format');
+    if (format) format.value = 'auto';
+    setImageInsertStatus('');
+    setImageInsertBusy(false);
+  }
+
+  function openImageInsertDialog() {
+    const modal = window.modals?.imageInsertModal;
+    if (!modal) return;
+    resetImageInsertDialog();
+    modal.open();
+  }
+
+  function closeImageInsertDialog() {
+    window.modals?.imageInsertModal?.close();
+  }
+
+  function isSafeInsertImageUrl(value) {
+    if (typeof value !== 'string') return false;
+    const trimmed = value.trim();
+    if (!trimmed || /[\u0000-\u001f\u007f]/.test(trimmed)) return false;
+    const schemeMatch = /^([a-zA-Z][a-zA-Z0-9+.-]*):/.exec(trimmed);
+    if (!schemeMatch) return true;
+    const scheme = schemeMatch[1].toLowerCase();
+    return scheme === 'http' || scheme === 'https';
+  }
+
+  function buildImageMarkdown(alt, src, caption) {
+    const safeAlt = String(alt || '')
+      .replace(/[\r\n]+/g, ' ')
+      .replace(/\]/g, '')
+      .trim();
+    const safeCaption = String(caption || '')
+      .replace(/[\r\n]+/g, ' ')
+      .replace(/"/g, '')
+      .trim();
+    return `![${safeAlt}](${src})${safeCaption ? `{caption="${safeCaption}"}` : ''}`;
+  }
+
+  async function chooseImageFile() {
+    setImageInsertStatus('');
+    try {
+      const result = await ipcRenderer.invoke('select-image-file');
+      if (result === null || result === undefined) return;
+      if (!result.success) {
+        setImageInsertStatus(result.error || 'Could not open image');
+        return;
+      }
+      const sourcePath = document.getElementById('image-source-path');
+      if (sourcePath) sourcePath.value = result.path || '';
+      const preview = document.getElementById('image-preview-img');
+      if (preview) {
+        preview.src = result.previewDataUrl || '';
+        preview.hidden = !result.previewDataUrl;
+      }
+      const meta = document.getElementById('image-file-meta');
+      if (meta) {
+        const hasDims = Number.isFinite(result.width) && Number.isFinite(result.height);
+        meta.textContent = hasDims ? `${result.width} × ${result.height} px` : '';
+      }
+    } catch (error) {
+      setImageInsertStatus((error && error.message) || 'Could not open image');
+    }
+  }
+
+  async function insertImageFromDialog() {
+    const urlInput = document.getElementById('image-url');
+    const altInput = document.getElementById('image-alt');
+    const captionInput = document.getElementById('image-caption');
+    const sourceInput = document.getElementById('image-source-path');
+    const url = (urlInput?.value || '').trim();
+    const altValue = (altInput?.value || '').trim();
+    const captionValue = captionInput?.value || '';
+
+    if (url) {
+      if (!isSafeInsertImageUrl(url)) {
+        setImageInsertStatus('Enter an http(s) URL or a relative image path.');
+        return;
+      }
+      const alt = altValue || basenameWithoutExtension(url) || 'image';
+      tabManager.insertAtCursor(buildImageMarkdown(alt, url, captionValue));
+      closeImageInsertDialog();
+      focusActiveEditor();
+      return;
+    }
+
+    const sourcePath = (sourceInput?.value || '').trim();
+    if (!sourcePath) {
+      setImageInsertStatus('Choose an image file or enter an image URL.');
+      return;
+    }
+
+    const maxWidthInput = document.getElementById('image-max-width');
+    const qualityInput = document.getElementById('image-quality');
+    const formatInput = document.getElementById('image-format');
+    const filename = basenameWithoutExtension(sourcePath) || 'image';
+    const maxWidth =
+      maxWidthInput && maxWidthInput.value !== '' ? maxWidthInput.value : undefined;
+    const quality = qualityInput && qualityInput.value !== '' ? qualityInput.value : undefined;
+
+    setImageInsertBusy(true);
+    setImageInsertStatus('Compressing…');
+    try {
+      const result = await ipcRenderer.invoke('image:import', {
+        sourcePath,
+        filename,
+        maxWidth,
+        quality,
+        format: formatInput?.value || 'auto',
+      });
+      if (!result?.success) {
+        setImageInsertStatus((result && result.error) || 'Image import failed');
+        return;
+      }
+      const alt = altValue || filename;
+      tabManager.insertAtCursor(buildImageMarkdown(alt, result.relativePath, captionValue));
+      setImageInsertStatus('');
+      closeImageInsertDialog();
+      focusActiveEditor();
+    } catch (error) {
+      setImageInsertStatus((error && error.message) || 'Image import failed');
+    } finally {
+      setImageInsertBusy(false);
+    }
+  }
+
+  document.getElementById('image-choose-file')?.addEventListener('click', chooseImageFile);
+  document.getElementById('image-insert-confirm')?.addEventListener('click', insertImageFromDialog);
+  document.getElementById('image-insert-cancel')?.addEventListener('click', closeImageInsertDialog);
+  document.getElementById('image-quality')?.addEventListener('input', (event) => {
+    const valueEl = document.getElementById('image-quality-value');
+    if (valueEl) valueEl.textContent = event.target.value;
+  });
+
+  // Click-to-zoom lightbox for preview images. Images wrapped in a link keep
+  // their link behavior so external-link navigation still works.
+  let imageLightboxCleanup = null;
+
+  function closeImageLightbox() {
+    if (!imageLightboxCleanup) return;
+    const cleanup = imageLightboxCleanup;
+    imageLightboxCleanup = null;
+    cleanup();
+  }
+
+  function openImageLightbox(img) {
+    if (!img) return;
+    const src = img.currentSrc || img.getAttribute('src') || '';
+    if (!src) return;
+    closeImageLightbox();
+    const overlay = document.createElement('div');
+    overlay.className = 'mc-lightbox';
+    overlay.setAttribute('role', 'dialog');
+    overlay.setAttribute('aria-modal', 'true');
+    overlay.setAttribute('aria-label', 'Image preview');
+
+    const zoomed = document.createElement('img');
+    zoomed.src = src;
+    zoomed.alt = img.getAttribute('alt') || '';
+    const closeBtn = document.createElement('button');
+    closeBtn.type = 'button';
+    closeBtn.className = 'mc-lightbox-close';
+    closeBtn.setAttribute('aria-label', 'Close image preview');
+    closeBtn.textContent = '×';
+    overlay.appendChild(zoomed);
+    overlay.appendChild(closeBtn);
+
+    const previousFocus = document.activeElement;
+    const onKeydown = (event) => {
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        closeImageLightbox();
+      }
+    };
+    const cleanup = () => {
+      document.removeEventListener('keydown', onKeydown);
+      overlay.remove();
+      imageLightboxCleanup = null;
+      if (
+        previousFocus &&
+        previousFocus !== document.body &&
+        typeof previousFocus.focus === 'function'
+      ) {
+        previousFocus.focus();
+      } else {
+        focusActiveEditor();
+      }
+    };
+    overlay.addEventListener('click', cleanup);
+    closeBtn.addEventListener('click', (event) => {
+      event.stopPropagation();
+      cleanup();
+    });
+    document.addEventListener('keydown', onKeydown);
+    document.body.appendChild(overlay);
+    imageLightboxCleanup = cleanup;
+    closeBtn.focus();
+  }
+
+  document.addEventListener('click', (event) => {
+    const img = event.target.closest?.('.preview-content img');
+    if (!img) return;
+    if (img.closest('a')) return;
+    event.preventDefault();
+    openImageLightbox(img);
+  });
+
   // Image paste handler
   document.addEventListener('paste', async (e) => {
     const items = e.clipboardData?.items;
@@ -2875,11 +3615,176 @@ document.addEventListener('DOMContentLoaded', async () => {
           ext,
         });
         if (result?.relativePath) {
-          tabManager.insertAtCursor(`![${file.name}](${result.relativePath})\n`);
+          const alt = basenameWithoutExtension(file.name) || 'image';
+          tabManager.insertAtCursor(`![${alt}](${result.relativePath})\n`);
         }
       };
       reader.readAsDataURL(file);
     }
+  });
+
+  // ============================================
+  // TABLE EDITOR DIALOG
+  // ============================================
+
+  function createBlankTableGrid(rows, cols) {
+    return Array.from({ length: rows }, () => Array.from({ length: cols }, () => ''));
+  }
+
+  function clampTableEditorCount(value, min, max, fallback) {
+    const parsed = parseInt(value, 10);
+    if (!Number.isFinite(parsed)) return fallback;
+    return Math.min(max, Math.max(min, parsed));
+  }
+
+  const tableEditorState = {
+    rows: 3,
+    cols: 3,
+    header: true,
+    alignment: 'left',
+    cells: createBlankTableGrid(3, 3),
+  };
+
+  function setTableEditorStatus(message) {
+    const status = document.getElementById('table-editor-status');
+    if (!status) return;
+    if (message) {
+      status.textContent = message;
+      status.hidden = false;
+    } else {
+      status.textContent = '';
+      status.hidden = true;
+    }
+  }
+
+  function updateTableEditorPreview() {
+    const preview = document.getElementById('table-editor-preview');
+    if (!preview) return;
+    try {
+      preview.textContent = buildMarkdownTable(tableEditorState.cells, {
+        hasHeader: tableEditorState.header,
+        alignment: tableEditorState.alignment,
+      });
+      setTableEditorStatus('');
+    } catch (error) {
+      setTableEditorStatus((error && error.message) || 'Could not build table');
+    }
+  }
+
+  function renderTableEditorGrid() {
+    const container = document.getElementById('table-editor-grid');
+    if (!container) return;
+    container.textContent = '';
+    const table = document.createElement('table');
+    table.className = 'mc-table-editor-grid';
+
+    const appendRow = (rowIndex, cellTag, parent) => {
+      const tr = document.createElement('tr');
+      for (let colIndex = 0; colIndex < tableEditorState.cols; colIndex++) {
+        const cell = document.createElement(cellTag);
+        if (cellTag === 'th') cell.setAttribute('scope', 'col');
+        const input = document.createElement('input');
+        input.type = 'text';
+        input.className = 'mc-table-cell';
+        input.value = tableEditorState.cells[rowIndex]?.[colIndex] ?? '';
+        input.setAttribute('aria-label', `Cell row ${rowIndex + 1} column ${colIndex + 1}`);
+        input.addEventListener('input', () => {
+          if (!tableEditorState.cells[rowIndex]) tableEditorState.cells[rowIndex] = [];
+          tableEditorState.cells[rowIndex][colIndex] = input.value;
+          updateTableEditorPreview();
+        });
+        input.addEventListener('keydown', (event) => {
+          if (event.key === 'Enter') event.preventDefault();
+        });
+        cell.appendChild(input);
+        tr.appendChild(cell);
+      }
+      parent.appendChild(tr);
+    };
+
+    if (tableEditorState.header) {
+      const thead = document.createElement('thead');
+      appendRow(0, 'th', thead);
+      table.appendChild(thead);
+    }
+    const tbody = document.createElement('tbody');
+    const firstBodyRow = tableEditorState.header ? 1 : 0;
+    for (let rowIndex = firstBodyRow; rowIndex < tableEditorState.rows; rowIndex++) {
+      appendRow(rowIndex, 'td', tbody);
+    }
+    table.appendChild(tbody);
+    container.appendChild(table);
+  }
+
+  function resetTableEditorDialog() {
+    tableEditorState.rows = 3;
+    tableEditorState.cols = 3;
+    tableEditorState.header = true;
+    tableEditorState.alignment = 'left';
+    tableEditorState.cells = createBlankTableGrid(3, 3);
+    const rowsInput = document.getElementById('table-editor-rows');
+    const colsInput = document.getElementById('table-editor-cols');
+    const headerInput = document.getElementById('table-editor-header');
+    const alignmentSelect = document.getElementById('table-editor-alignment');
+    if (rowsInput) rowsInput.value = '3';
+    if (colsInput) colsInput.value = '3';
+    if (headerInput) headerInput.checked = true;
+    if (alignmentSelect) alignmentSelect.value = 'left';
+    renderTableEditorGrid();
+    updateTableEditorPreview();
+    setTableEditorStatus('');
+  }
+
+  function openTableEditorDialog() {
+    const modal = window.modals?.tableEditorModal;
+    if (!modal) return;
+    resetTableEditorDialog();
+    modal.open();
+  }
+
+  function applyTableEditorResize() {
+    const rowsInput = document.getElementById('table-editor-rows');
+    const colsInput = document.getElementById('table-editor-cols');
+    const rows = clampTableEditorCount(rowsInput?.value, 1, 30, tableEditorState.rows);
+    const cols = clampTableEditorCount(colsInput?.value, 1, 12, tableEditorState.cols);
+    const previousCells = tableEditorState.cells;
+    tableEditorState.rows = rows;
+    tableEditorState.cols = cols;
+    tableEditorState.cells = createBlankTableGrid(rows, cols).map((row, rowIndex) =>
+      row.map((_, colIndex) => previousCells[rowIndex]?.[colIndex] ?? '')
+    );
+    if (rowsInput) rowsInput.value = String(rows);
+    if (colsInput) colsInput.value = String(cols);
+    renderTableEditorGrid();
+    updateTableEditorPreview();
+  }
+
+  function insertTableEditorTable() {
+    let markdown;
+    try {
+      markdown = buildMarkdownTable(tableEditorState.cells, {
+        hasHeader: tableEditorState.header,
+        alignment: tableEditorState.alignment,
+      });
+    } catch (error) {
+      setTableEditorStatus((error && error.message) || 'Could not build table');
+      return;
+    }
+    tabManager.insertAtCursor(`\n${markdown}\n`);
+    window.modals?.tableEditorModal?.close();
+    focusActiveEditor();
+  }
+
+  document.getElementById('table-editor-resize')?.addEventListener('click', applyTableEditorResize);
+  document.getElementById('table-editor-insert')?.addEventListener('click', insertTableEditorTable);
+  document.getElementById('table-editor-header')?.addEventListener('change', (event) => {
+    tableEditorState.header = Boolean(event.target.checked);
+    renderTableEditorGrid();
+    updateTableEditorPreview();
+  });
+  document.getElementById('table-editor-alignment')?.addEventListener('change', (event) => {
+    tableEditorState.alignment = event.target.value;
+    updateTableEditorPreview();
   });
 
   // Initialize print preview

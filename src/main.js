@@ -3,10 +3,13 @@ const path = require('path');
 const fs = require('fs');
 const os = require('os');
 const { execFile } = require('child_process');
+const { fileURLToPath } = require('url');
+const PathGuards = require('./main/PathGuards');
 const WordTemplateExporter = require('./wordTemplateExporter');
 const PDFOperations = require('./main/PDFOperations');
 const MetadataStripper = require('./main/MetadataStripper');
 const ImageOperations = require('./main/ImageOperations');
+const ImageImport = require('./main/ImageImport');
 const AudioOperations = require('./main/AudioOperations');
 const VideoOperations = require('./main/VideoOperations');
 const { buildAboutHtml } = require('./main/AboutDialog');
@@ -345,10 +348,12 @@ function buildMonospaceExportCss() {
 }
 
 // Plugin settings IPC handlers
-ipcMain.handle('plugin-settings:get', (_event, key) => {
+ipcMain.handle('plugin-settings:get', (event, key) => {
+  if (!isMainWindowSender(event)) throw new Error('Unauthorized sender');
   return store.get(key);
 });
-ipcMain.handle('plugin-settings:set', (_event, { key, value }) => {
+ipcMain.handle('plugin-settings:set', (event, { key, value }) => {
+  if (!isMainWindowSender(event)) throw new Error('Unauthorized sender');
   store.set(key, value);
 });
 
@@ -383,12 +388,21 @@ ipcMain.handle('set-vim-mode', (_event, enabled) => {
   return enabled === true;
 });
 ipcMain.handle('get-app-version', () => app.getVersion());
-ipcMain.handle('metadata:strip', async (_event, { paths, dryRun } = {}) => {
+ipcMain.handle('metadata:strip', async (event, { paths, dryRun } = {}) => {
+  if (!isMainWindowSender(event)) throw new Error('Unauthorized sender');
   if (!Array.isArray(paths) || paths.length === 0) return [];
   return MetadataStripper.stripFiles(
     paths.filter((p) => typeof p === 'string' && p.length > 0),
     { dryRun: !!dryRun }
   );
+});
+
+ipcMain.handle('open-external', async (_event, url) => {
+  if (!PathGuards.isAllowedExternalUrl(url)) {
+    throw new Error('Blocked external URL: only http:, https:, and mailto: are allowed');
+  }
+  await shell.openExternal(url);
+  return true;
 });
 
 // ============================================
@@ -609,6 +623,48 @@ function pandocSupportsEpubEmbedFont() {
 }
 exports.pandocSupportsEpubEmbedFont = pandocSupportsEpubEmbedFont;
 exports.getPandocVersion = getPandocVersion;
+function isMainWindowSender(event) {
+  return !!(mainWindow && event && event.sender === mainWindow.webContents);
+}
+
+function isAllowedLocalFileUrl(rawUrl, filePath) {
+  try {
+    const parsed = new URL(rawUrl);
+    if (parsed.protocol !== 'file:') return false;
+    parsed.hash = '';
+    parsed.search = '';
+    return path.resolve(fileURLToPath(parsed)) === path.resolve(filePath);
+  } catch {
+    return false;
+  }
+}
+
+function openExternalSafely(url) {
+  if (!PathGuards.isAllowedExternalUrl(url)) return false;
+  shell.openExternal(url).catch((error) => {
+    console.warn(`[Security] Failed to open external URL: ${error.message}`);
+  });
+  return true;
+}
+
+/**
+ * Harden a BrowserWindow's navigation: allow only its own local HTML file
+ * (when `allowedFile` is set), deny all new Electron windows, and route
+ * allowed http(s)/mailto URLs to the system browser.
+ */
+function hardenWindowNavigation(win, allowedFile = null) {
+  if (!win || !win.webContents) return;
+  win.webContents.on('will-navigate', (event, targetUrl) => {
+    if (allowedFile && isAllowedLocalFileUrl(targetUrl, allowedFile)) return;
+    event.preventDefault();
+    openExternalSafely(targetUrl);
+  });
+  win.webContents.setWindowOpenHandler(({ url }) => {
+    openExternalSafely(url);
+    return { action: 'deny' };
+  });
+}
+
 function createWindow() {
   mainWindow = new BrowserWindow({
     width: 1200,
@@ -621,6 +677,7 @@ function createWindow() {
     },
     icon: path.join(__dirname, '../assets/icon.png'),
   });
+  hardenWindowNavigation(mainWindow, path.join(__dirname, 'index.html'));
   mainWindow.loadFile(path.join(__dirname, 'index.html'));
 
   // Show window only after content is ready — avoids blank flash
@@ -1567,6 +1624,7 @@ function showAboutDialog() {
     },
     icon: path.join(__dirname, '../assets/icon.png'),
   });
+  hardenWindowNavigation(aboutWindow);
 
   // Convert images to base64 for data URL compatibility
   let logoBase64 = '';
@@ -1615,6 +1673,7 @@ function showThirdPartyNoticesWindow() {
       contextIsolation: true,
     },
   });
+  hardenWindowNavigation(noticesWindow);
   noticesWindow.setMenuBarVisibility(false);
 
   // Both files are read defensively so a packaging slip degrades gracefully
@@ -1671,6 +1730,7 @@ function showDependenciesDialog() {
     },
     icon: path.join(__dirname, '../assets/icon.png'),
   });
+  hardenWindowNavigation(depsWindow);
   const depsHTML = `
 <!DOCTYPE html>
 <html>
@@ -2028,7 +2088,8 @@ ipcMain.handle('delete-export-preset', async (event, presetId) =>
 // lives in src/quick-switcher/workspace-file-lister.js; this is a thin IPC
 // wrapper that converts main-process errors into an empty result so a flaky
 // FS read can't crash the overlay.
-ipcMain.handle('quick-switcher:list-files', async (_event, args = {}) => {
+ipcMain.handle('quick-switcher:list-files', async (event, args = {}) => {
+  if (!isMainWindowSender(event)) throw new Error('Unauthorized sender');
   const { dir, extensions } = args || {};
   if (typeof dir !== 'string' || dir.length === 0) return [];
   try {
@@ -3737,10 +3798,12 @@ function exportToPDFElectron(outputFile) {
     const pdfWindow = new BrowserWindow({
       show: false,
       webPreferences: {
-        nodeIntegration: true,
-        contextIsolation: false,
+        nodeIntegration: false,
+        contextIsolation: true,
+        sandbox: true,
       },
     });
+    hardenWindowNavigation(pdfWindow);
     pdfWindow
       .loadURL(`data:text/html;charset=utf-8,${encodeURIComponent(fullHtml)}`)
       .then(() => {
@@ -4062,6 +4125,7 @@ function setTheme(theme) {
 
 // IPC handlers
 ipcMain.on('save-file', (event, { path, content }) => {
+  if (!isMainWindowSender(event)) return;
   // Version history: snapshot the on-disk content before it is replaced so
   // the user can roll back from the History panel. First save of a new file
   // (or unchanged content) skips the snapshot to keep noise out of the list.
@@ -4084,6 +4148,7 @@ ipcMain.on('save-file', (event, { path, content }) => {
   currentFile = path;
 });
 ipcMain.on('save-current-file', (event, payload) => {
+  if (!isMainWindowSender(event)) return;
   const content = typeof payload === 'string' ? payload : payload?.content;
   const targetFile = typeof payload === 'string' ? currentFile : payload?.filePath || currentFile;
   if (targetFile) {
@@ -4830,6 +4895,7 @@ function showConversionDialog(filePath) {
       contextIsolation: false,
     },
   });
+  hardenWindowNavigation(hiddenWindow);
   const formats = [
     {
       name: 'PDF',
@@ -5319,6 +5385,7 @@ function openFileFromPath(filePath) {
 // ========================================
 
 ipcMain.on('process-pdf-operation', async (event, data) => {
+  if (!isMainWindowSender(event)) return;
   try {
     mainWindow.webContents.send('pdf-operation-progress', {
       message: `Processing ${data.operation}...`,
@@ -5456,6 +5523,7 @@ ipcMain.on('select-pdf-folder', (event, inputId) => {
 // ========================================
 
 ipcMain.handle('process-image-operation', async (event, { operation, data }) => {
+  if (!isMainWindowSender(event)) return { success: false, error: 'Unauthorized sender' };
   try {
     return await ImageOperations.executeOperation(operation, {
       ...data,
@@ -5471,6 +5539,7 @@ ipcMain.handle('process-image-operation', async (event, { operation, data }) => 
 // ========================================
 
 ipcMain.handle('process-audio-operation', async (event, { operation, data }) => {
+  if (!isMainWindowSender(event)) return { success: false, error: 'Unauthorized sender' };
   try {
     return await AudioOperations.executeOperation(operation, data, {
       ffmpegPath: getFFmpegPath(),
@@ -5485,6 +5554,7 @@ ipcMain.handle('process-audio-operation', async (event, { operation, data }) => 
 // ========================================
 
 ipcMain.handle('process-video-operation', async (event, { operation, data }) => {
+  if (!isMainWindowSender(event)) return { success: false, error: 'Unauthorized sender' };
   try {
     return await VideoOperations.executeOperation(operation, data, {
       ffmpegPath: getFFmpegPath(),
@@ -5791,6 +5861,10 @@ function openFlowchartGenerator() {
       preload: path.join(__dirname, 'preload.js'),
     },
   });
+  hardenWindowNavigation(
+    flowchartGeneratorWindow,
+    path.join(__dirname, 'flowchart-generator.html')
+  );
   flowchartGeneratorWindow.loadFile(path.join(__dirname, 'flowchart-generator.html'));
   flowchartGeneratorWindow.setMenuBarVisibility(false);
   flowchartGeneratorWindow.on('closed', () => {
@@ -5939,6 +6013,7 @@ function openAsciiGenerator() {
       preload: path.join(__dirname, 'preload.js'),
     },
   });
+  hardenWindowNavigation(asciiGeneratorWindow, path.join(__dirname, 'ascii-generator.html'));
   asciiGeneratorWindow.loadFile(path.join(__dirname, 'ascii-generator.html'));
   asciiGeneratorWindow.setMenuBarVisibility(false);
   asciiGeneratorWindow.on('closed', () => {
@@ -5971,6 +6046,7 @@ function openTableGenerator() {
       preload: path.join(__dirname, 'preload.js'),
     },
   });
+  hardenWindowNavigation(tableGeneratorWindow, path.join(__dirname, 'table-generator.html'));
   tableGeneratorWindow.loadFile(path.join(__dirname, 'table-generator.html'));
   tableGeneratorWindow.setMenuBarVisibility(false);
   tableGeneratorWindow.on('closed', () => {
@@ -6011,6 +6087,7 @@ function openQuickNoteWindow() {
       contextIsolation: false,
     },
   });
+  hardenWindowNavigation(quickNoteWindow);
   quickNoteWindow.setMenuBarVisibility(false);
   quickNoteWindow.loadURL(
     'data:text/html;charset=utf-8,' +
@@ -6116,32 +6193,38 @@ ipcMain.handle('daily-templates:list', async () => {
   return DailyNotesTemplates.listTemplates({ dir, fs, pathUtil: path });
 });
 
-ipcMain.handle('daily-templates:save', async (_event, { name, content } = {}) => {
+ipcMain.handle('daily-templates:save', async (event, { name, content } = {}) => {
+  if (!isMainWindowSender(event)) throw new Error('Unauthorized sender');
   const dir = dailyNotesTemplateDir();
   const validation = validatePath(dir);
   if (!validation.valid) throw new Error('Invalid templates directory');
   if (typeof name !== 'string' || !name.trim()) throw new Error('Template name is required');
+  const trimmedName = name.trim();
+  if (!PathGuards.isValidTemplateName(trimmedName)) throw new Error('Invalid template name');
   return DailyNotesTemplates.saveTemplate({
     dir,
-    name: name.trim(),
+    name: trimmedName,
     content: typeof content === 'string' ? content : '',
     fs,
     pathUtil: path,
   });
 });
 
-ipcMain.handle('daily-templates:delete', async (_event, { name } = {}) => {
+ipcMain.handle('daily-templates:delete', async (event, { name } = {}) => {
+  if (!isMainWindowSender(event)) throw new Error('Unauthorized sender');
   const dir = dailyNotesTemplateDir();
   const validation = validatePath(dir);
   if (!validation.valid) return false;
   if (typeof name !== 'string' || !name) return false;
+  if (!PathGuards.isValidTemplateName(name)) return false;
   return DailyNotesTemplates.deleteTemplate({ dir, name, fs, pathUtil: path });
 });
 
 // Pick a template for today's note. The renderer / daily-notes panel calls
 // this with the chosen template name; main writes the rendered content via
 // DailyNotes.openOrCreate so the rest of the flow stays unchanged.
-ipcMain.handle('daily-templates:apply', async (_event, { templateName } = {}) => {
+ipcMain.handle('daily-templates:apply', async (event, { templateName } = {}) => {
+  if (!isMainWindowSender(event)) throw new Error('Unauthorized sender');
   const dir = dailyNotesDir();
   const tplDir = dailyNotesTemplateDir();
   const validation = validatePath(dir);
@@ -6149,11 +6232,14 @@ ipcMain.handle('daily-templates:apply', async (_event, { templateName } = {}) =>
   // Resolve the template (or fall back to default)
   let body = null;
   if (templateName && typeof templateName === 'string') {
-    const tpl = path.join(tplDir, templateName);
-    try {
-      body = fs.readFileSync(tpl, 'utf-8');
-    } catch {
-      /* fall through to default */
+    if (!PathGuards.isValidTemplateName(templateName)) throw new Error('Invalid template name');
+    const tpl = PathGuards.safeJoinWithin(tplDir, templateName);
+    if (tpl) {
+      try {
+        body = fs.readFileSync(tpl, 'utf-8');
+      } catch {
+        /* fall through to default */
+      }
     }
   }
   const when = new Date();
@@ -6389,8 +6475,10 @@ app.on('will-quit', () => {
 
 // IPC Handler for loading document templates
 ipcMain.handle('load-template', async (event, filename) => {
+  if (!isMainWindowSender(event)) throw new Error('Unauthorized sender');
   try {
-    const templatePath = path.join(__dirname, 'templates', filename);
+    const templatePath = PathGuards.safeJoinWithin(path.join(__dirname, 'templates'), filename);
+    if (!templatePath) return null;
     return fs.readFileSync(templatePath, 'utf-8');
   } catch (err) {
     console.error('Failed to load template:', err);
@@ -6443,25 +6531,44 @@ ipcMain.handle('plantuml:render', async (_event, { text } = {}) => {
   });
 });
 
+// Shared save directory for pasted/dropped/imported images: alongside the
+// active document in `assets/`, or a temp folder when nothing is saved yet.
+function resolveImageImportSaveDir() {
+  if (currentFile) {
+    return path.join(path.dirname(currentFile), 'assets');
+  }
+  return path.join(app.getPath('temp'), 'markdown-converter-images');
+}
+
 // IPC Handler for saving pasted/dropped images
-ipcMain.handle('save-pasted-image', async (event, { base64, ext }) => {
+ipcMain.handle('save-pasted-image', async (event, payload = {}) => {
+  if (!isMainWindowSender(event)) throw new Error('Unauthorized sender');
+  const { base64, ext } = payload && typeof payload === 'object' ? payload : {};
+  const safeExt = PathGuards.normalizeImageExt(ext);
+  if (!safeExt) {
+    console.warn('[Security] Rejected save-pasted-image with invalid extension');
+    return null;
+  }
+  let buffer;
   try {
-    let saveDir;
-    if (currentFile) {
-      // Save relative to current file
-      saveDir = path.join(path.dirname(currentFile), 'assets');
-    } else {
-      // Use temp directory
-      saveDir = path.join(app.getPath('temp'), 'markdown-converter-images');
-    }
+    buffer = ImageImport.decodeBase64Image(base64);
+  } catch (validationError) {
+    console.warn(`[Security] Rejected save-pasted-image: ${validationError.message}`);
+    return null;
+  }
+  try {
+    const saveDir = resolveImageImportSaveDir();
     if (!fs.existsSync(saveDir)) {
       fs.mkdirSync(saveDir, {
         recursive: true,
       });
     }
-    const filename = `image-${Date.now()}.${ext}`;
-    const filePath = path.join(saveDir, filename);
-    const buffer = Buffer.from(base64, 'base64');
+    const filename = `image-${Date.now()}.${safeExt}`;
+    const filePath = PathGuards.safeJoinWithin(saveDir, filename);
+    if (!filePath) {
+      console.warn('[Security] Rejected save-pasted-image path outside save directory');
+      return null;
+    }
     fs.writeFileSync(filePath, buffer);
     return {
       relativePath: `assets/${filename}`,
@@ -6470,6 +6577,119 @@ ipcMain.handle('save-pasted-image', async (event, { base64, ext }) => {
   } catch (error) {
     console.error('Failed to save pasted image:', error);
     return null;
+  }
+});
+
+// Native image picker for the Insert Image dialog. Returns
+// `{ success: true, path, previewDataUrl, width, height }` on success,
+// `{ success: false, error }` on failure, or null when the dialog is canceled.
+ipcMain.handle('select-image-file', async (event) => {
+  if (!isMainWindowSender(event)) return { success: false, error: 'Unauthorized sender' };
+  try {
+    const result = await dialog.showOpenDialog(mainWindow, {
+      title: 'Select Image',
+      properties: ['openFile'],
+      filters: [{ name: 'Images', extensions: ['png', 'jpg', 'jpeg', 'gif', 'webp'] }],
+    });
+    if (result.canceled || !result.filePaths || !result.filePaths[0]) return null;
+    const filePath = result.filePaths[0];
+    const ext = PathGuards.normalizeImageExt(path.extname(filePath).slice(1));
+    if (!ext) {
+      return { success: false, error: 'Unsupported image type: use PNG, JPEG, GIF or WebP' };
+    }
+    const preview = await ImageImport.createPreview({ sourcePath: filePath });
+    return {
+      success: true,
+      path: filePath,
+      previewDataUrl: preview.dataUrl,
+      width: preview.width,
+      height: preview.height,
+    };
+  } catch (error) {
+    return { success: false, error: sanitizeErrorMessage(error.message || 'Could not load image') };
+  }
+});
+
+// Import (resize/compress) a local image or base64 payload into the document's
+// `assets/` folder. Accepts `{ sourcePath, filename, maxWidth, quality, format }`
+// or `{ base64, filename, maxWidth, quality, format }` — exactly one source.
+// Returns `{ success: true, filename, relativePath, absolutePath, width, height, bytes, format }`
+// or `{ success: false, error }`.
+ipcMain.handle('image:import', async (event, payload = {}) => {
+  if (!isMainWindowSender(event)) return { success: false, error: 'Unauthorized sender' };
+  try {
+    const data = payload && typeof payload === 'object' ? payload : {};
+    const { sourcePath, base64, filename, maxWidth, quality, format } = data;
+    const hasSourcePath = typeof sourcePath === 'string' && sourcePath.length > 0;
+    const hasBase64 = typeof base64 === 'string' && base64.length > 0;
+    if (hasSourcePath === hasBase64) {
+      return {
+        success: false,
+        error: 'Provide exactly one image source (sourcePath or base64)',
+      };
+    }
+
+    let input;
+    if (hasSourcePath) {
+      if (sourcePath.includes('\0')) {
+        return { success: false, error: 'Invalid image path' };
+      }
+      const ext = PathGuards.normalizeImageExt(path.extname(sourcePath).slice(1));
+      if (!ext) {
+        return { success: false, error: 'Unsupported image type: use PNG, JPEG, GIF or WebP' };
+      }
+      let stats;
+      try {
+        stats = fs.statSync(sourcePath);
+      } catch {
+        return { success: false, error: 'Image file was not found' };
+      }
+      if (!stats.isFile()) {
+        return { success: false, error: 'Selected path is not a file' };
+      }
+      if (stats.size === 0) {
+        return { success: false, error: 'Image file is empty' };
+      }
+      if (stats.size > ImageImport.MAX_IMPORT_BYTES) {
+        return { success: false, error: 'Image exceeds the 25MB limit' };
+      }
+      input = fs.readFileSync(sourcePath);
+      if (input.length === 0) {
+        return { success: false, error: 'Image file is empty' };
+      }
+      if (input.length > ImageImport.MAX_IMPORT_BYTES) {
+        return { success: false, error: 'Image exceeds the 25MB limit' };
+      }
+    } else {
+      try {
+        input = ImageImport.decodeBase64Image(base64);
+      } catch (validationError) {
+        return { success: false, error: validationError.message };
+      }
+    }
+
+    const safeFilename = typeof filename === 'string' && filename.length > 0 ? filename : 'image';
+    const result = await ImageImport.importImage({
+      input,
+      filename: safeFilename,
+      saveDir: resolveImageImportSaveDir(),
+      options: { maxWidth, quality, format },
+    });
+    return {
+      success: true,
+      filename: result.filename,
+      relativePath: result.relativePath,
+      absolutePath: result.absolutePath,
+      width: result.width,
+      height: result.height,
+      bytes: result.bytes,
+      format: result.format,
+    };
+  } catch (error) {
+    return {
+      success: false,
+      error: sanitizeErrorMessage(error.message || 'Image import failed'),
+    };
   }
 });
 
@@ -6550,6 +6770,7 @@ ipcMain.handle('select-custom-css', async (_event) => {
   return null;
 });
 ipcMain.handle('read-file', async (event, filePath) => {
+  if (!isMainWindowSender(event)) throw new Error('Unauthorized sender');
   const validation = validatePath(filePath);
   if (!validation.valid || !isPathAccessible(validation.resolved)) {
     throw new Error(validation.error || 'Invalid file path');
@@ -6580,6 +6801,7 @@ ipcMain.handle('write-text-file', async (_event, { path: filePath, content }) =>
   await fs.promises.writeFile(safe, content, 'utf-8');
 });
 ipcMain.handle('write-file', async (event, payload) => {
+  if (!isMainWindowSender(event)) throw new Error('Unauthorized sender');
   const validation = resolveWritablePath(payload?.path);
   if (!validation.valid) {
     throw new Error(validation.error || 'Invalid file path');
@@ -6593,6 +6815,7 @@ ipcMain.handle('write-file', async (event, payload) => {
   };
 });
 ipcMain.handle('delete-file', async (event, filePath) => {
+  if (!isMainWindowSender(event)) throw new Error('Unauthorized sender');
   const validation = validatePath(filePath);
   if (!validation.valid || !isPathAccessible(validation.resolved)) {
     throw new Error(validation.error || 'Invalid file path');
@@ -6787,6 +7010,7 @@ ipcMain.handle('delete-snippet', async (event, id) => {
 // Code Execution (REPL) IPC Handler
 // ============================================
 ipcMain.handle('execute-code', async (event, { code, language }) => {
+  if (!isMainWindowSender(event)) throw new Error('Unauthorized sender');
   const timeout = 10000;
   return new Promise((resolve) => {
     let cmd, args;
