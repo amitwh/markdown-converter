@@ -48,16 +48,6 @@ const PROJECTS = [
     href: 'https://github.com/amitwh/ConcreteInfo_CurveStudio',
   },
   {
-    name: 'PDF Editor',
-    desc: 'open-source PDF editor',
-    href: 'https://github.com/amitwh/pdfeditor',
-  },
-  {
-    name: 'LinOffice',
-    desc: 'Microsoft Office launcher for Linux',
-    href: 'https://github.com/amitwh/linoffice',
-  },
-  {
     name: 'GitHub Desktop Linux',
     desc: 'Linux build of GitHub Desktop',
     href: 'https://github.com/amitwh/GitHubDesktopLinux',

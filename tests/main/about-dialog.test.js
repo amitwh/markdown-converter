@@ -83,8 +83,6 @@ describe('buildAboutHtml', () => {
     const html = buildAboutHtml(base);
     [
       'https://github.com/amitwh/ConcreteInfo_CurveStudio',
-      'https://github.com/amitwh/pdfeditor',
-      'https://github.com/amitwh/linoffice',
       'https://github.com/amitwh/GitHubDesktopLinux',
       'https://github.com/amitwh/pc-power-calculator',
       'https://github.com/amitwh/snakes-ladders',
@@ -92,13 +90,13 @@ describe('buildAboutHtml', () => {
       expect(html).toContain(`href="${url}"`);
     });
     expect(html).toContain('ConcreteInfo CurveStudio');
-    expect(html).toContain('PDF Editor');
-    expect(html).toContain('LinOffice');
     expect(html).toContain('GitHub Desktop Linux');
     expect(html).toContain('PC Power Calculator');
     expect(html).toContain('Snakes &amp; Ladders');
     expect(html).toContain('href="https://github.com/amitwh"');
     expect(html).toContain('Browse all projects on GitHub');
+    expect(html).not.toContain('github.com/amitwh/pdfeditor');
+    expect(html).not.toContain('github.com/amitwh/linoffice');
   });
 
   test('external links open in a new window without a window opener', () => {
