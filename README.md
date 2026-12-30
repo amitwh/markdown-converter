@@ -6,7 +6,7 @@
 
 A powerful cross-platform Markdown editor and document converter powered by Pandoc, built with Electron 45 and Node 24. 100% open-source with no proprietary dependencies.
 
-**Current release: v4.18.0** — rich-text formatting and toolbar (highlight, text colours, sub/sup, underline, inline kbd, emoji, callout picker, task lists, Table Editor), image embedding (Insert Image dialog with sharp resize/compress/WebP, width/caption syntax, lazy loading and lightbox), interactive preview task checkboxes, ConcreteInfo brand templates for HTML/PDF/DOCX/PPTX/XLSX/Markdown exports with guaranteed monospace code/ASCII (Fira Code / JetBrains Mono embedded), Word template theming (template colour scheme and fonts applied to exports while preserving cover/TOC), the AI Slop Checker (offline `ci-ai-slop-remover` diagnostics plus AI rewrite), a unified CAMS2 modal pass (shared prompt/form dialog, Quick Switcher styling, stacked-modal handling), and security hardening (navigation/IPC hardening, Mermaid strict mode, DOMPurify 3.5.2) with zero `npm audit` findings.
+**Current release: v4.19.0** — rich-text formatting and toolbar (highlight, text colours, sub/sup, underline, inline kbd, emoji, callout picker, task lists, Table Editor), image embedding (Insert Image dialog with sharp resize/compress/WebP, width/caption syntax, lazy loading and lightbox), interactive preview task checkboxes, ConcreteInfo brand templates for HTML/PDF/DOCX/PPTX/XLSX/Markdown exports with guaranteed monospace code/ASCII (Fira Code / JetBrains Mono embedded), Word template theming (template colour scheme and fonts applied to exports while preserving cover/TOC), the AI Slop Checker (offline `ci-ai-slop-remover` diagnostics plus AI rewrite), a unified CAMS2 modal pass (shared prompt/form dialog, Quick Switcher styling, stacked-modal handling), and security hardening (navigation/IPC hardening, Mermaid strict mode, DOMPurify 3.5.2) with zero `npm audit` findings.
 
 ![MarkdownConverter editor with rich-text toolbar and live preview, CAMS2 light appearance](docs/screenshots/editor-light.png)
 
@@ -412,4 +412,4 @@ Other open-source projects by ConcreteInfo:
 
 ## Version
 
-v4.18.0
+v4.19.0
