@@ -13,6 +13,7 @@ const ImageImport = require('./main/ImageImport');
 const AudioOperations = require('./main/AudioOperations');
 const VideoOperations = require('./main/VideoOperations');
 const { buildAboutHtml } = require('./main/AboutDialog');
+const { buildDependenciesHtml } = require('./main/DependenciesDialog');
 const { collectFilesByExtension } = require('./main/collectFilesByExtension');
 const { listWorkspaceFiles } = require('./quick-switcher/workspace-file-lister');
 const { completeStream } = require('./main/AiProviders');
@@ -1611,13 +1612,11 @@ function showAboutDialog() {
   const pkg = require('../package.json');
   const buildInfo = pkg.buildInfo || {};
   const aboutWindow = new BrowserWindow({
-    width: 500,
-    height: 600,
+    width: 560,
+    height: 860,
     parent: mainWindow,
     modal: true,
-    resizable: false,
-    minimizable: false,
-    maximizable: false,
+    resizable: true,
     webPreferences: {
       nodeIntegration: false,
       contextIsolation: true,
@@ -1645,6 +1644,7 @@ function showAboutDialog() {
     version: app.getVersion(),
     electron: process.versions.electron,
     chromium: process.versions.chrome,
+    node: process.versions.node,
     buildDate: buildInfo.date,
     buildCommit: buildInfo.commit,
     iconSrc: iconBase64,
@@ -1719,8 +1719,8 @@ function showThirdPartyNoticesWindow() {
 
 function showDependenciesDialog() {
   const depsWindow = new BrowserWindow({
-    width: 600,
-    height: 700,
+    width: 680,
+    height: 780,
     parent: mainWindow,
     modal: true,
     resizable: true,
@@ -1731,106 +1731,7 @@ function showDependenciesDialog() {
     icon: path.join(__dirname, '../assets/icon.png'),
   });
   hardenWindowNavigation(depsWindow);
-  const depsHTML = `
-<!DOCTYPE html>
-<html>
-<head>
-  <meta charset="UTF-8">
-  <title>Dependencies & Requirements</title>
-  <style>
-    * { margin: 0; padding: 0; box-sizing: border-box; }
-    body {
-      font-family: 'Segoe UI', system-ui, sans-serif;
-      background: #f5f5f5;
-      color: #464646;
-      padding: 30px;
-    }
-    h1 { color: #e5461f; font-size: 20px; margin-bottom: 20px; border-bottom: 2px solid #e5461f; padding-bottom: 10px; }
-    h2 { color: #464646; font-size: 16px; margin: 20px 0 10px; }
-    .dep-card {
-      background: #fff;
-      border-radius: 8px;
-      padding: 15px;
-      margin: 10px 0;
-      box-shadow: 0 2px 4px rgba(0,0,0,0.1);
-    }
-    .dep-name { font-weight: bold; color: #0d0b09; }
-    .dep-desc { font-size: 13px; color: #666; margin: 5px 0; }
-    .dep-link { color: #e5461f; font-size: 12px; text-decoration: none; }
-    .dep-link:hover { text-decoration: underline; }
-    .required { background: #fff3cd; border-left: 4px solid #ffc107; }
-    .optional { background: #d4edda; border-left: 4px solid #28a745; }
-    .tag { display: inline-block; padding: 2px 8px; border-radius: 4px; font-size: 11px; margin-left: 10px; }
-    .tag-required { background: #ffc107; color: #000; }
-    .tag-optional { background: #28a745; color: #fff; }
-  </style>
-</head>
-<body>
-  <h1>Dependencies & Requirements</h1>
-
-  <h2>Required Dependencies</h2>
-
-  <div class="dep-card required">
-    <div class="dep-name">Pandoc <span class="tag tag-required">Required</span></div>
-    <div class="dep-desc">Universal document converter. Required for most export formats (PDF, DOCX, LaTeX, EPUB).</div>
-    <a class="dep-link" href="https://pandoc.org/installing.html" target="_blank">https://pandoc.org/installing.html</a>
-  </div>
-
-  <h2>Optional Dependencies (for extended features)</h2>
-
-  <div class="dep-card optional">
-    <div class="dep-name">FFmpeg <span class="tag tag-optional">Optional</span></div>
-    <div class="dep-desc">Required for audio/video conversion and processing.</div>
-    <a class="dep-link" href="https://ffmpeg.org/download.html" target="_blank">https://ffmpeg.org/download.html</a>
-  </div>
-
-  <div class="dep-card optional">
-    <div class="dep-name">ImageMagick <span class="tag tag-optional">Optional</span></div>
-    <div class="dep-desc">Required for image format conversion and processing.</div>
-    <a class="dep-link" href="https://imagemagick.org/script/download.php" target="_blank">https://imagemagick.org/script/download.php</a>
-  </div>
-
-  <div class="dep-card optional">
-    <div class="dep-name">LibreOffice <span class="tag tag-optional">Optional</span></div>
-    <div class="dep-desc">Required for enhanced document conversion (Office formats).</div>
-    <a class="dep-link" href="https://www.libreoffice.org/download/download/" target="_blank">https://www.libreoffice.org/download/download/</a>
-  </div>
-
-  <div class="dep-card optional">
-    <div class="dep-name">MiKTeX / TeX Live <span class="tag tag-optional">Optional</span></div>
-    <div class="dep-desc">Required for PDF export via LaTeX (higher quality PDFs).</div>
-    <a class="dep-link" href="https://miktex.org/download" target="_blank">https://miktex.org/download</a>
-  </div>
-
-  <div class="dep-card optional">
-    <div class="dep-name">MarkItDown <span class="tag tag-optional">Optional</span></div>
-    <div class="dep-desc">Microsoft's any-file-to-Markdown importer (PDF, DOCX, PPTX, XLSX, Outlook .msg, EPUB, images, ZIP). Install with: pip install "markitdown[all]"</div>
-    <a class="dep-link" href="https://github.com/microsoft/markitdown" target="_blank">https://github.com/microsoft/markitdown</a>
-  </div>
-
-  <h2>Bundled Libraries</h2>
-
-  <div class="dep-card">
-    <div class="dep-name">@cantoo/pdf-lib</div>
-    <div class="dep-desc">PDF manipulation library for merge, split, watermark, and encryption features.</div>
-  </div>
-
-  <div class="dep-card">
-    <div class="dep-name">marked</div>
-    <div class="dep-desc">Markdown parser for preview rendering.</div>
-  </div>
-
-  <div class="dep-card">
-    <div class="dep-name">highlight.js</div>
-    <div class="dep-desc">Syntax highlighting for code blocks.</div>
-  </div>
-
-  <div class="dep-card">
-    <div class="dep-name">DOMPurify</div>
-    <div class="dep-desc">HTML sanitization for security.</div>
-  </div>
-</body>
-</html>`;
+  const depsHTML = buildDependenciesHtml();
   depsWindow.loadURL('data:text/html;charset=utf-8,' + encodeURIComponent(depsHTML));
   depsWindow.setMenuBarVisibility(false);
 }

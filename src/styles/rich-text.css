@@ -360,7 +360,6 @@ body[data-app-theme='dark'] .cm-rich-color-gray {
   width: 100%;
   padding: 7px 10px;
   border: 1px solid var(--modal-border, #e3e6ea);
-  border-left: 3px solid var(--mc-callout-accent);
   border-radius: 7px;
   background: transparent;
   color: var(--modal-text, #1f2429);
