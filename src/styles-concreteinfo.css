@@ -116,7 +116,6 @@ body.theme-concreteinfo .editor-textarea {
 body.theme-concreteinfo .preview-content {
   background: var(--ci-white);
   color: var(--ci-dark-gray);
-  border-left: 3px solid var(--ci-accent);
 }
 
 body.theme-concreteinfo .status-bar {
@@ -396,7 +395,6 @@ body.theme-concreteinfo .status-bar {
 
 .editor-syntax .md-blockquote {
   color: var(--ci-medium-gray);
-  border-left: 3px solid var(--ci-accent);
   padding-left: var(--spacing-md);
 }
 

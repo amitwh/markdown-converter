@@ -6,16 +6,20 @@
 
 A powerful cross-platform Markdown editor and document converter powered by Pandoc, built with Electron 45 and Node 24. 100% open-source with no proprietary dependencies.
 
-**Current release: v4.18.0** — dialog sizing and About-window fixes (the PDF Editor and print preview no longer stretch to the full viewport, and About renders the light CAMS2 surface instead of a hardcoded dark gradient), plus the restyled Find & Replace dialog, the ASCII Art Studio and the corrected export matrix from 4.17.x.
+**Current release: v4.18.0** — rich-text formatting and toolbar (highlight, text colours, sub/sup, underline, inline kbd, emoji, callout picker, task lists, Table Editor), image embedding (Insert Image dialog with sharp resize/compress/WebP, width/caption syntax, lazy loading and lightbox), interactive preview task checkboxes, and security hardening (navigation/IPC hardening, Mermaid strict mode, DOMPurify 3.5.2) with zero `npm audit` findings.
 
-![MarkdownConverter editor with live preview, CAMS2 light appearance](docs/screenshots/editor-light.png)
+![MarkdownConverter editor with rich-text toolbar and live preview, CAMS2 light appearance](docs/screenshots/editor-light.png)
 
 | Surface | Surface |
 |---|---|
-| ![Visual flowchart editor](docs/screenshots/flowchart.png) | ![Find & Replace dialog](docs/screenshots/find-replace.png) |
-| **Visio-style flowchart editor** — maxGraph canvas, connector tool, SVG/PNG/VSDX export | **Find & Replace** — plain-text search with a live match counter |
-| ![PDF editor](docs/screenshots/pdf-editor.png) | ![About window](docs/screenshots/about.png) |
-| **PDF toolkit** — merge, split, rotate, delete, reorder, watermark, encrypt | **About** — version plus Electron/Chromium/build metadata |
+| ![Text colour picker and rich-text formatting toolbar](docs/screenshots/rich-text.png) | ![Table Editor dialog](docs/screenshots/table-editor.png) |
+| **Rich text formatting** — text colours, highlight, sub/sup, underline, kbd and callouts | **Table Editor** — rows/columns, alignment, live GFM preview and insert |
+| ![Insert Image dialog](docs/screenshots/insert-image.png) | ![Find & Replace dialog](docs/screenshots/find-replace.png) |
+| **Insert Image** — resize, compress and convert to WebP with width and caption syntax | **Find & Replace** — plain-text search with a live match counter |
+| ![Visual flowchart editor](docs/screenshots/flowchart.png) | ![PDF editor](docs/screenshots/pdf-editor.png) |
+| **Visio-style flowchart editor** — maxGraph canvas, connector tool, SVG/PNG/VSDX export | **PDF toolkit** — merge, split, rotate, delete, reorder, watermark, encrypt |
+| ![About window](docs/screenshots/about.png) | ![Dependencies & Requirements dialog](docs/screenshots/dependencies.png) |
+| **About** — version, runtime/build metadata, links and ConcreteInfo projects | **Dependencies & Requirements** — required, optional and bundled tools |
 
 ## Features
 
@@ -151,7 +155,7 @@ Build output goes to `dist/`. Linux produces deb + AppImage + snap; Windows prod
 ## Development
 
 ```bash
-npm test                   # Jest — 102 suites, ~1,260 tests
+npm test                   # Jest — 108 suites, 1,530 tests
 npm run test:watch | test:coverage
 npm run lint               # ESLint (flat config)
 npm run format             # Prettier
@@ -385,6 +389,21 @@ MIT License - see LICENSE file for details.
 ## Author
 
 Amit Haridas (amit.wh@gmail.com)
+
+## ConcreteInfo
+
+- **Website** — [concreteinfo.in](https://concreteinfo.in)
+- **Software showcase** — [concreteinfo.online](https://concreteinfo.online)
+- **More open-source projects** — [github.com/amitwh](https://github.com/amitwh)
+
+Other open-source projects by ConcreteInfo:
+
+- [ConcreteInfo CurveStudio](https://github.com/amitwh/ConcreteInfo_CurveStudio) — curve fitting & statistics for research
+- [PDF Editor](https://github.com/amitwh/pdfeditor) — open-source PDF editor
+- [LinOffice](https://github.com/amitwh/linoffice) — Microsoft Office launcher for Linux
+- [GitHub Desktop Linux](https://github.com/amitwh/GitHubDesktopLinux) — Linux build of GitHub Desktop
+- [PC Power Calculator](https://github.com/amitwh/pc-power-calculator) — PC power consumption & electricity cost calculator
+- [Snakes & Ladders](https://github.com/amitwh/snakes-ladders) — 2D Snakes & Ladders game (Vite + React + Electron)
 
 ## Version
 

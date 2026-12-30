@@ -536,7 +536,6 @@ body[class*='dark'] .git-branch-item:hover {
   transition:
     background 0.15s,
     color 0.15s;
-  border-left: 2px solid transparent;
 }
 .outline-item:hover {
   background: var(--bg-tertiary, #f3f4f6);
@@ -545,7 +544,6 @@ body[class*='dark'] .git-branch-item:hover {
 .outline-item.active {
   color: var(--accent-blue, #3b82f6);
   background: rgba(59, 130, 246, 0.08);
-  border-left-color: var(--accent-blue, #3b82f6);
   font-weight: 600;
 }
 .outline-level-1 {
@@ -613,7 +611,6 @@ body[class*='dark'] .outline-item:hover {
 body[class*='dark'] .outline-item.active {
   color: #8b9aff;
   background: rgba(139, 154, 255, 0.1);
-  border-left-color: #8b9aff;
 }
 body[class*='dark'] .outline-empty {
   color: #6b7280;
