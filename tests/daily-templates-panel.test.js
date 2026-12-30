@@ -26,6 +26,11 @@ async function flush() {
   for (let i = 0; i < 5; i++) await Promise.resolve();
 }
 
+function templatePromptDialog() {
+  const modals = document.querySelectorAll('.modal-content.small');
+  return modals.length ? modals[modals.length - 1].closest('.modal') : null;
+}
+
 describe('renderDailyTemplatesPanel — mounting', () => {
   test('mounts the panel structure', () => {
     const { container } = mountPanel();
@@ -138,24 +143,34 @@ describe('renderDailyTemplatesPanel — New template', () => {
     const saveTemplate = jest
       .fn()
       .mockResolvedValue({ name: 'custom.md', label: 'Custom', content: '# X' });
-    window.prompt = jest.fn().mockReturnValueOnce('custom').mockReturnValueOnce('# X');
 
     const { container } = mountPanel({ saveTemplate });
     await flush();
     container.querySelector('#daily-templates-new').click();
+    const dialog = templatePromptDialog();
+    expect(dialog).not.toBeNull();
+    const nameInput = dialog.querySelector('.modal-body input');
+    const contentInput = dialog.querySelector('.modal-body textarea');
+    expect(nameInput.value).toBe('morning-pages.md');
+    expect(contentInput.value).toContain('# {date} ({weekday})');
+    nameInput.value = 'custom';
+    contentInput.value = '# X';
+    dialog.querySelector('.modal-footer .btn-primary').click();
     await flush();
 
     expect(saveTemplate).toHaveBeenCalledWith({ name: 'custom', content: '# X' });
     expect(container.querySelector('#daily-templates-status').textContent).toMatch(/Saved/);
   });
 
-  test('cancelling the name prompt does nothing', async () => {
+  test('cancelling the new-template dialog does nothing', async () => {
     const saveTemplate = jest.fn();
-    window.prompt = jest.fn().mockReturnValueOnce(null);
 
     const { container } = mountPanel({ saveTemplate });
     await flush();
     container.querySelector('#daily-templates-new').click();
+    const dialog = templatePromptDialog();
+    expect(dialog).not.toBeNull();
+    dialog.querySelector('.modal-footer .btn-secondary').click();
     await flush();
 
     expect(saveTemplate).not.toHaveBeenCalled();

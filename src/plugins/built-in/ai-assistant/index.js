@@ -148,8 +148,8 @@ class AiAssistantPlugin extends PluginAPI {
           <h3>${label}</h3>
           <input type="text" data-role="input" placeholder="${placeholder || ''}" />
           <div class="ai-settings-actions">
-            <button data-role="ok" type="button" class="ws-btn ws-btn-primary">OK</button>
-            <button data-role="cancel" type="button" class="ws-btn">Cancel</button>
+            <button data-role="cancel" type="button" class="btn btn-secondary">Cancel</button>
+            <button data-role="ok" type="button" class="btn btn-primary">OK</button>
           </div>
         </div>`;
       const input = overlay.querySelector('[data-role="input"]');
@@ -189,31 +189,32 @@ class AiAssistantPlugin extends PluginAPI {
           <h3 data-role="title"></h3>
           <p data-role="message"></p>
           <div class="ai-settings-actions">
-            <button data-role="ok" type="button" class="ws-btn ws-btn-primary">Continue</button>
-            <button data-role="cancel" type="button" class="ws-btn">Cancel</button>
+            <button data-role="cancel" type="button" class="btn btn-secondary">Cancel</button>
+            <button data-role="ok" type="button" class="btn btn-primary">Continue</button>
           </div>
         </div>`;
       overlay.querySelector('[data-role="title"]').textContent = title;
       overlay.querySelector('[data-role="message"]').textContent = message;
+      let settled = false;
       const done = (value) => {
+        if (settled) return;
+        settled = true;
+        document.removeEventListener('keydown', onKey);
         overlay.remove();
         resolve(value);
       };
+      function onKey(event) {
+        if (event.key === 'Escape') {
+          event.preventDefault();
+          done(false);
+        }
+      }
       overlay.querySelector('[data-role="ok"]').addEventListener('click', () => done(true));
       overlay.querySelector('[data-role="cancel"]').addEventListener('click', () => done(false));
       overlay.addEventListener('click', (event) => {
         if (event.target === overlay) done(false);
       });
-      document.addEventListener(
-        'keydown',
-        function onKey(event) {
-          if (event.key === 'Escape') {
-            document.removeEventListener('keydown', onKey);
-            done(false);
-          }
-        },
-        { once: true }
-      );
+      document.addEventListener('keydown', onKey);
       document.body.appendChild(overlay);
       overlay.querySelector('[data-role="ok"]').focus();
     });
@@ -306,15 +307,23 @@ class AiAssistantPlugin extends PluginAPI {
         <label>Temperature <input data-role="temperature" type="number" min="0" max="2" step="0.1" /></label>
         <p class="ai-settings-note">Settings are stored locally in settings.json. API keys never leave this machine.</p>
         <div class="ai-settings-actions">
-          <button data-role="save" type="button">Save</button>
-          <button data-role="cancel" type="button">Cancel</button>
+          <button data-role="cancel" type="button" class="btn btn-secondary">Cancel</button>
+          <button data-role="save" type="button" class="btn btn-primary">Save</button>
         </div>
       </div>`;
 
     const close = () => {
+      document.removeEventListener('keydown', onKey);
       overlay.remove();
       this._settingsModalOpen = false;
     };
+    function onKey(event) {
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        close();
+      }
+    }
+    document.addEventListener('keydown', onKey);
     overlay.addEventListener('click', (event) => {
       if (event.target === overlay) close();
     });

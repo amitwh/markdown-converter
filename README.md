@@ -6,9 +6,11 @@
 
 A powerful cross-platform Markdown editor and document converter powered by Pandoc, built with Electron 45 and Node 24. 100% open-source with no proprietary dependencies.
 
-**Current release: v4.18.0** — rich-text formatting and toolbar (highlight, text colours, sub/sup, underline, inline kbd, emoji, callout picker, task lists, Table Editor), image embedding (Insert Image dialog with sharp resize/compress/WebP, width/caption syntax, lazy loading and lightbox), interactive preview task checkboxes, and security hardening (navigation/IPC hardening, Mermaid strict mode, DOMPurify 3.5.2) with zero `npm audit` findings.
+**Current release: v4.18.0** — rich-text formatting and toolbar (highlight, text colours, sub/sup, underline, inline kbd, emoji, callout picker, task lists, Table Editor), image embedding (Insert Image dialog with sharp resize/compress/WebP, width/caption syntax, lazy loading and lightbox), interactive preview task checkboxes, ConcreteInfo brand templates for HTML/PDF/DOCX/PPTX/XLSX/Markdown exports with guaranteed monospace code/ASCII (Fira Code / JetBrains Mono embedded), Word template theming (template colour scheme and fonts applied to exports while preserving cover/TOC), the AI Slop Checker (offline `ci-ai-slop-remover` diagnostics plus AI rewrite), a unified CAMS2 modal pass (shared prompt/form dialog, Quick Switcher styling, stacked-modal handling), and security hardening (navigation/IPC hardening, Mermaid strict mode, DOMPurify 3.5.2) with zero `npm audit` findings.
 
 ![MarkdownConverter editor with rich-text toolbar and live preview, CAMS2 light appearance](docs/screenshots/editor-light.png)
+
+![AI Slop Checker dialog showing score, severity counts and findings with line references](docs/screenshots/ai-slop.png)
 
 | Surface | Surface |
 |---|---|
@@ -88,13 +90,15 @@ The toolbar adds **Highlight**, **Underline**, **Subscript**, **Superscript**, *
 - **ODT** - OpenDocument text
 - **ODP** - OpenDocument presentation (Pandoc → PPTX → LibreOffice; requires LibreOffice)
 - **HTML / Reveal.js** - Web page or slide deck
+- **Markdown (.md)** - Branded copy via File → Export → Markdown (.md), with the `ci-md` front-block and code-fence language tagging
 - **PowerPoint (PPTX) / Beamer** - Presentation exports
 - **EPUB / MOBI** - E-book formats (MOBI needs Calibre; otherwise the EPUB copy is kept)
 - **LaTeX / RTF / Man** - Typesetting and plain-text formats
 - **Markup** - AsciiDoc, reStructuredText, MediaWiki, Org-mode, Textile, Confluence/Jira
 - **Data** - JSON (Pandoc AST), YAML and TOML documents (`title` + Markdown source), JATS XML, Jupyter notebook (.ipynb)
 - **CSV / XLSX** - Markdown tables to spreadsheet files (one sheet per table)
-- **Export themes** - Five visual styles (Modern, Classic, Sepia, Minimal, Elegant) for PDF and Word exports — recolored headings, links, and fonts
+- **Export themes** - ConcreteInfo (Brand) default plus five visual styles (Modern, Classic, Sepia, Minimal, Elegant) for PDF and Word exports — recolored headings, links, and fonts
+- **Branded templates** - Plain (non-Word-template) exports follow ConcreteInfo brand templates: HTML (`ci-html`: embedded Inter, brand tables/code/print/dark CSS, footer and OG meta), PDF (`ci-pdf`: brand typography, colours, rule and footer; Electron fallback uses branded HTML plus a page footer), plain DOCX (`ci-docx`: Inter typography, brand headings, table header/zebra, branded header/footer with PAGE/NUMPAGES, code shading), PPTX (`ci-pptx`: 16:9, brand theme fonts and colours, title/content chrome, footer), XLSX (`ci-xlsx`: README sheet, brand styles, freeze/filter/column widths, Indian number/currency formats, print setup), and Markdown export/conversion (`ci-md`: front-block and fence language tagging). Monospace code and ASCII always render in the active Fira Code / JetBrains Mono or a system monospace fallback, embedded in HTML/PDF/DOCX/EPUB.
 
 ### Advanced Features
 - **Custom headers & footers** - Add headers/footers to exports with dynamic fields
@@ -104,7 +108,7 @@ The toolbar adds **Highlight**, **Underline**, **Subscript**, **Superscript**, *
 - **Daily notes** - Ctrl+Alt+D opens today's note from a configurable daily-notes folder/template.
 - **Batch conversion** - Convert entire folders of markdown files
 - **ASCII Art Studio** (Ctrl+Shift+A) — live preview with 17 built-in and ~349 FIGlet fonts, a searchable font gallery that previews your text in every face, wrap width / letter spacing / alignment / smushing controls, box frames in six border styles (single, double, rounded, heavy, shadow, ASCII) with padding, alignment and minimum width, and 16 ready-made diagram templates rendered as thumbnails. Copy, save, or insert into the editor as a fenced code block.
-- **Word templates** - Use custom Word templates for enhanced exports
+- **Word templates** - Use custom Word templates for enhanced exports; DOCX Enhanced / PDF Enhanced exports inherit the selected template's colour scheme (theme accents, table borders/header contrast, code shading, arrow accent) while code blocks, inline code and ASCII art always use the active bundled monospace font (JetBrains Mono / Fira Code), embedded into the DOCX with a merge-safe font table that preserves the template's own fonts
 - **Import documents** - Import from 30+ formats (DOCX, PDF, HTML, etc.)
 - **MarkItDown import** - Any file → Markdown via [Microsoft MarkItDown](https://github.com/microsoft/markitdown). Bundled in release builds when its PyInstaller bundle is present (MIT + embedded PSF Python runtime); otherwise the app falls back to a system `markitdown`. Core formats: PDF, DOCX, PPTX, XLSX, Outlook `.msg`, EPUB, HTML, images, ZIP, CSV, JSON, XML. For **audio transcription** and **OCR**, install `markitdown[all]` system-side (multi-GB ML models; not bundled).
 - **Excel export** - Markdown tables to native .xlsx workbooks (one sheet per table)
@@ -119,6 +123,7 @@ The toolbar adds **Highlight**, **Underline**, **Subscript**, **Superscript**, *
 - **Quick Note** - Global scratchpad (Ctrl+Alt+Q) that appends to `notes/quick-notes.md`
 - **Real PDF encryption** - Password protection, removal, and permissions actually work
 - **AI metadata stripping** - Tools → Strip AI Metadata… removes C2PA/JUMBF, EXIF/XMP, PDF Info, DOCX/EPUB docProps, media tags, and AI frontmatter/comments from `.md`/HTML — losslessly, with content verification. “Clean AI Metadata on Export” is on by default.
+- **AI Slop Checker** — Tools → AI Slop Checker… (also command palette) runs the ConcreteInfo `ci-ai-slop-remover` rules on the active Markdown document offline: vocabulary and phrase blocklist, em-dash density, paragraph-length rhythm, rule-of-three triads, bullet/bold inflation, sycophantic openers/closers, hedging stacks, and [VERIFY]-style precision flags, with line/column jumps. **Rewrite with AI** sends the document to your configured AI Assistant provider with the skill's practitioner-voice rewrite prompt and previews the result before replacing or inserting.
 - **Visible-mark tools** - Remove separate PDF watermark annotations, cover a PDF region, or crop/cover an image region. Burned-in marks require content editing; pixel-perfect automatic removal is not possible.
 - **AI paraphrase** - Rewrites selected text as a watermark *mitigation*; statistical AI text watermarks cannot be guaranteed removed and meaning may change.
 - **Auto-update** - Checks GitHub releases via `electron-updater` (Help → Check for Updates)
@@ -155,7 +160,7 @@ Build output goes to `dist/`. Linux produces deb + AppImage + snap; Windows prod
 ## Development
 
 ```bash
-npm test                   # Jest — 108 suites, 1,530 tests
+npm test                   # Jest — 120 suites, 1,858 tests
 npm run test:watch | test:coverage
 npm run lint               # ESLint (flat config)
 npm run format             # Prettier

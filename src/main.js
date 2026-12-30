@@ -14,6 +14,7 @@ const AudioOperations = require('./main/AudioOperations');
 const VideoOperations = require('./main/VideoOperations');
 const { buildAboutHtml } = require('./main/AboutDialog');
 const { buildDependenciesHtml } = require('./main/DependenciesDialog');
+const { buildNoticesHtml } = require('./main/NoticesDialog');
 const { collectFilesByExtension } = require('./main/collectFilesByExtension');
 const { listWorkspaceFiles } = require('./quick-switcher/workspace-file-lister');
 const { completeStream } = require('./main/AiProviders');
@@ -27,6 +28,10 @@ const ExportCss = require('./main/ExportCss');
 const ExportPresets = require('./main/ExportPresets');
 const EpubFontEmbedder = require('./main/EpubFontEmbedder');
 const DocxFontEmbedder = require('./main/DocxFontEmbedder');
+const DocxBrand = require('./main/DocxBrand');
+const PptxBrand = require('./main/PptxBrand');
+const HtmlExportTemplate = require('./main/HtmlExportTemplate');
+const MarkdownBrand = require('./main/MarkdownBrand');
 const ThemeRegistry = require('./main/ThemeRegistry');
 const { buildThemeMenu } = require('./main/themeMenuBuilder');
 require('./main/ThemeRegistry.bootstrap');
@@ -346,6 +351,147 @@ function buildMonospaceExportCss() {
     weight: 400,
     ligatures: !!s.monospaceLigatures,
   });
+}
+
+function getActiveMonospaceFamily() {
+  return MonospaceFontConfig.getActiveFamily(readSettingsJsonCached());
+}
+
+/**
+ * Extract document title/version metadata from a Markdown file. Reads simple
+ * YAML frontmatter (title:/version:) first, then the first ATX H1, then the
+ * basename without extension. Missing files are handled safely.
+ * @param {string} filePath
+ * @returns {{ title: string, version: string }}
+ */
+function extractDocumentMeta(filePath) {
+  const sourcePath = typeof filePath === 'string' ? filePath : '';
+  const baseTitle = sourcePath
+    ? path.basename(sourcePath, path.extname(sourcePath)) || path.basename(sourcePath)
+    : '';
+  let content = '';
+  try {
+    if (sourcePath) content = fs.readFileSync(sourcePath, 'utf-8');
+  } catch {
+    return { title: baseTitle || 'Untitled Document', version: 'v1.0' };
+  }
+  let title = '';
+  let version = '';
+  let body = content;
+  const frontMatter = /^---\r?\n([\s\S]*?)\r?\n---[ \t]*(?:\r?\n|$)/.exec(content);
+  if (frontMatter) {
+    body = content.slice(frontMatter[0].length);
+    const titleMatch = /^title:[ \t]*(.+)$/m.exec(frontMatter[1]);
+    if (titleMatch) title = titleMatch[1].trim().replace(/^['"]|['"]$/g, '');
+    const versionMatch = /^version:[ \t]*(.+)$/m.exec(frontMatter[1]);
+    if (versionMatch) version = versionMatch[1].trim().replace(/^['"]|['"]$/g, '');
+  }
+  if (!title) {
+    const h1 = /^#[ \t]+(.+)$/m.exec(body);
+    if (h1) title = h1[1].replace(/[*_`]/g, '').replace(/\s+/g, ' ').trim();
+  }
+  return {
+    title: title || baseTitle || 'Untitled Document',
+    version: version || 'v1.0',
+  };
+}
+
+function isBrandTheme(themeId) {
+  return !themeId || themeId === 'default' || themeId === 'concreteinfo';
+}
+
+async function applyDocxBrandToOutput(docxPath, sourceFile, options = {}) {
+  try {
+    const meta = extractDocumentMeta(sourceFile);
+    DocxBrand.applyBrandToDocx(docxPath, {
+      title: meta.title,
+      version: meta.version,
+      date: new Date(),
+      monospaceFamily: getActiveMonospaceFamily(),
+      includeHeaderFooter: options.includeHeaderFooter !== false,
+    });
+  } catch (brandError) {
+    if (typeof console !== 'undefined')
+      console.warn('[docx] brand apply failed:', brandError.message);
+  }
+}
+
+async function embedActiveMonospaceInDocx(docxPath) {
+  try {
+    const familyKey = readSettingsJsonCached().monospaceFont || 'jetbrains-mono';
+    const family = getActiveMonospaceFamily();
+    const regular = MonospaceFontConfig.getMonoFontTtfPath(familyKey, 400);
+    const bold = MonospaceFontConfig.getMonoFontTtfPath(familyKey, 700);
+    const fonts = [];
+    if (regular) fonts.push({ path: regular, family, weight: 400 });
+    if (bold) fonts.push({ path: bold, family, weight: 700 });
+    if (fonts.length) await DocxFontEmbedder.embed(docxPath, fonts);
+  } catch (embedError) {
+    if (typeof console !== 'undefined')
+      console.warn('[docx] font embed failed:', embedError.message);
+  }
+}
+
+async function applyPptxBrandToOutput(pptxPath, sourceFile, footerText) {
+  try {
+    const meta = extractDocumentMeta(sourceFile);
+    await PptxBrand.applyBrandToPptx(pptxPath, {
+      title: meta.title,
+      date: new Date(),
+      footerText: footerText || undefined,
+    });
+  } catch (brandError) {
+    if (typeof console !== 'undefined')
+      console.warn('[pptx] brand apply failed:', brandError.message);
+  }
+}
+
+/**
+ * Apply the ConcreteInfo Markdown front-block and fence language tagging to
+ * a Markdown file in place. Returns the branded content, or null on failure.
+ */
+function applyMarkdownBrandToFile(mdPath, options = {}) {
+  try {
+    const content = fs.readFileSync(mdPath, 'utf-8');
+    const now = new Date();
+    const branded = MarkdownBrand.applyMarkdownBrand(content, {
+      title: options.title,
+      docType: options.docType || 'Converted Document',
+      status: options.status || 'Draft',
+      version: options.version || 'v1.0',
+      date: now,
+      owner: 'ConcreteInfo',
+      appliesTo: options.appliesTo || path.basename(mdPath),
+      purpose:
+        options.purpose || `Converted to Markdown on ${MarkdownBrand.formatIstDate(now)} (IST).`,
+    });
+    fs.writeFileSync(mdPath, branded, 'utf-8');
+    return branded;
+  } catch (brandError) {
+    if (typeof console !== 'undefined')
+      console.warn('[markdown] brand apply failed:', brandError.message);
+    return null;
+  }
+}
+
+async function postProcessUniversalOutput(outputPath, sourceFile, tool) {
+  if (tool !== 'pandoc') return;
+  const ext = path.extname(outputPath).toLowerCase();
+  if (ext === '.docx') {
+    await applyDocxBrandToOutput(outputPath, sourceFile, { includeHeaderFooter: true });
+    await embedActiveMonospaceInDocx(outputPath);
+  } else if (ext === '.pptx') {
+    await applyPptxBrandToOutput(outputPath, sourceFile);
+  } else if (ext === '.md' || ext === '.markdown') {
+    const sourceName = path.basename(sourceFile);
+    const sourceExt = path.extname(sourceFile).slice(1).toUpperCase();
+    applyMarkdownBrandToFile(outputPath, {
+      title: path.basename(sourceFile, path.extname(sourceFile)),
+      docType: 'Converted Document',
+      appliesTo: sourceName,
+      purpose: `Converted from ${sourceExt} to Markdown on ${MarkdownBrand.formatIstDate(new Date())} (IST).`,
+    });
+  }
 }
 
 // Plugin settings IPC handlers
@@ -888,6 +1034,10 @@ function createMenu() {
             {
               label: 'HTML',
               click: () => exportFile('html'),
+            },
+            {
+              label: 'Markdown (.md)',
+              click: () => exportBrandedMarkdown(),
             },
             {
               label: 'PDF',
@@ -1485,6 +1635,13 @@ function createMenu() {
           type: 'separator',
         },
         {
+          label: 'AI Slop Checker…',
+          click: () => mainWindow.webContents.send('show-ai-slop-checker'),
+        },
+        {
+          type: 'separator',
+        },
+        {
           label: 'Table Generator',
           accelerator: 'CmdOrCtrl+Shift+T',
           click: () => openTableGenerator(),
@@ -1666,6 +1823,8 @@ function showThirdPartyNoticesWindow() {
     width: 820,
     height: 640,
     parent: mainWindow,
+    modal: true,
+    resizable: true,
     title: 'Third-Party Notices & Licenses',
     icon: path.join(__dirname, '../assets/icon.png'),
     webPreferences: {
@@ -1684,36 +1843,11 @@ function showThirdPartyNoticesWindow() {
       return `(Could not read ${file} in this installation — see the source repository.)`;
     }
   };
-  const esc = (s) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 
-  const html =
-    '<!doctype html><html><head><meta charset="utf-8"><title>Third-Party Notices</title><style>' +
-    'body{margin:0;font:13px/1.6 system-ui,sans-serif;background:#fafafa;color:#222}' +
-    'header{position:sticky;top:0;background:#fff;border-bottom:1px solid #e5e7eb;padding:10px 20px;display:flex;gap:16px;align-items:center;z-index:1}' +
-    'header h1{font-size:15px;margin:0;flex:1}' +
-    'header button{padding:6px 14px;cursor:pointer;border:1px solid #d1d5db;border-radius:4px;background:#fff}' +
-    'header button.active{background:#4a90d9;color:#fff;border-color:#4a90d9}' +
-    'pre{white-space:pre-wrap;word-break:break-word;padding:20px 24px;margin:0;font:12px/1.65 ui-monospace,Menlo,Consolas,monospace}' +
-    'body.dark pre{background:#1f2937;color:#e5e7eb}body.dark{background:#111}' +
-    '</style></head><body>' +
-    '<header><h1>MarkdownConverter — Third-Party Notices</h1>' +
-    '<button id="tab-notices" class="active">Notices</button>' +
-    '<button id="tab-sources">Source Offers</button></header>' +
-    `<pre id="content"></pre>` +
-    '<script>' +
-    'const notices=' +
-    JSON.stringify(esc(readDoc('THIRD-PARTY-NOTICES.md'))) +
-    ';' +
-    'const sources=' +
-    JSON.stringify(esc(readDoc('SOURCES.md'))) +
-    ';' +
-    'const c=document.getElementById("content");' +
-    'c.textContent=notices;' +
-    'document.getElementById("tab-notices").onclick=e=>{c.textContent=notices;swap(e)};' +
-    'document.getElementById("tab-sources").onclick=e=>{c.textContent=sources;swap(e)};' +
-    'function swap(e){document.querySelectorAll("header button").forEach(b=>b.classList.remove("active"));e.target.classList.add("active")}' +
-    '</script></body></html>';
-
+  const html = buildNoticesHtml({
+    notices: readDoc('THIRD-PARTY-NOTICES.md'),
+    sources: readDoc('SOURCES.md'),
+  });
   noticesWindow.loadURL('data:text/html;charset=utf-8,' + encodeURIComponent(html));
 }
 
@@ -1850,6 +1984,49 @@ function showExportOptionsDialog(format) {
   mainWindow.webContents.send('show-export-dialog', format);
 }
 
+// Export the current Markdown document with the ConcreteInfo ci-md front-block
+// and code-fence language tagging applied.
+function exportBrandedMarkdown() {
+  if (!currentFile) {
+    dialog.showErrorBox('Error', 'Please save the file first');
+    return;
+  }
+  try {
+    const ext = path.extname(currentFile);
+    const base = path.basename(currentFile, ext);
+    const isMarkdown = /^\.(md|markdown)$/i.test(ext);
+    const defaultPath = path.join(
+      path.dirname(currentFile),
+      isMarkdown ? `${base}-branded.md` : `${base}.md`
+    );
+    const outputFile = dialog.showSaveDialogSync(mainWindow, {
+      defaultPath,
+      filters: [{ name: 'Markdown', extensions: ['md'] }],
+    });
+    if (!outputFile) return;
+    const meta = extractDocumentMeta(currentFile);
+    const now = new Date();
+    const content = fs.readFileSync(currentFile, 'utf-8');
+    const branded = MarkdownBrand.applyMarkdownBrand(content, {
+      title: meta.title,
+      docType: 'Document',
+      status: 'Draft',
+      version: meta.version,
+      date: now,
+      owner: 'ConcreteInfo',
+      appliesTo: path.basename(currentFile),
+      purpose: `Exported from MarkdownConverter on ${MarkdownBrand.formatIstDate(now)} (IST).`,
+    });
+    fs.writeFileSync(outputFile, branded, 'utf-8');
+    showExportSuccess(outputFile);
+  } catch (error) {
+    dialog.showErrorBox(
+      'Export Error',
+      sanitizeErrorMessage(`Failed to export Markdown: ${error.message}`)
+    );
+  }
+}
+
 // Build the dynamic tail of the Export submenu from plugin-registered
 // formats (see plugin-export-formats-registered IPC handler below). Returns
 // [] when no plugin has registered a format, so the Export menu is
@@ -1907,6 +2084,9 @@ ipcMain.on('get-word-template-settings', (event) => {
     templateFileName: wordTemplatePath ? path.basename(wordTemplatePath) : null,
     startPage: templateStartPage,
     defaultTemplateAvailable: fs.existsSync(WordTemplateExporter.getDefaultTemplatePath()),
+    theme: wordTemplatePath
+      ? WordTemplateExporter.inspectTemplateTheme(wordTemplatePath, readSettingsJsonCached())
+      : null,
   });
 });
 
@@ -1929,6 +2109,7 @@ ipcMain.on('browse-word-template', async (event) => {
       event.reply('word-template-browsed', {
         templatePath: filePath,
         templateFileName: path.basename(filePath),
+        theme: WordTemplateExporter.inspectTemplateTheme(filePath, readSettingsJsonCached()),
       });
     }
   } catch (error) {
@@ -1942,7 +2123,11 @@ ipcMain.on('browse-word-template', async (event) => {
 
 // Clear the currently selected template (revert to default formatting)
 ipcMain.on('clear-word-template', (event) => {
-  event.reply('word-template-browsed', { templatePath: null, templateFileName: null });
+  event.reply('word-template-browsed', {
+    templatePath: null,
+    templateFileName: null,
+    theme: null,
+  });
 });
 
 // Persist template path + start page from the dialog's Save button
@@ -2364,7 +2549,12 @@ async function exportWordWithTemplate() {
     if (result.canceled) return;
 
     // Create exporter instance with selected template, start page, and page settings
-    const exporter = new WordTemplateExporter(wordTemplatePath, templateStartPage, pageSettings);
+    const exporter = new WordTemplateExporter(
+      wordTemplatePath,
+      templateStartPage,
+      pageSettings,
+      readSettingsJsonCached()
+    );
 
     // Convert markdown to DOCX
     await exporter.convert(content, result.filePath);
@@ -2407,7 +2597,12 @@ async function exportPDFViaWordTemplate() {
 
     // Step 1: Create temporary DOCX file using Word template
     const tempDocxPath = result.filePath.replace(/\.pdf$/, '_temp.docx');
-    const exporter = new WordTemplateExporter(wordTemplatePath, templateStartPage);
+    const exporter = new WordTemplateExporter(
+      wordTemplatePath,
+      templateStartPage,
+      null,
+      readSettingsJsonCached()
+    );
     await exporter.convert(content, tempDocxPath);
 
     // Step 2: Convert DOCX to PDF using LibreOffice (using execFile for safety)
@@ -2563,7 +2758,7 @@ ipcMain.on('universal-convert', async (event, { tool, _fromFormat, toFormat, fil
     }
 
     // Use execFile for safety (prevents command injection)
-    execFile(conversionInfo.command, conversionInfo.args, (error, stdout, stderr) => {
+    execFile(conversionInfo.command, conversionInfo.args, async (error, stdout, stderr) => {
       if (error) {
         mainWindow.webContents.send('conversion-complete', {
           success: false,
@@ -2577,6 +2772,7 @@ ipcMain.on('universal-convert', async (event, { tool, _fromFormat, toFormat, fil
           buttons: ['OK'],
         });
       } else {
+        await postProcessUniversalOutput(outputPath, filePath, tool);
         mainWindow.webContents.send('conversion-complete', {
           success: true,
           outputPath: outputPath,
@@ -2680,10 +2876,11 @@ ipcMain.on(
             throw new Error(`Unknown conversion tool: ${tool}`);
         }
         await new Promise((resolve) => {
-          execFile(conversionInfo.command, conversionInfo.args, (error) => {
+          execFile(conversionInfo.command, conversionInfo.args, async (error) => {
             if (error) {
               failed++;
             } else {
+              await postProcessUniversalOutput(outputPath, filePath, tool);
               completed++;
             }
             resolve();
@@ -2865,18 +3062,22 @@ function performExportWithOptions(format, options) {
         pandocArgs.push(`--include-in-header=${monoHeader}`);
         pandocArgs.push('--highlight-style=tango');
 
-        // Export theme: recolored headings/links via a LaTeX header
-        if (options.theme && options.theme !== 'default') {
-          const ExportThemes = require('./main/ExportThemes');
-          const themeTex = ExportThemes.buildLatexThemeHeader(options.theme);
-          if (themeTex) {
-            const themeFile = path.join(
-              require('os').tmpdir(),
-              `theme_${Date.now()}_${process.pid}.tex`
-            );
-            fs.writeFileSync(themeFile, themeTex, 'utf-8');
-            pandocArgs.push(`--include-in-header=${themeFile}`);
-          }
+        // Export theme: ConcreteInfo brand by default (or the chosen theme),
+        // recoloring headings/links and adding the brand footer when the user
+        // has not configured a custom header/footer.
+        const ExportThemes = require('./main/ExportThemes');
+        const themeId = (options && options.theme) || 'default';
+        const themeTex = ExportThemes.buildLatexThemeHeader(themeId, {
+          brandFooter: !headerFooterSettings.enabled,
+          date: new Date(),
+        });
+        if (themeTex) {
+          const themeFile = path.join(
+            require('os').tmpdir(),
+            `theme_${Date.now()}_${process.pid}.tex`
+          );
+          fs.writeFileSync(themeFile, themeTex, 'utf-8');
+          pandocArgs.push(`--include-in-header=${themeFile}`);
         }
 
         // Add header/footer if enabled
@@ -2930,31 +3131,29 @@ function performExportWithOptions(format, options) {
           }
         });
       } else if (format === 'docx') {
-        exportWithPandoc(pandocArgs, outputFile, format, async () => {
-          // Export theme: recolor headings/links + swap fonts in styles.xml
-          if (options.theme && options.theme !== 'default') {
-            try {
-              const ExportThemes = require('./main/ExportThemes');
-              ExportThemes.applyDocxTheme(outputFile, options.theme);
-            } catch (themeErr) {
-              if (typeof console !== 'undefined')
-                console.warn('[docx] theme apply failed:', themeErr.message);
+        exportWithPandoc(pandocArgs, outputFile, format, async (error) => {
+          if (!error) {
+            const themeId = (options && options.theme) || 'default';
+            if (isBrandTheme(themeId)) {
+              // ConcreteInfo brand styling (typography, tables, header/footer).
+              // Custom header/footer settings already wrote their parts, so
+              // the brand chrome is skipped when those are enabled.
+              await applyDocxBrandToOutput(outputFile, currentFile, {
+                includeHeaderFooter: !headerFooterSettings.enabled,
+              });
+            } else {
+              // Explicit non-default theme: recolor headings/links + swap fonts
+              try {
+                const ExportThemes = require('./main/ExportThemes');
+                ExportThemes.applyDocxTheme(outputFile, themeId);
+              } catch (themeErr) {
+                if (typeof console !== 'undefined')
+                  console.warn('[docx] theme apply failed:', themeErr.message);
+              }
             }
-          }
-          // Embed the active monospace TTF into the DOCX so code blocks render in
-          // JetBrains Mono / Fira Code regardless of the viewer's installed fonts.
-          try {
-            const familyKey = readSettingsJsonCached().monospaceFont || 'jetbrains-mono';
-            const family = familyKey === 'fira-code' ? 'Fira Code' : 'JetBrains Mono';
-            const regular = MonospaceFontConfig.getMonoFontTtfPath(familyKey, 400);
-            const bold = MonospaceFontConfig.getMonoFontTtfPath(familyKey, 700);
-            const fonts = [];
-            if (regular) fonts.push({ path: regular, family, weight: 400 });
-            if (bold) fonts.push({ path: bold, family, weight: 700 });
-            if (fonts.length) await DocxFontEmbedder.embed(outputFile, fonts);
-          } catch (embedErr) {
-            if (typeof console !== 'undefined')
-              console.warn('[docx] font embed failed:', embedErr.message);
+            // Embed the active monospace TTF into the DOCX so code blocks render
+            // in JetBrains Mono / Fira Code regardless of the viewer's fonts.
+            await embedActiveMonospaceInDocx(outputFile);
           }
           if (tempInputFile) {
             try {
@@ -2993,11 +3192,42 @@ function performExportWithOptions(format, options) {
           format
         );
       } else if (format === 'html') {
-        // Build a complete HTML file with our bundled monospace font as embedded CSS.
-        const cssFile = path.join(os.tmpdir(), `monospace-html-${Date.now()}-${process.pid}.css`);
-        fs.writeFileSync(cssFile, buildMonospaceExportCss(), 'utf-8');
+        // Branded standalone HTML: ConcreteInfo CSS (embedded Inter + brand
+        // rules) plus the active monospace font injected last.
+        const cssFile = path.join(os.tmpdir(), `brand-html-${Date.now()}-${process.pid}.css`);
+        fs.writeFileSync(
+          cssFile,
+          HtmlExportTemplate.buildBrandCss({ monospaceCss: buildMonospaceExportCss() }),
+          'utf-8'
+        );
+        const beforeFile = path.join(
+          os.tmpdir(),
+          `brand-html-before-${Date.now()}-${process.pid}.html`
+        );
+        fs.writeFileSync(
+          beforeFile,
+          '<main class="ci-report"><div class="ci-brand-bar" aria-hidden="true"></div>',
+          'utf-8'
+        );
+        const afterFile = path.join(
+          os.tmpdir(),
+          `brand-html-after-${Date.now()}-${process.pid}.html`
+        );
+        fs.writeFileSync(
+          afterFile,
+          `<footer class="ci-footer">ConcreteInfo · ${HtmlExportTemplate.formatIstDate(new Date())} (IST)</footer></main>`,
+          'utf-8'
+        );
         exportWithPandoc(
-          [inputFile, '-s', `--css=${cssFile}`, '-o', outputFile],
+          [
+            inputFile,
+            '-s',
+            `--css=${cssFile}`,
+            `--include-before-body=${beforeFile}`,
+            `--include-after-body=${afterFile}`,
+            '-o',
+            outputFile,
+          ],
           outputFile,
           format
         );
@@ -3187,43 +3417,48 @@ function exportOdpViaLibreOffice(outputFile) {
     }
   };
 
-  execFile(getPandocPath(), [currentFile, '-o', pptxPath, '--slide-level=2'], (pandocError) => {
-    if (pandocError) {
-      cleanup();
-      dialog.showErrorBox(
-        'Export Error',
-        sanitizeErrorMessage(`Failed to build the presentation: ${pandocError.message}`)
-      );
-      return;
-    }
-    execFile(
-      soffice,
-      ['--headless', '--convert-to', 'odp', '--outdir', tmpDir, pptxPath],
-      (sofficeError) => {
-        if (sofficeError || !fs.existsSync(producedOdp)) {
-          cleanup();
-          dialog.showErrorBox(
-            'ODP Export Requires LibreOffice',
-            'LibreOffice (soffice) is required for OpenDocument Presentation export and could not be run.\n\n' +
-              'Install it from: https://www.libreoffice.org/download/download/\n\n' +
-              'PPTX export works without LibreOffice.'
-          );
-          return;
-        }
-        try {
-          fs.copyFileSync(producedOdp, outputFile);
-          cleanup();
-          showExportSuccess(outputFile);
-        } catch (copyError) {
-          cleanup();
-          dialog.showErrorBox(
-            'Export Error',
-            sanitizeErrorMessage(`Failed to save the ODP file: ${copyError.message}`)
-          );
-        }
+  execFile(
+    getPandocPath(),
+    [currentFile, '-o', pptxPath, '--slide-level=2'],
+    async (pandocError) => {
+      if (pandocError) {
+        cleanup();
+        dialog.showErrorBox(
+          'Export Error',
+          sanitizeErrorMessage(`Failed to build the presentation: ${pandocError.message}`)
+        );
+        return;
       }
-    );
-  });
+      await applyPptxBrandToOutput(pptxPath, currentFile);
+      execFile(
+        soffice,
+        ['--headless', '--convert-to', 'odp', '--outdir', tmpDir, pptxPath],
+        (sofficeError) => {
+          if (sofficeError || !fs.existsSync(producedOdp)) {
+            cleanup();
+            dialog.showErrorBox(
+              'ODP Export Requires LibreOffice',
+              'LibreOffice (soffice) is required for OpenDocument Presentation export and could not be run.\n\n' +
+                'Install it from: https://www.libreoffice.org/download/download/\n\n' +
+                'PPTX export works without LibreOffice.'
+            );
+            return;
+          }
+          try {
+            fs.copyFileSync(producedOdp, outputFile);
+            cleanup();
+            showExportSuccess(outputFile);
+          } catch (copyError) {
+            cleanup();
+            dialog.showErrorBox(
+              'Export Error',
+              sanitizeErrorMessage(`Failed to save the ODP file: ${copyError.message}`)
+            );
+          }
+        }
+      );
+    }
+  );
 }
 function tryPdfFallback(inputFile, outputFile, engines, index, options, _lastError) {
   if (index >= engines.length) {
@@ -3239,6 +3474,19 @@ function tryPdfFallback(inputFile, outputFile, engines, index, options, _lastErr
   const monoHeader = buildMonospaceHeaderFile();
   pandocArgs.push(`--include-in-header=${monoHeader}`);
   pandocArgs.push('--highlight-style=tango');
+
+  // Export theme: ConcreteInfo brand by default (or the chosen theme)
+  const ExportThemes = require('./main/ExportThemes');
+  const themeId = (options && options.theme) || 'default';
+  const themeTex = ExportThemes.buildLatexThemeHeader(themeId, {
+    brandFooter: !headerFooterSettings.enabled,
+    date: new Date(),
+  });
+  if (themeTex) {
+    const themeFile = path.join(os.tmpdir(), `theme_fallback_${Date.now()}_${process.pid}.tex`);
+    fs.writeFileSync(themeFile, themeTex, 'utf-8');
+    pandocArgs.push(`--include-in-header=${themeFile}`);
+  }
 
   // Add geometry if specified (the engine flag is already set above)
   if (options.geometry) {
@@ -3468,7 +3716,25 @@ function exportWithPandoc(pandocArgs, outputFile, format, onComplete) {
           // Continue with success message even if header/footer fails
         }
       }
-      showExportSuccess(outputFile);
+
+      // ConcreteInfo brand chrome for PowerPoint output (16:9, theme fonts,
+      // title/content styling and footer). Custom footer text is preserved
+      // when the user has configured one in header/footer settings.
+      if (format === 'pptx') {
+        let customFooter;
+        if (headerFooterSettings.enabled && headerFooterSettings.footer.center) {
+          const filename = currentFile
+            ? path.basename(currentFile, path.extname(currentFile))
+            : 'document';
+          customFooter = processDynamicFields(headerFooterSettings.footer.center, {
+            filename,
+            title: filename,
+            author: '',
+          });
+        }
+        await applyPptxBrandToOutput(outputFile, currentFile, customFooter);
+      }
+      await showExportSuccess(outputFile);
     }
     if (typeof onComplete === 'function') {
       onComplete(error);
@@ -3482,107 +3748,14 @@ function exportToHTML(outputFile) {
     const marked = require('marked');
     const markdownContent = fs.readFileSync(currentFile, 'utf8');
     const htmlContent = marked.parse(markdownContent);
-    const monospaceCss = buildMonospaceExportCss();
-    const fullHtml = `<!DOCTYPE html>
-<html lang="en">
-<head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Exported Document</title>
-    <style>
-        ${monospaceCss}
-        body {
-            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, sans-serif;
-            line-height: 1.6;
-            color: #333;
-            max-width: 800px;
-            margin: 0 auto;
-            padding: 40px;
-        }
-        h1, h2, h3, h4, h5, h6 {
-            margin-top: 1.5em;
-            margin-bottom: 0.5em;
-        }
-        /* Inline code */
-        code {
-            background: #f4f4f4;
-            padding: 2px 4px;
-            border-radius: 3px;
-            font-family: Consolas, Monaco, 'Courier New', monospace;
-            font-size: 0.9em;
-        }
-        /* Code blocks - critical for ASCII art preservation */
-        pre {
-            background: #f5f5f5;
-            padding: 1em;
-            border-radius: 5px;
-            overflow-x: auto;
-            white-space: pre;
-            word-wrap: normal;
-            font-family: Consolas, Monaco, 'Courier New', monospace;
-            font-size: 13px;
-            line-height: 1.4;
-            border: 1px solid #e0e0e0;
-            margin: 1em 0;
-        }
-        pre code {
-            background: transparent;
-            padding: 0;
-            font-family: inherit;
-            font-size: inherit;
-            line-height: inherit;
-            white-space: pre;
-            word-wrap: normal;
-            display: block;
-        }
-        blockquote {
-            border-left: 4px solid #ddd;
-            margin-left: 0;
-            padding-left: 1em;
-            color: #666;
-        }
-        table {
-            border-collapse: collapse;
-            width: 100%;
-            margin: 1em 0;
-        }
-        th, td {
-            border: 1px solid #ddd;
-            padding: 8px;
-            text-align: left;
-        }
-        th {
-            background-color: #f4f4f4;
-        }
-        a {
-            color: #0066cc;
-            text-decoration: none;
-        }
-        a:hover {
-            text-decoration: underline;
-        }
-        img {
-            max-width: 100%;
-            height: auto;
-        }
-        @media print {
-            pre {
-                white-space: pre;
-                word-wrap: normal;
-                overflow: visible;
-                page-break-inside: avoid;
-            }
-            pre code {
-                white-space: pre;
-                word-wrap: normal;
-            }
-        }
-    </style>
-</head>
-<body>
-    ${htmlContent}
-</body>
-</html>`;
+    const meta = extractDocumentMeta(currentFile);
+    const fullHtml = HtmlExportTemplate.buildHtmlDocument({
+      title: meta.title,
+      bodyHtml: htmlContent,
+      monospaceCss: buildMonospaceExportCss(),
+      description: `Exported from MarkdownConverter: ${path.basename(currentFile)}`,
+      date: new Date(),
+    });
     fs.writeFileSync(outputFile, fullHtml, 'utf8');
     showExportSuccess(outputFile);
   } catch (error) {
@@ -3600,100 +3773,13 @@ function exportToPDFElectron(outputFile) {
     const marked = require('marked');
     const markdownContent = fs.readFileSync(currentFile, 'utf8');
     const htmlContent = marked.parse(markdownContent);
-    const fullHtml = `<!DOCTYPE html>
-<html lang="en">
-<head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>PDF Export</title>
-    <style>
-        body {
-            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, sans-serif;
-            line-height: 1.6;
-            color: #333;
-            max-width: 800px;
-            margin: 0 auto;
-            padding: 40px;
-        }
-        h1, h2, h3, h4, h5, h6 {
-            margin-top: 1.5em;
-            margin-bottom: 0.5em;
-        }
-        /* Inline code */
-        code {
-            background: #f4f4f4;
-            padding: 2px 4px;
-            border-radius: 3px;
-            font-family: Consolas, Monaco, 'Courier New', monospace;
-            font-size: 0.9em;
-        }
-        /* Code blocks - critical for ASCII art preservation */
-        pre {
-            background: #f5f5f5;
-            padding: 1em;
-            border-radius: 5px;
-            overflow-x: visible;
-            overflow-y: visible;
-            white-space: pre;
-            word-wrap: normal;
-            font-family: Consolas, Monaco, 'Courier New', monospace;
-            font-size: 12px;
-            line-height: 1.4;
-            border: 1px solid #e0e0e0;
-            margin: 1em 0;
-        }
-        pre code {
-            background: transparent;
-            padding: 0;
-            font-family: inherit;
-            font-size: inherit;
-            line-height: inherit;
-            white-space: pre;
-            word-wrap: normal;
-            display: block;
-        }
-        blockquote {
-            border-left: 4px solid #ddd;
-            margin-left: 0;
-            padding-left: 1em;
-            color: #666;
-        }
-        table {
-            border-collapse: collapse;
-            width: 100%;
-            margin: 1em 0;
-        }
-        th, td {
-            border: 1px solid #ddd;
-            padding: 8px;
-            text-align: left;
-        }
-        th {
-            background-color: #f4f4f4;
-        }
-        img {
-            max-width: 100%;
-            height: auto;
-        }
-        @media print {
-            body { padding: 20px; }
-            pre {
-                white-space: pre;
-                word-wrap: normal;
-                overflow: visible;
-                page-break-inside: avoid;
-            }
-            pre code {
-                white-space: pre;
-                word-wrap: normal;
-            }
-        }
-    </style>
-</head>
-<body>
-    ${htmlContent}
-</body>
-</html>`;
+    const meta = extractDocumentMeta(currentFile);
+    const fullHtml = HtmlExportTemplate.buildHtmlDocument({
+      title: meta.title,
+      bodyHtml: htmlContent,
+      monospaceCss: buildMonospaceExportCss(),
+      date: new Date(),
+    });
 
     // Create a hidden window to render and export PDF
     const pdfWindow = new BrowserWindow({
@@ -3705,12 +3791,22 @@ function exportToPDFElectron(outputFile) {
       },
     });
     hardenWindowNavigation(pdfWindow);
+    const footerDate = HtmlExportTemplate.formatIstDate(new Date());
+    const footerStyle =
+      'font-family:Inter,Arial,sans-serif;font-size:8px;color:#57534e;width:100%;padding:0 16mm;';
+    const footerTemplate =
+      `<div style="${footerStyle}">` +
+      `ConcreteInfo · <span>${footerDate} (IST)</span> · ` +
+      `Page <span class="pageNumber"></span> of <span class="totalPages"></span>` +
+      `</div>`;
     pdfWindow
       .loadURL(`data:text/html;charset=utf-8,${encodeURIComponent(fullHtml)}`)
       .then(() => {
         return pdfWindow.webContents.printToPDF({
-          marginsType: 1,
-          // Use default margins
+          displayHeaderFooter: true,
+          headerTemplate: '<div></div>',
+          footerTemplate,
+          margins: { top: 0.6, bottom: 0.7, left: 0.6, right: 0.6 },
           pageSize: 'A4',
           printBackground: true,
           printSelectionOnly: false,
@@ -3827,8 +3923,15 @@ function importDocument() {
     // For YAML, XML, TOML - wrap content in code blocks directly
     if (['yaml', 'yml', 'xml', 'toml'].includes(ext)) {
       const rawContent = fs.readFileSync(inputFile, 'utf-8');
-      const mdContent = convertDataToMarkdown(rawContent, ext);
       const mdOutputFile = inputFile.replace(/\.[^/.]+$/, '.md');
+      const now = new Date();
+      const mdContent = MarkdownBrand.applyMarkdownBrand(convertDataToMarkdown(rawContent, ext), {
+        title: path.basename(inputFile, path.extname(inputFile)),
+        docType: 'Converted Document',
+        date: now,
+        appliesTo: path.basename(inputFile),
+        purpose: `Converted from ${ext.toUpperCase()} to Markdown on ${MarkdownBrand.formatIstDate(now)} (IST).`,
+      });
       fs.writeFileSync(mdOutputFile, mdContent, 'utf-8');
       currentFile = mdOutputFile;
       mainWindow.webContents.send('file-opened', {
@@ -3856,9 +3959,25 @@ function importDocument() {
           )
         );
       } else {
-        // Open the converted markdown file
+        // Open the converted markdown file, branded with the ConcreteInfo
+        // front-block and code-fence language tagging.
+        let content = fs.readFileSync(outputFile, 'utf-8');
+        try {
+          const baseName = path.basename(inputFile, path.extname(inputFile));
+          const now = new Date();
+          content = MarkdownBrand.applyMarkdownBrand(content, {
+            title: baseName,
+            docType: 'Converted Document',
+            date: now,
+            appliesTo: path.basename(inputFile),
+            purpose: `Converted from ${ext.toUpperCase()} to Markdown on ${MarkdownBrand.formatIstDate(now)} (IST).`,
+          });
+          fs.writeFileSync(outputFile, content, 'utf-8');
+        } catch (brandError) {
+          if (typeof console !== 'undefined')
+            console.warn('[import] markdown brand failed:', brandError.message);
+        }
         currentFile = outputFile;
-        const content = fs.readFileSync(outputFile, 'utf-8');
         mainWindow.webContents.send('file-opened', {
           path: outputFile,
           content,
@@ -4280,7 +4399,7 @@ ipcMain.on('select-folder', (event, type) => {
     });
   }
 });
-ipcMain.on('export-spreadsheet', (event, { content, format }) => {
+ipcMain.on('export-spreadsheet', async (event, { content, format }) => {
   const outputFile = dialog.showSaveDialogSync(mainWindow, {
     defaultPath: currentFile.replace(/\.[^/.]+$/, `.${format}`),
     filters: [
@@ -4321,9 +4440,15 @@ ipcMain.on('export-spreadsheet', (event, { content, format }) => {
         });
         fs.writeFileSync(outputFile, csvContent, 'utf-8');
       } else if (format === 'xlsx') {
-        // Native Excel workbook: one sheet per markdown table (no Pandoc needed)
+        // Native branded Excel workbook: README sheet + one sheet per table
         const { buildXlsx } = require('./main/XlsxExporter');
-        const buffer = buildXlsx(tables);
+        const sourceName = currentFile ? path.basename(currentFile) : 'untitled.md';
+        const filename = path.basename(sourceName, path.extname(sourceName)) || 'untitled';
+        const buffer = await buildXlsx(tables, {
+          title: `${filename} — Tables`,
+          sourceName,
+          generatedAt: new Date(),
+        });
         fs.writeFileSync(outputFile, buffer);
       }
       dialog.showMessageBox(mainWindow, {
@@ -4485,7 +4610,12 @@ async function performBatchConversion(
     if (format === 'docx-enhanced') {
       try {
         const content = fs.readFileSync(inputFile, 'utf-8');
-        const exporter = new WordTemplateExporter(wordTemplatePath, templateStartPage);
+        const exporter = new WordTemplateExporter(
+          wordTemplatePath,
+          templateStartPage,
+          null,
+          readSettingsJsonCached()
+        );
         await exporter.convert(content, outputFile);
         completedCount++;
 
@@ -4521,7 +4651,12 @@ async function performBatchConversion(
 
         // Step 1: Create temporary DOCX file using Word template
         const tempDocxPath = outputFile.replace(/\.pdf$/, '_temp.docx');
-        const exporter = new WordTemplateExporter(wordTemplatePath, templateStartPage);
+        const exporter = new WordTemplateExporter(
+          wordTemplatePath,
+          templateStartPage,
+          null,
+          readSettingsJsonCached()
+        );
         await exporter.convert(content, tempDocxPath);
 
         // Step 2: Convert DOCX to PDF using LibreOffice (using execFile for safety)
@@ -4643,8 +4778,9 @@ async function performBatchConversion(
         geometry: options.geometry,
       });
 
-      // Add monospace font settings for code blocks (ASCII art preservation)
-      pandocArgs.push('-V', 'monofont=Consolas');
+      // Embed bundled monospace font so ASCII columns align in the PDF.
+      const monoHeader = buildMonospaceHeaderFile();
+      pandocArgs.push(`--include-in-header=${monoHeader}`);
       pandocArgs.push('--highlight-style=tango');
 
       // Add header/footer if enabled
@@ -4736,6 +4872,35 @@ async function performBatchConversion(
           } catch (hfError) {
             console.error('Batch: Error adding headers/footers to DOCX:', hfError);
           }
+        }
+        const batchThemeId = (options && options.theme) || 'default';
+        if (format === 'docx') {
+          if (isBrandTheme(batchThemeId)) {
+            await applyDocxBrandToOutput(outputFile, inputFile, {
+              includeHeaderFooter: !headerFooterSettings.enabled,
+            });
+          } else {
+            try {
+              const ExportThemes = require('./main/ExportThemes');
+              ExportThemes.applyDocxTheme(outputFile, batchThemeId);
+            } catch (themeErr) {
+              if (typeof console !== 'undefined')
+                console.warn('[batch docx] theme apply failed:', themeErr.message);
+            }
+          }
+          await embedActiveMonospaceInDocx(outputFile);
+        }
+        if (format === 'pptx') {
+          let customFooter;
+          if (headerFooterSettings.enabled && headerFooterSettings.footer.center) {
+            const filename = path.basename(inputFile, path.extname(inputFile));
+            customFooter = processDynamicFields(headerFooterSettings.footer.center, {
+              filename,
+              title: filename,
+              author: '',
+            });
+          }
+          await applyPptxBrandToOutput(outputFile, inputFile, customFooter);
         }
         completedCount++;
       }
@@ -4859,12 +5024,39 @@ function performCLIConversion(inputPath, format) {
     const outputPath = inputPath.replace(/\.[^/.]+$/, `.${format}`);
     // Convert with an argument array (input/output paths are single argv elements)
     const pandocArgs = buildCLIConversionArgs(content, format, outputPath);
-    runPandocArgs(pandocArgs, (error, stdout, stderr) => {
+    runPandocArgs(pandocArgs, async (error, stdout, stderr) => {
       if (error) {
         console.error(`Conversion failed: ${error.message}`);
         if (stderr) console.error(`Details: ${stderr}`);
         app.quit();
         return;
+      }
+      // Apply ConcreteInfo brand templates to the converted output
+      if (format === 'docx') {
+        await applyDocxBrandToOutput(outputPath, inputPath, { includeHeaderFooter: true });
+        await embedActiveMonospaceInDocx(outputPath);
+      } else if (format === 'pptx') {
+        let customFooter;
+        if (headerFooterSettings.enabled && headerFooterSettings.footer.center) {
+          const filename = currentFile
+            ? path.basename(currentFile, path.extname(currentFile))
+            : 'document';
+          customFooter = processDynamicFields(headerFooterSettings.footer.center, {
+            filename,
+            title: filename,
+            author: '',
+          });
+        }
+        await applyPptxBrandToOutput(outputPath, inputPath, customFooter);
+      } else if (format === 'md' || format === 'markdown') {
+        const now = new Date();
+        const sourceExt = path.extname(inputPath).slice(1).toUpperCase();
+        applyMarkdownBrandToFile(outputPath, {
+          title: path.basename(inputPath, path.extname(inputPath)),
+          docType: 'Converted Document',
+          appliesTo: path.basename(inputPath),
+          purpose: `Converted from ${sourceExt} to Markdown on ${MarkdownBrand.formatIstDate(now)} (IST).`,
+        });
       }
       // Show Windows notification (using exec for PowerShell is acceptable here - hardcoded command)
       if (process.platform === 'win32') {
@@ -4919,8 +5111,8 @@ function buildCLIConversionArgs(content, format, outputPath) {
         args.push('-V', 'geometry:landscape');
       }
 
-      // Add monospace font settings for code blocks (ASCII art preservation)
-      args.push('-V', 'monofont=Consolas');
+      // Embed bundled monospace font so ASCII columns align in the PDF.
+      args.push(`--include-in-header=${buildMonospaceHeaderFile()}`);
       args.push('--highlight-style=tango');
 
       // Add header/footer if enabled
@@ -5703,7 +5895,7 @@ ipcMain.on(
       data,
       maxFileSize: MAX_FILE_SIZE,
       sanitizeError: sanitizeErrorMessage,
-      onProgress: (progress) => mainWindow.webContents.send('batch-progress', progress),
+      onProgress: (progress) => mainWindow.webContents.send('pdf-batch-progress', progress),
       onComplete: (result) => {
         mainWindow.webContents.send('pdf-batch-complete', result);
         if (!result.success) return;
@@ -5995,11 +6187,12 @@ function openQuickNoteWindow() {
       encodeURIComponent(`<!doctype html>
 <html><head><meta charset="utf-8"><title>Quick Note</title>
 <style>
-  body { margin:0; font: 13px system-ui, sans-serif; display:flex; flex-direction:column; height:100vh; }
-  textarea { flex:1; border:0; resize:none; padding:12px; font:inherit; box-sizing:border-box; outline:none; }
-  footer { display:flex; justify-content:space-between; align-items:center; padding:6px 12px;
-           border-top:1px solid #ddd; color:#666; font-size:11px; }
-  button { padding:4px 12px; cursor:pointer; }
+  body { margin:0; background:#f7f8fa; font-family: 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif; font-size:13px; color:#1f2429; display:flex; flex-direction:column; height:100vh; }
+  textarea { flex:1; border:0; resize:none; padding:14px; font:inherit; color:inherit; background:#fff; box-sizing:border-box; outline:none; }
+  footer { display:flex; justify-content:space-between; align-items:center; padding:8px 12px;
+           border-top:1px solid #e3e6ea; background:#fff; color:#5e646b; font-size:11px; }
+  button { padding:7px 14px; cursor:pointer; border:none; border-radius:8px; background:#e5461f; color:#fff; font-family:inherit; font-size:12.5px; font-weight:600; }
+  button:hover { background:#c93a18; }
 </style></head>
 <body>
   <textarea id="note" placeholder="Type a note… (Ctrl+Enter saves & clears, Esc hides)"></textarea>

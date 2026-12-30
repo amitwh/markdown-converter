@@ -149,8 +149,8 @@ function askForProjectName() {
         <h3>New manuscript project</h3>
         <input type="text" data-role="name" placeholder="Project name" aria-label="Project name" />
         <div class="ai-settings-actions">
-          <button type="button" data-role="ok">Create</button>
-          <button type="button" data-role="cancel">Cancel</button>
+          <button type="button" data-role="cancel" class="btn btn-secondary">Cancel</button>
+          <button type="button" data-role="ok" class="btn btn-primary">Create</button>
         </div>
       </div>`;
     const input = overlay.querySelector('[data-role="name"]');

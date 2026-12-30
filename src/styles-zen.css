@@ -117,41 +117,57 @@ body[class*='dark'].zen-mode .zen-hud {
 .zen-goal-overlay {
   position: fixed;
   inset: 0;
-  background: rgba(0, 0, 0, 0.5);
+  background: rgba(13, 11, 9, 0.5);
+  backdrop-filter: blur(8px);
   display: flex;
   align-items: center;
   justify-content: center;
   z-index: 11000;
 }
 .zen-goal-dialog {
-  background: var(--bg-primary, #fff);
-  color: var(--text-primary, #222);
-  border-radius: 8px;
+  width: min(380px, 90vw);
+  background: #ffffff;
+  color: #1f2429;
+  border: 1px solid #e3e6ea;
+  border-radius: 12px;
   padding: 20px;
   display: flex;
   flex-direction: column;
   gap: 12px;
-  box-shadow: 0 8px 32px rgba(0, 0, 0, 0.3);
+  font-family: 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;
+  box-shadow:
+    0 1px 2px rgba(13, 11, 9, 0.06),
+    0 16px 40px rgba(13, 11, 9, 0.16);
 }
 .zen-goal-dialog h3 {
   margin: 0;
+  font-size: 16px;
+  font-weight: 700;
+  letter-spacing: -0.015em;
+  color: #1f2429;
 }
 .zen-goal-dialog input {
-  padding: 8px;
-  border: 1px solid var(--border-color, #ccc);
-  border-radius: 4px;
-  font: inherit;
+  padding: 8px 10px;
+  border: 1px solid #e3e6ea;
+  border-radius: 8px;
+  font: 13px 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;
+  background: #ffffff;
+  color: #1f2429;
+}
+.zen-goal-dialog input:focus {
+  outline: none;
+  border-color: #e5461f;
+  box-shadow: 0 0 0 3px rgba(229, 70, 31, 0.18);
 }
 .zen-goal-actions {
   display: flex;
   justify-content: flex-end;
   gap: 8px;
 }
-.zen-goal-actions button {
-  padding: 6px 16px;
-  border-radius: 4px;
-  border: 1px solid var(--border-color, #ccc);
-  background: transparent;
-  color: inherit;
-  cursor: pointer;
+.zen-goal-actions .btn {
+  flex: none;
+  min-height: 34px;
+  padding: 7px 15px;
+  border-radius: 8px;
+  font: 600 13px 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;
 }

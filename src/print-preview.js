@@ -38,6 +38,7 @@ class PrintPreview {
     this.overlay = document.getElementById('print-preview-overlay');
     this.modal = window.modals?.printPreviewModal;
     this._lastContent = '';
+    this._listenersAttached = false;
     this._monospaceSettings = {
       monospaceFont: monospaceSettings.monospaceFont || 'jetbrains-mono',
       monospaceLigatures: monospaceSettings.monospaceLigatures === true,
@@ -73,6 +74,8 @@ class PrintPreview {
   }
 
   setupEventListeners() {
+    if (this._listenersAttached) return;
+    this._listenersAttached = true;
     document.getElementById('print-preview-close')?.addEventListener('click', () => this.close());
     document.getElementById('print-cancel')?.addEventListener('click', () => this.close());
     document.getElementById('print-execute')?.addEventListener('click', () => this.executePrint());

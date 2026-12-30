@@ -21,6 +21,7 @@
  */
 
 const { ipcRenderer } = require('electron');
+const { showPromptDialog } = require('./prompt-dialog');
 
 // localStorage key of the pre-4.x renderer-only "export profiles" that the
 // preset system replaced; consumed once by importLegacyProfiles().
@@ -61,7 +62,7 @@ function setChecked(id, checked) {
 
 function setVisible(id, visible) {
   const el = elementById(id);
-  if (el) el.style.display = visible ? 'block' : 'none';
+  if (el) el.classList.toggle('hidden', !visible);
 }
 
 function getDialogFormat() {
@@ -287,7 +288,9 @@ function createPresetRow(preset) {
   const deleteButton = document.createElement('button');
   deleteButton.type = 'button';
   deleteButton.className = 'preset-delete';
-  deleteButton.textContent = '×';
+  const deleteIcon = document.createElement('i');
+  deleteIcon.setAttribute('data-lucide', 'x');
+  deleteButton.appendChild(deleteIcon);
   deleteButton.title = `Delete preset ${preset.name}`;
   deleteButton.setAttribute('aria-label', `Delete preset ${preset.name}`);
   row.appendChild(deleteButton);
@@ -373,7 +376,12 @@ async function refreshExportPresets() {
 async function saveCurrentAsPreset() {
   const selected = currentPresets.find((preset) => preset.id === selectedPresetId);
   const defaultName = selected ? selected.name : 'My Preset';
-  const answer = window.prompt('Enter a name for this export preset:', defaultName);
+  const answer = await showPromptDialog({
+    title: 'Save Export Preset',
+    label: 'Preset name',
+    defaultValue: defaultName,
+    confirmLabel: 'Save',
+  });
   if (answer === null) return; // user cancelled the prompt
   const name = answer.trim();
   if (!name) {

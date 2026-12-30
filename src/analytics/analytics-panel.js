@@ -4,9 +4,14 @@
 
 const { analyze } = require('./writing-analytics');
 
+let closeActiveAnalyticsModal = null;
+
 function showAnalyticsModal(tabManager) {
-  const existing = document.getElementById('analytics-modal');
-  if (existing) existing.remove();
+  if (closeActiveAnalyticsModal) closeActiveAnalyticsModal();
+  else {
+    const existing = document.getElementById('analytics-modal');
+    if (existing) existing.remove();
+  }
 
   const content = tabManager.getEditorContent();
   const metrics = analyze(content);
@@ -14,14 +19,17 @@ function showAnalyticsModal(tabManager) {
   const overlay = document.createElement('div');
   overlay.id = 'analytics-modal';
   overlay.className = 'analytics-overlay';
+  overlay.setAttribute('role', 'dialog');
+  overlay.setAttribute('aria-modal', 'true');
+  overlay.setAttribute('aria-labelledby', 'analytics-title');
 
   const maxCount = metrics.topWords.length > 0 ? metrics.topWords[0].count : 1;
 
   overlay.innerHTML = `
         <div class="analytics-modal">
             <div class="analytics-header">
-                <h2>Writing Analytics</h2>
-                <button class="analytics-close" title="Close">&times;</button>
+                <h2 id="analytics-title">Writing Analytics</h2>
+                <button class="analytics-close" title="Close" aria-label="Close"><i data-lucide="x"></i></button>
             </div>
             <div class="analytics-body">
                 <div class="analytics-section">
@@ -97,18 +105,23 @@ function showAnalyticsModal(tabManager) {
     `;
 
   const closeBtn = overlay.querySelector('.analytics-close');
-  closeBtn.addEventListener('click', () => overlay.remove());
-  overlay.addEventListener('click', (e) => {
-    if (e.target === overlay) overlay.remove();
-  });
-
+  const close = () => {
+    document.removeEventListener('keydown', escHandler);
+    closeActiveAnalyticsModal = null;
+    overlay.remove();
+  };
   const escHandler = (e) => {
     if (e.key === 'Escape') {
-      overlay.remove();
-      document.removeEventListener('keydown', escHandler);
+      e.preventDefault();
+      close();
     }
   };
+  closeBtn.addEventListener('click', close);
+  overlay.addEventListener('click', (e) => {
+    if (e.target === overlay) close();
+  });
   document.addEventListener('keydown', escHandler);
+  closeActiveAnalyticsModal = close;
 
   document.body.appendChild(overlay);
 }

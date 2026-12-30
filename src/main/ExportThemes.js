@@ -10,18 +10,29 @@
  *     OdtStyling/DocxFontEmbedder) recoloring Heading1-6/Title/Hyperlink
  *     styles and swapping heading fonts.
  *
- * "default" means unstyled (pandoc's native look) and is the fallback for
+ * "default" carries the ConcreteInfo brand theme and is the fallback for
  * unknown ids — a stale theme id in saved presets must never fail an export.
+ * The remaining themes are opt-in visual alternatives; each theme's `pdf`
+ * config may define either a single `headingColor` or per-level
+ * `headingColors: { h1, h2, h3 }`.
  *
  * @module ExportThemes
  */
 
 const THEMES = {
   default: {
-    label: 'Default (Pandoc)',
-    description: "Pandoc's native styling",
-    // No patches — used as the safe fallback
-    pdf: null,
+    label: 'ConcreteInfo (Brand)',
+    description: 'ConcreteInfo brand typography, colours, rules and footer',
+    pdf: {
+      headingColors: { h1: '1C1917', h2: 'C93A18', h3: '1C1917' },
+      linkColor: '0E9FD8',
+      ruleColor: 'E5461F',
+      sansHeadings: true,
+      sansBody: true,
+      sectionRule: true,
+      brand: true,
+    },
+    // Brand DOCX styling is applied by DocxBrand, not styles.xml patching here
     docx: null,
   },
   modern: {
@@ -124,43 +135,68 @@ function listThemes() {
   }));
 }
 
+function formatBrandFooterDate(date) {
+  const value =
+    date === undefined || date === null ? new Date() : date instanceof Date ? date : new Date(date);
+  const parts = new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Asia/Kolkata',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  }).formatToParts(value);
+  const pick = (type) => (parts.find((entry) => entry.type === type) || {}).value || '';
+  return `${pick('day')}/${pick('month')}/${pick('year')}`;
+}
+
 /**
- * Build the LaTeX header implementing a theme's PDF look, or null for the
- * default theme. Colors are inlined as hex literals — no user input reaches
- * this string, so no LaTeX injection surface exists.
+ * Build the LaTeX header implementing a theme's PDF look, or null when the
+ * theme has no PDF config. Colors are inlined as hex literals — no user input
+ * reaches this string, so no LaTeX injection surface exists.
  *
  * @param {string} themeId
+ * @param {{ brandFooter?: boolean, date?: Date|string }} [options]
  * @returns {string|null} full .tex header content
  */
-function buildLatexThemeHeader(themeId) {
+function buildLatexThemeHeader(themeId, options = {}) {
   const theme = getTheme(themeId);
   if (!theme.pdf) return null;
 
   const p = theme.pdf;
+  const opts = options || {};
+  const sans = Boolean(p.sansHeadings || p.sansBody);
   const lines = ['% Export theme: ' + theme.label, '\\usepackage{xcolor}'];
 
-  if (p.sansHeadings) {
+  if (sans) {
     // helvet is in every TeX distribution's core; scale it to match body size
     lines.push('\\usepackage[scaled=0.92]{helvet}');
   }
 
-  lines.push(`\\definecolor{mcthemeheading}{HTML}{${p.headingColor}}`);
+  if (p.headingColors) {
+    lines.push(`\\definecolor{mcthemeheading1}{HTML}{${p.headingColors.h1}}`);
+    lines.push(`\\definecolor{mcthemeheading2}{HTML}{${p.headingColors.h2}}`);
+    lines.push(`\\definecolor{mcthemeheading3}{HTML}{${p.headingColors.h3}}`);
+  } else {
+    lines.push(`\\definecolor{mcthemeheading}{HTML}{${p.headingColor}}`);
+  }
   lines.push(`\\definecolor{mcthemelink}{HTML}{${p.linkColor}}`);
   if (p.ruleColor) lines.push(`\\definecolor{mcthemerule}{HTML}{${p.ruleColor}}`);
 
   // titlesec restyles section/subsection; guarded so a missing package in an
   // exotic minimal TeX install degrades by omission (pandoc still succeeds)
   lines.push('\\usepackage{titlesec}');
-  if (p.sansHeadings) lines.push('\\renewcommand{\\familydefault}{\\sfdefault}');
+  if (sans) lines.push('\\renewcommand{\\familydefault}{\\sfdefault}');
   const rule = p.sectionRule && p.ruleColor ? '{\\color{mcthemerule}\\titlerule[0.6pt]}' : '';
+  const h1Color = p.headingColors ? 'mcthemeheading1' : 'mcthemeheading';
+  const h2Color = p.headingColors ? 'mcthemeheading2' : 'mcthemeheading';
+  const h3Color = p.headingColors ? 'mcthemeheading3' : 'mcthemeheading';
   lines.push(
-    `\\titleformat{\\section}{\\LARGE\\bfseries\\color{mcthemeheading}}{\\thesection}{0.8em}{}${rule}`
+    `\\titleformat{\\section}{\\LARGE\\bfseries\\color{${h1Color}}}{\\thesection}{0.8em}{}${rule}`
   );
   lines.push(
-    `\\titleformat{\\subsection}{\\Large\\bfseries\\color{mcthemeheading}}{\\thesubsection}{0.8em}{}`
+    `\\titleformat{\\subsection}{\\Large\\bfseries\\color{${h2Color}}}{\\thesubsection}{0.8em}{}`
   );
   lines.push(
-    `\\titleformat{\\subsubsection}{\\large\\bfseries\\color{mcthemeheading}}{\\thesubsubsection}{0.8em}{}`
+    `\\titleformat{\\subsubsection}{\\large\\bfseries\\color{${h3Color}}}{\\thesubsubsection}{0.8em}{}`
   );
 
   // Pandoc loads hyperref itself; color links via \hypersetup in the header
@@ -168,6 +204,19 @@ function buildLatexThemeHeader(themeId) {
   lines.push(
     '\\AfterEndPreamble{\\hypersetup{colorlinks=true,linkcolor=mcthemelink,urlcolor=mcthemelink}}'
   );
+
+  if (p.brand && opts.brandFooter) {
+    const ist = formatBrandFooterDate(opts.date);
+    lines.push('\\usepackage{lastpage}');
+    lines.push('\\usepackage{fancyhdr}');
+    lines.push('\\pagestyle{fancy}');
+    lines.push('\\fancyhf{}');
+    lines.push('\\lfoot{ConcreteInfo}');
+    lines.push(`\\cfoot{${ist} (IST)}`);
+    lines.push('\\rfoot{Page \\thepage{} of \\pageref{LastPage}}');
+    lines.push('\\renewcommand{\\headrulewidth}{0pt}');
+    lines.push('\\renewcommand{\\footrulewidth}{0.4pt}');
+  }
 
   return lines.join('\n') + '\n';
 }

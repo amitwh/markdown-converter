@@ -57,12 +57,53 @@ function dispatchKey(target, key) {
 }
 
 describe('createQuickSwitcherOverlay — show/hide', () => {
+  afterEach(() => {
+    document.body.style.overflow = '';
+  });
+
   test('show() mounts DOM structure into container', () => {
     const { container, overlay } = mount();
     overlay.show({ recent: [] });
     expect(container.querySelector('.quick-switcher-modal')).not.toBeNull();
     expect(container.querySelector('.quick-switcher-input')).not.toBeNull();
     expect(container.querySelector('.quick-switcher-list')).not.toBeNull();
+  });
+
+  test('modal is marked as a modal dialog for accessibility', () => {
+    const { container, overlay } = mount();
+    overlay.show({ recent: [] });
+    const modal = container.querySelector('.quick-switcher-modal');
+    expect(modal.getAttribute('role')).toBe('dialog');
+    expect(modal.getAttribute('aria-modal')).toBe('true');
+    overlay.hide();
+  });
+
+  test('locks body scroll while open and restores it on hide', () => {
+    document.body.style.overflow = 'auto';
+    const { overlay } = mount();
+    overlay.show({ recent: [] });
+    expect(document.body.style.overflow).toBe('hidden');
+    overlay.hide();
+    expect(document.body.style.overflow).toBe('auto');
+    // Multiple hide() calls are guarded and do not clobber other state.
+    document.body.style.overflow = 'scroll';
+    overlay.hide();
+    expect(document.body.style.overflow).toBe('scroll');
+  });
+
+  test('restores focus to the previously focused element on hide', () => {
+    const button = document.createElement('button');
+    button.textContent = 'trigger';
+    document.body.appendChild(button);
+    button.focus();
+    expect(document.activeElement).toBe(button);
+
+    const { container, overlay } = mount();
+    overlay.show({ recent: [] });
+    expect(document.activeElement).toBe(getInput(container));
+    overlay.hide();
+    expect(document.activeElement).toBe(button);
+    button.remove();
   });
 
   test('show() focuses the input', () => {

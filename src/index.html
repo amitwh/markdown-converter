@@ -144,6 +144,8 @@
     <!-- KaTeX math rendering — bundled locally (fonts included) for offline use -->
     <link rel="stylesheet" href="../assets/katex/katex.min.css" />
     <link rel="stylesheet" href="styles/cams2-theme.css" />
+    <link rel="stylesheet" href="styles/quick-switcher.css" />
+    <link rel="stylesheet" href="styles/ai-slop.css" />
   </head>
   <body data-app-theme="light">
     <!-- Skip link for keyboard navigation -->
@@ -414,8 +416,14 @@
                     aria-label="Export presets"
                   ></div>
                 </div>
-                <button id="save-preset-btn" type="button" title="Save current settings as preset">
-                  💾 Save as preset
+                <button
+                  id="save-preset-btn"
+                  type="button"
+                  class="btn btn-secondary"
+                  title="Save current settings as preset"
+                >
+                  <i data-lucide="save"></i>
+                  Save as preset
                 </button>
               </div>
               <small class="export-help">Save and reuse your favorite export configurations</small>
@@ -444,13 +452,13 @@
                   type="file"
                   id="template-file-input"
                   accept=".tex,.html,.docx,.odt"
-                  style="display: none"
+                  class="hidden"
                 />
                 <input
                   type="text"
                   id="custom-template-path"
                   placeholder="Template file path..."
-                  style="display: none"
+                  class="hidden"
                 />
               </div>
 
@@ -492,7 +500,7 @@
                 </div>
               </div>
 
-              <div class="export-section pdf-only">
+              <div class="export-section pdf-only hidden">
                 <label>PDF Options:</label>
                 <div class="form-row">
                   <label for="pdf-engine">PDF Engine:</label>
@@ -516,12 +524,12 @@
                     type="text"
                     id="custom-geometry"
                     placeholder="e.g., margin=1.5in"
-                    style="display: none"
+                    class="hidden"
                   />
                 </div>
               </div>
 
-              <div class="export-section revealjs-only" style="display: none">
+              <div class="export-section revealjs-only hidden">
                 <label>Reveal.js Options:</label>
                 <div class="form-row">
                   <label for="reveal-theme">Slide Theme:</label>
@@ -575,11 +583,11 @@
                     id="bibliography-file"
                     placeholder="Bibliography file (.bib, .yaml, .json)"
                   />
-                  <button id="browse-bibliography">Browse</button>
+                  <button id="browse-bibliography" class="btn btn-secondary">Browse</button>
                 </div>
                 <div class="form-row">
                   <input type="text" id="csl-file" placeholder="Citation style file (.csl)" />
-                  <button id="browse-csl">Browse</button>
+                  <button id="browse-csl" class="btn btn-secondary">Browse</button>
                 </div>
               </div>
             </div>
@@ -610,27 +618,19 @@
                 </select>
               </div>
               <!-- Export theme (PDF / DOCX): heading & link styling presets -->
-              <div class="form-row" id="export-theme-row" style="display: none">
+              <div class="form-row hidden" id="export-theme-row">
                 <label for="export-theme">Theme:</label>
                 <select id="export-theme">
                   <!-- Populated from src/main/ExportThemes.js at dialog open -->
                 </select>
               </div>
-              <div id="custom-page-size" class="form-row" style="display: none">
+              <div id="custom-page-size" class="form-row hidden">
                 <label>Custom Size:</label>
-                <input
-                  type="text"
-                  id="custom-width"
-                  placeholder="Width (e.g., 210mm)"
-                  style="width: 45%; display: inline-block"
-                />
-                <span style="display: inline-block; width: 5%; text-align: center">×</span>
-                <input
-                  type="text"
-                  id="custom-height"
-                  placeholder="Height (e.g., 297mm)"
-                  style="width: 45%; display: inline-block"
-                />
+                <div class="custom-page-size-controls">
+                  <input type="text" id="custom-width" placeholder="Width (e.g., 210mm)" />
+                  <span aria-hidden="true">×</span>
+                  <input type="text" id="custom-height" placeholder="Height (e.g., 297mm)" />
+                </div>
               </div>
             </div>
 
@@ -667,7 +667,7 @@
             <div class="print-preview-body">
               <div class="print-preview-sidebar">
                 <div class="print-option-group">
-                  <label>Paper Size</label>
+                  <label for="print-paper-size">Paper Size</label>
                   <select id="print-paper-size">
                     <option value="A3">A3</option>
                     <option value="A4" selected>A4</option>
@@ -678,14 +678,14 @@
                   </select>
                 </div>
                 <div class="print-option-group">
-                  <label>Orientation</label>
+                  <label for="print-orientation">Orientation</label>
                   <select id="print-orientation">
                     <option value="portrait" selected>Portrait</option>
                     <option value="landscape">Landscape</option>
                   </select>
                 </div>
                 <div class="print-option-group">
-                  <label>Margins</label>
+                  <label for="print-margins">Margins</label>
                   <select id="print-margins">
                     <option value="default" selected>Default</option>
                     <option value="narrow">Narrow</option>
@@ -694,26 +694,26 @@
                   </select>
                 </div>
                 <div class="print-option-group">
-                  <label>Scale</label>
+                  <label for="print-scale">Scale</label>
                   <div class="scale-control">
                     <input type="range" id="print-scale" min="50" max="200" value="100" />
                     <span id="print-scale-value">100%</span>
                   </div>
                 </div>
                 <div class="print-option-group">
-                  <label class="checkbox-label">
+                  <label class="checkbox-label" for="print-headers">
                     <input type="checkbox" id="print-headers" checked />
                     Headers &amp; Footers
                   </label>
                 </div>
                 <div class="print-option-group">
-                  <label class="checkbox-label">
+                  <label class="checkbox-label" for="print-background">
                     <input type="checkbox" id="print-background" checked />
                     Background Colors
                   </label>
                 </div>
                 <div class="print-option-group">
-                  <label>Pages</label>
+                  <label for="print-pages">Pages</label>
                   <select id="print-pages">
                     <option value="all" selected>All</option>
                     <option value="custom">Custom Range</option>
@@ -726,15 +726,12 @@
                   />
                 </div>
                 <div class="print-actions">
-                  <button class="btn-primary" id="print-execute">Print</button>
-                  <button class="btn-secondary" id="print-cancel">Cancel</button>
+                  <button class="btn btn-primary" id="print-execute">Print</button>
+                  <button class="btn btn-secondary" id="print-cancel">Cancel</button>
                 </div>
               </div>
               <div class="print-preview-content">
-                <iframe
-                  id="print-preview-frame"
-                  style="width: 100%; height: 100%; border: none; background: white"
-                ></iframe>
+                <iframe id="print-preview-frame" style="width: 100%; height: 100%"></iframe>
               </div>
             </div>
           </div>
@@ -837,93 +834,12 @@
             <div id="image-insert-status" class="mc-image-status" role="status" hidden></div>
           </div>
           <div class="modal-footer">
-            <button type="button" id="image-insert-confirm" class="btn btn-primary">
-              Insert Image
-            </button>
             <button type="button" id="image-insert-cancel" class="btn btn-secondary" data-close>
               Cancel
             </button>
-          </div>
-        </div>
-      </div>
-
-      <!-- Table Generator Dialog -->
-      <div
-        id="table-generator-dialog"
-        class="modal hidden"
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="table-generator-title"
-      >
-        <div class="modal-backdrop" data-close></div>
-        <div class="modal-content">
-          <div class="modal-header">
-            <h3 id="table-generator-title">📊 Table Generator</h3>
-            <button class="modal-close" id="table-dialog-close" aria-label="Close"><i data-lucide="x"></i></button>
-          </div>
-          <div class="modal-body">
-            <div class="export-section">
-              <label for="table-rows">Number of Rows:</label>
-              <input
-                type="number"
-                id="table-rows"
-                min="1"
-                max="50"
-                value="3"
-                style="width: 100px"
-              />
-              <small>Total rows including header (if enabled)</small>
-            </div>
-
-            <div class="export-section">
-              <label for="table-cols">Number of Columns:</label>
-              <input
-                type="number"
-                id="table-cols"
-                min="1"
-                max="20"
-                value="3"
-                style="width: 100px"
-              />
-            </div>
-
-            <div class="export-section">
-              <label class="checkbox-label">
-                <input type="checkbox" id="table-has-header" checked />
-                Include Header Row
-              </label>
-              <small>First row will be formatted as table headers</small>
-            </div>
-
-            <div class="export-section">
-              <label for="table-alignment">Column Alignment:</label>
-              <select id="table-alignment">
-                <option value="left">Left</option>
-                <option value="center">Center</option>
-                <option value="right">Right</option>
-              </select>
-              <small>Applies to all columns</small>
-            </div>
-
-            <div class="export-section">
-              <label for="table-preview">Preview:</label>
-              <pre
-                id="table-preview"
-                style="
-                  background: #f5f5f5;
-                  padding: 10px;
-                  border-radius: 4px;
-                  font-size: 12px;
-                  max-height: 300px;
-                  overflow: auto;
-                "
-              ></pre>
-            </div>
-          </div>
-          <div class="modal-footer">
-            <button id="table-generate-preview" class="btn btn-secondary">Update Preview</button>
-            <button id="table-insert" class="btn btn-primary">Insert Table</button>
-            <button id="table-cancel" class="btn btn-secondary" data-close>Cancel</button>
+            <button type="button" id="image-insert-confirm" class="btn btn-primary">
+              Insert Image
+            </button>
           </div>
         </div>
       </div>
@@ -987,11 +903,11 @@
             <div id="table-editor-status" class="mc-table-status" role="status" hidden></div>
           </div>
           <div class="modal-footer">
-            <button type="button" id="table-editor-insert" class="btn btn-primary">
-              Insert Table
-            </button>
             <button type="button" id="table-editor-cancel" class="btn btn-secondary" data-close>
               Cancel
+            </button>
+            <button type="button" id="table-editor-insert" class="btn btn-primary">
+              Insert Table
             </button>
           </div>
         </div>
@@ -1305,7 +1221,7 @@
             <button class="modal-close" id="batch-dialog-close" aria-label="Close"><i data-lucide="x"></i></button>
           </div>
           <div class="modal-body">
-            <div class="batch-section">
+            <div class="export-section">
               <label>Input Folder:</label>
               <div class="folder-input-group">
                 <input
@@ -1318,7 +1234,7 @@
               </div>
             </div>
 
-            <div class="batch-section">
+            <div class="export-section">
               <label>Output Folder:</label>
               <div class="folder-input-group">
                 <input
@@ -1331,7 +1247,7 @@
               </div>
             </div>
 
-            <div class="batch-section">
+            <div class="export-section">
               <label for="batch-format">Output Format:</label>
               <select id="batch-format">
                 <option value="html">HTML</option>
@@ -1348,14 +1264,14 @@
               </select>
             </div>
 
-            <div class="batch-section">
+            <div class="export-section">
               <label>
                 <input type="checkbox" id="batch-include-subfolders" checked />
                 Include subfolders (recursive)
               </label>
             </div>
 
-            <div class="batch-section">
+            <div class="export-section">
               <button id="batch-show-options" class="advanced-toggle-btn" type="button">
                 <i data-lucide="sliders-horizontal"></i>
                 Advanced Export Options
@@ -2308,14 +2224,14 @@
         aria-labelledby="header-footer-title"
       >
         <div class="modal-backdrop" data-close></div>
-        <div class="modal-content">
+        <div class="modal-content large">
           <div class="modal-header">
             <h3 id="header-footer-title">Header & Footer Settings</h3>
             <button class="modal-close" id="header-footer-close" aria-label="Close"><i data-lucide="x"></i></button>
           </div>
           <div class="modal-body">
             <div class="hf-enable-section">
-              <label>
+              <label for="hf-enabled">
                 <input type="checkbox" id="hf-enabled" checked />
                 Enable Headers and Footers
               </label>
@@ -2327,7 +2243,7 @@
                 <h4>Header</h4>
                 <div class="hf-row">
                   <div class="hf-column">
-                    <label>Left</label>
+                    <label for="header-left">Left</label>
                     <input type="text" id="header-left" placeholder="e.g., Document Title" />
                     <button
                       class="field-insert-btn"
@@ -2338,7 +2254,7 @@
                     </button>
                   </div>
                   <div class="hf-column">
-                    <label>Center</label>
+                    <label for="header-center">Center</label>
                     <input type="text" id="header-center" placeholder="e.g., $TITLE$" />
                     <button
                       class="field-insert-btn"
@@ -2349,7 +2265,7 @@
                     </button>
                   </div>
                   <div class="hf-column">
-                    <label>Right</label>
+                    <label for="header-right">Right</label>
                     <input type="text" id="header-right" placeholder="e.g., $DATE$" />
                     <button
                       class="field-insert-btn"
@@ -2362,8 +2278,8 @@
                 </div>
                 <div class="hf-logo-row">
                   <label>Header Logo/Image:</label>
-                  <button id="header-logo-browse" class="browse-btn">Browse...</button>
-                  <button id="header-logo-clear" class="clear-btn">Clear</button>
+                  <button id="header-logo-browse" class="btn btn-secondary">Browse...</button>
+                  <button id="header-logo-clear" class="btn btn-danger">Clear</button>
                   <span id="header-logo-preview" class="logo-preview"></span>
                 </div>
               </div>
@@ -2373,7 +2289,7 @@
                 <h4>Footer</h4>
                 <div class="hf-row">
                   <div class="hf-column">
-                    <label>Left</label>
+                    <label for="footer-left">Left</label>
                     <input type="text" id="footer-left" placeholder="e.g., Company Name" />
                     <button
                       class="field-insert-btn"
@@ -2384,7 +2300,7 @@
                     </button>
                   </div>
                   <div class="hf-column">
-                    <label>Center</label>
+                    <label for="footer-center">Center</label>
                     <input type="text" id="footer-center" placeholder="e.g., $PAGE$ of $TOTAL$" />
                     <button
                       class="field-insert-btn"
@@ -2395,7 +2311,7 @@
                     </button>
                   </div>
                   <div class="hf-column">
-                    <label>Right</label>
+                    <label for="footer-right">Right</label>
                     <input type="text" id="footer-right" placeholder="e.g., $AUTHOR$" />
                     <button
                       class="field-insert-btn"
@@ -2408,8 +2324,8 @@
                 </div>
                 <div class="hf-logo-row">
                   <label>Footer Logo/Image:</label>
-                  <button id="footer-logo-browse" class="browse-btn">Browse...</button>
-                  <button id="footer-logo-clear" class="clear-btn">Clear</button>
+                  <button id="footer-logo-browse" class="btn btn-secondary">Browse...</button>
+                  <button id="footer-logo-clear" class="btn btn-danger">Clear</button>
                   <span id="footer-logo-preview" class="logo-preview"></span>
                 </div>
               </div>
@@ -2481,7 +2397,7 @@
           <div class="modal-body">
             <div class="wt-status-section">
               <div id="word-template-status" class="wt-status wt-status-none">
-                <div class="wt-status-icon" aria-hidden="true">&#128196;</div>
+                <div class="wt-status-icon" aria-hidden="true"><i data-lucide="file-text"></i></div>
                 <div class="wt-status-text">
                   <div id="word-template-status-title" class="wt-status-title">
                     No template selected
@@ -2492,8 +2408,20 @@
                 </div>
               </div>
               <div class="wt-status-actions">
-                <button id="word-template-browse" class="browse-btn">Browse...</button>
-                <button id="word-template-clear" class="clear-btn">Clear</button>
+                <button id="word-template-browse" class="btn btn-secondary">Browse...</button>
+                <button id="word-template-clear" class="btn btn-danger">Clear</button>
+              </div>
+            </div>
+
+            <div id="word-template-theme" class="wt-theme hidden" aria-live="polite">
+              <div class="wt-theme-swatches" aria-hidden="true">
+                <span id="word-template-theme-accent" class="wt-theme-swatch"></span>
+                <span id="word-template-theme-header" class="wt-theme-swatch wt-theme-swatch-header"></span>
+                <span id="word-template-theme-code" class="wt-theme-swatch wt-theme-swatch-code"></span>
+              </div>
+              <div class="wt-theme-text">
+                <div class="wt-theme-title">Template theme</div>
+                <div id="word-template-theme-detail" class="wt-theme-detail"></div>
               </div>
             </div>
 

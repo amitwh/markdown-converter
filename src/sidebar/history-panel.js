@@ -165,12 +165,22 @@ function showDiffModal(oldText, newText, version) {
   const closeBtn = document.createElement('button');
   closeBtn.type = 'button';
   closeBtn.textContent = 'Close';
-  closeBtn.className = 'ws-btn';
+  closeBtn.className = 'btn btn-secondary';
   dialog.appendChild(closeBtn);
 
   overlay.appendChild(dialog);
   document.body.appendChild(overlay);
-  const close = () => overlay.remove();
+  const onKeydown = (event) => {
+    if (event.key === 'Escape') {
+      event.preventDefault();
+      close();
+    }
+  };
+  const close = () => {
+    document.removeEventListener('keydown', onKeydown);
+    overlay.remove();
+  };
+  document.addEventListener('keydown', onKeydown);
   closeBtn.addEventListener('click', close);
   overlay.addEventListener('click', (event) => {
     if (event.target === overlay) close();

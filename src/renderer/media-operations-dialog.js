@@ -367,6 +367,10 @@ function buildDialogDom() {
   els.cancelBtn.addEventListener('click', hideDialog);
 
   modalManager = new window.ModalManager(modalEl);
+  modalEl.addEventListener('modal:close', () => {
+    clearStatus();
+    hideProgress();
+  });
 
   // Generic output-folder picker reply (shared with the batch converter's
   // input/output folder pickers) — filter by our own `type` so we only react
@@ -392,7 +396,9 @@ function buildDialogDom() {
       : `Processed ${completed}/${total}${failed ? ` (${failed} failed)` : ''}`;
   });
   ipcRenderer.on('media-batch-complete', (event, { success, completed, failed, total, error }) => {
+    const dialogOpen = !!(modalManager && modalManager.isOpen());
     hideProgress();
+    if (!dialogOpen) return;
     if (success) {
       showStatus(
         `Batch complete: ${completed}/${total} file(s) processed${failed ? ` (${failed} failed)` : ''}.`,

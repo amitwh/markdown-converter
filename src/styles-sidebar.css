@@ -647,23 +647,25 @@ body[class*='dark'] .outline-footer {
 }
 .ws-btn {
   padding: 5px 10px;
-  border: 1px solid var(--border-color, #d1d5db);
-  border-radius: 4px;
-  background: var(--bg-primary, #fff);
-  color: inherit;
+  border: 1px solid var(--modal-border, #e3e6ea);
+  border-radius: 8px;
+  background: var(--modal-bg, #fff);
+  color: var(--modal-text, #1f2429);
+  font-family: var(--cams-font-sans, 'Inter', system-ui, sans-serif);
   cursor: pointer;
   font-size: 12px;
 }
 .ws-btn:hover {
-  background: var(--bg-secondary, #f3f4f6);
+  background: var(--modal-bg-2, #f7f8fa);
 }
 .ws-btn-primary {
-  background: #4a90d9;
-  border-color: #4a90d9;
+  background: var(--cams-brand, #e5461f);
+  border-color: var(--cams-brand, #e5461f);
   color: #fff;
 }
 .ws-btn-primary:hover {
-  background: #3a7bc8;
+  background: var(--cams-brand-dark, #c93a18);
+  border-color: var(--cams-brand-dark, #c93a18);
 }
 .ws-btn-sm {
   padding: 3px 8px;

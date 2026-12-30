@@ -190,8 +190,8 @@ class ZenMode {
           <input type="number" min="0" step="50" value="${current}"
             placeholder="e.g. 500 (0 clears the goal)" aria-label="Word goal" />
           <div class="zen-goal-actions">
-            <button type="button" data-role="ok">Set</button>
-            <button type="button" data-role="cancel">Cancel</button>
+            <button type="button" data-role="cancel" class="btn btn-secondary">Cancel</button>
+            <button type="button" data-role="ok" class="btn btn-primary">Set</button>
           </div>
         </div>`;
       const input = overlay.querySelector('input');

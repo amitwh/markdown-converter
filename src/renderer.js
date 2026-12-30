@@ -41,6 +41,7 @@ const { EditorView } = require('@codemirror/view');
 const { showMediaOperationsDialog } = require('./renderer/media-operations-dialog');
 const { showPdfBatchDialog } = require('./renderer/pdf-batch-dialog');
 const { showDocumentCompareDialog } = require('./renderer/document-compare-dialog');
+const { showAiSlopDialog } = require('./renderer/ai-slop-dialog');
 const { initExportPresets, refreshExportPresets } = require('./renderer/export-presets');
 const { csvToMarkdownTable } = require('./utils/csv-to-markdown-table');
 const { getFilePath } = require('./utils/file-path');
@@ -2108,10 +2109,9 @@ class TabManager {
       findInput.focus();
     });
 
-    // Close find dialog
+    // Close find dialog (highlight cleanup runs on modal:close)
     btnFindClose.addEventListener('click', () => {
       window.modals.findModal.close();
-      this.clearFindHighlights();
     });
 
     // Find input change - update matches
@@ -2655,7 +2655,6 @@ document.addEventListener('DOMContentLoaded', async () => {
   const findModal = new ModalManager('#find-dialog');
   const exportModal = new ModalManager('#export-dialog');
   const printPreviewModal = new ModalManager('#print-preview-overlay');
-  const tableModal = new ModalManager('#table-generator-dialog');
   const converterModal = new ModalManager('#universal-converter-dialog');
   const batchModal = new ModalManager('#batch-dialog');
   const pdfEditorModal = new ModalManager('#pdf-editor-dialog');
@@ -2670,7 +2669,6 @@ document.addEventListener('DOMContentLoaded', async () => {
     findModal,
     exportModal,
     printPreviewModal,
-    tableModal,
     converterModal,
     batchModal,
     pdfEditorModal,
@@ -2680,6 +2678,17 @@ document.addEventListener('DOMContentLoaded', async () => {
     imageInsertModal,
     tableEditorModal,
   };
+
+  // Clear find highlights on every close path (X, Cancel, backdrop, Escape,
+  // command-palette toggle), not just the close button.
+  document.getElementById('find-dialog')?.addEventListener('modal:close', () => {
+    tabManager?.clearFindHighlights?.();
+  });
+
+  // PDF Editor cleanup on every close path, not just its close/cancel buttons.
+  document.getElementById('pdf-editor-dialog')?.addEventListener('modal:close', () => {
+    cleanupPDFEditorDialog();
+  });
 
   // Insert Image toolbar button (wired here so it can open the modal created above).
   document.getElementById('btn-insert-image')?.addEventListener('click', () => {
@@ -3787,12 +3796,15 @@ document.addEventListener('DOMContentLoaded', async () => {
     updateTableEditorPreview();
   });
 
-  // Initialize print preview
-  const PrintPreview = getPrintPreview();
-  const printPreview = new PrintPreview(
-    window.__monospaceSettings || { monospaceFont: 'jetbrains-mono', monospaceLigatures: false }
-  );
-  window.__printPreview = printPreview;
+  // Initialize print preview (reuse the singleton if it was already created)
+  let printPreview = window.__printPreview;
+  if (!printPreview) {
+    const PrintPreview = getPrintPreview();
+    printPreview = new PrintPreview(
+      window.__monospaceSettings || { monospaceFont: 'jetbrains-mono', monospaceLigatures: false }
+    );
+    window.__printPreview = printPreview;
+  }
 
   // Register commands
   commandPalette.register('New File', 'Ctrl+N', () => tabManager.createNewTab());
@@ -3815,12 +3827,13 @@ document.addEventListener('DOMContentLoaded', async () => {
   commandPalette.register('Insert Code Block', '', () => tabManager.insertCodeBlock());
   commandPalette.register('Insert Horizontal Rule', '', () => tabManager.insertHorizontalRule());
   commandPalette.register('Find & Replace', 'Ctrl+F', () => {
-    const findDialog = document.getElementById('find-dialog');
-    if (findDialog) {
-      findDialog.classList.toggle('hidden');
-      if (!findDialog.classList.contains('hidden')) {
-        document.getElementById('find-input').focus();
-      }
+    const findModal = window.modals?.findModal;
+    if (!findModal) return;
+    if (findModal.isOpen()) {
+      findModal.close();
+    } else {
+      findModal.open();
+      document.getElementById('find-input')?.focus();
     }
   });
   commandPalette.register('Toggle Sidebar: Explorer', 'Ctrl+Shift+E', () =>
@@ -3838,7 +3851,7 @@ document.addEventListener('DOMContentLoaded', async () => {
   commandPalette.register('Toggle Sidebar: Outline', 'Ctrl+Shift+O', () =>
     sidebarManager.togglePanel('outline')
   );
-  commandPalette.register('Print Preview', 'Ctrl+P', () => {
+  commandPalette.register('Print Preview', '', () => {
     const tab = tabManager.tabs.get(tabManager.activeTabId);
     const preview = document.getElementById(`preview-${tab.id}`);
     printPreview.open(preview?.innerHTML || '');
@@ -3860,11 +3873,12 @@ document.addEventListener('DOMContentLoaded', async () => {
   commandPalette.register('Heading 2', '', () => tabManager.insertAtLineStart('## '));
   commandPalette.register('Heading 3', '', () => tabManager.insertAtLineStart('### '));
   commandPalette.register('Insert Link', '', () => tabManager.wrapSelection('[', '](url)'));
-  commandPalette.register('Insert Image', '', () => tabManager.wrapSelection('![', '](image.jpg)'));
+  commandPalette.register('Insert Image', '', () => openImageInsertDialog());
   commandPalette.register('Toggle Zen Mode', 'F11', () => zenMode.toggle());
   commandPalette.register('Writing Analytics', 'Ctrl+Shift+A', () =>
     getShowAnalyticsModal()(tabManager)
   );
+  commandPalette.register('AI Slop Checker', '', () => openAiSlopChecker());
   commandPalette.register('Load Custom Preview CSS', '', triggerLoadCustomCSS);
   commandPalette.register('Clear Custom Preview CSS', '', triggerClearCustomCSS);
 
@@ -4195,10 +4209,14 @@ function openPrintPreviewDialog() {
     );
     return;
   }
-  const PrintPreviewClass = getPrintPreview();
-  const printPreviewInstance = new PrintPreviewClass(
-    window.__monospaceSettings || { monospaceFont: 'jetbrains-mono', monospaceLigatures: false }
-  );
+  let printPreviewInstance = window.__printPreview;
+  if (!printPreviewInstance) {
+    const PrintPreviewClass = getPrintPreview();
+    printPreviewInstance = new PrintPreviewClass(
+      window.__monospaceSettings || { monospaceFont: 'jetbrains-mono', monospaceLigatures: false }
+    );
+    window.__printPreview = printPreviewInstance;
+  }
   printPreviewInstance.open(previewContent.innerHTML);
 }
 
@@ -4208,7 +4226,7 @@ ipcRenderer.on('show-export-dialog', (event, format) => {
   currentExportFormat = format;
   showExportDialog(format);
 });
-function showExportDialog(format) {
+function showExportDialog(format, options = {}) {
   const dialog = document.getElementById('export-dialog');
   const title = document.getElementById('export-dialog-title');
   if (!dialog) {
@@ -4217,6 +4235,7 @@ function showExportDialog(format) {
   }
   title.textContent = `Export as ${format.toUpperCase()}`;
   dialog.setAttribute('data-format', format);
+  dialog.dataset.mode = options.mode || 'export';
   window.modals.exportModal.open();
 
   // Initialize form values
@@ -4238,7 +4257,8 @@ function initializeExportForm(format) {
 
   // Reset form to defaults
   document.getElementById('export-template').value = 'default';
-  document.getElementById('custom-template-path').style.display = 'none';
+  document.getElementById('custom-template-path').classList.add('hidden');
+  document.getElementById('template-file-input').classList.add('hidden');
 
   // Clear metadata fields
   const metadataFields = document.querySelectorAll('.metadata-field');
@@ -4262,12 +4282,12 @@ function initializeExportForm(format) {
   // Toggle and reset PDF-specific fields
   const pdfOnly = document.querySelector('.pdf-only');
   if (pdfOnly) {
-    pdfOnly.style.display = format === 'pdf' ? 'block' : 'none';
+    pdfOnly.classList.toggle('hidden', format !== 'pdf');
   }
   if (format === 'pdf') {
     document.getElementById('pdf-engine').value = 'xelatex';
     document.getElementById('pdf-geometry').value = 'margin=1in';
-    document.getElementById('custom-geometry').style.display = 'none';
+    document.getElementById('custom-geometry').classList.add('hidden');
   }
 
   // Export theme picker: shown for the formats that support theming; options
@@ -4276,7 +4296,7 @@ function initializeExportForm(format) {
   const themeSelect = document.getElementById('export-theme');
   if (themeRow && themeSelect) {
     const themeable = format === 'pdf' || format === 'docx';
-    themeRow.style.display = themeable ? 'flex' : 'none';
+    themeRow.classList.toggle('hidden', !themeable);
     if (themeSelect.options.length === 0) {
       const { listThemes } = require('./main/ExportThemes');
       for (const theme of listThemes()) {
@@ -4293,7 +4313,7 @@ function initializeExportForm(format) {
   // Toggle and reset Reveal.js-specific fields
   const revealjsOnly = document.querySelector('.revealjs-only');
   if (revealjsOnly) {
-    revealjsOnly.style.display = format === 'revealjs' ? 'block' : 'none';
+    revealjsOnly.classList.toggle('hidden', format !== 'revealjs');
   }
   const revealTheme = document.getElementById('reveal-theme');
   if (revealTheme) revealTheme.value = 'black';
@@ -4436,12 +4456,10 @@ document.addEventListener('DOMContentLoaded', () => {
   document.getElementById('export-template').addEventListener('change', (e) => {
     const customPath = document.getElementById('custom-template-path');
     const fileInput = document.getElementById('template-file-input');
-    if (e.target.value === 'custom') {
-      customPath.style.display = 'block';
-      fileInput.style.display = 'block';
-    } else {
-      customPath.style.display = 'none';
-      fileInput.style.display = 'none';
+    const isCustom = e.target.value === 'custom';
+    customPath.classList.toggle('hidden', !isCustom);
+    fileInput.classList.toggle('hidden', !isCustom);
+    if (!isCustom) {
       customPath.value = '';
     }
   });
@@ -4474,21 +4492,13 @@ document.addEventListener('DOMContentLoaded', () => {
   // PDF geometry selection
   document.getElementById('pdf-geometry').addEventListener('change', (e) => {
     const customGeometry = document.getElementById('custom-geometry');
-    if (e.target.value === 'custom') {
-      customGeometry.style.display = 'block';
-    } else {
-      customGeometry.style.display = 'none';
-    }
+    customGeometry.classList.toggle('hidden', e.target.value !== 'custom');
   });
 
   // Page size selection - show/hide custom size inputs
   document.getElementById('page-size').addEventListener('change', (e) => {
     const customPageSize = document.getElementById('custom-page-size');
-    if (e.target.value === 'custom') {
-      customPageSize.style.display = 'block';
-    } else {
-      customPageSize.style.display = 'none';
-    }
+    customPageSize.classList.toggle('hidden', e.target.value !== 'custom');
   });
 
   // Load saved page settings on startup
@@ -4513,11 +4523,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
       // Show custom inputs if size is custom
       if (customPageSizeEl) {
-        if (settings.size === 'custom') {
-          customPageSizeEl.style.display = 'block';
-        } else {
-          customPageSizeEl.style.display = 'none';
-        }
+        customPageSizeEl.classList.toggle('hidden', settings.size !== 'custom');
       }
     }
   });
@@ -4572,6 +4578,13 @@ document.addEventListener('DOMContentLoaded', () => {
   // Export confirm
   document.getElementById('export-confirm').addEventListener('click', () => {
     const options = collectExportOptions();
+    const dialog = document.getElementById('export-dialog');
+    if (dialog && dialog.dataset.mode === 'batch-options') {
+      // Opened from Batch → Advanced Export Options: capture options only.
+      currentBatchOptions = options;
+      hideExportDialog();
+      return;
+    }
     ipcRenderer.send('export-with-options', {
       format: currentExportFormat,
       options: options,
@@ -4712,7 +4725,7 @@ document.addEventListener('DOMContentLoaded', () => {
   document.getElementById('batch-show-options').addEventListener('click', () => {
     const format = document.getElementById('batch-format').value;
     currentExportFormat = format;
-    showExportDialog(format);
+    showExportDialog(format, { mode: 'batch-options' });
   });
 
   // Dialog close buttons
@@ -4750,17 +4763,6 @@ document.addEventListener('DOMContentLoaded', () => {
   document.getElementById('batch-input-folder').addEventListener('input', validateBatchForm);
   document.getElementById('batch-output-folder').addEventListener('input', validateBatchForm);
 });
-
-// Override the export dialog confirm to also save batch options
-const originalExportConfirm = document.getElementById('export-confirm');
-if (originalExportConfirm) {
-  originalExportConfirm.addEventListener('click', () => {
-    // If batch dialog is open, save options for batch conversion
-    if (window.modals.batchModal.isOpen()) {
-      currentBatchOptions = collectExportOptions();
-    }
-  });
-}
 
 // Universal File Converter Dialog Functions
 let converterFilePath = '';
@@ -5248,13 +5250,40 @@ const converterFormats = {
     ],
   },
 };
-function showUniversalConverterDialog() {
-  window.modals.converterModal.open();
+function resetConverterDialog() {
   converterFilePath = '';
-  document.getElementById('converter-file-path').value = '';
-  document.getElementById('converter-tool').value = 'libreoffice';
-  document.getElementById('converter-progress').classList.add('hidden');
+  const filePathInput = document.getElementById('converter-file-path');
+  if (filePathInput) filePathInput.value = '';
+  const toolSelect = document.getElementById('converter-tool');
+  if (toolSelect) toolSelect.value = 'libreoffice';
+
+  const batchToggle = document.getElementById('converter-batch-mode');
+  if (batchToggle) {
+    batchToggle.checked = false;
+    batchToggle.dispatchEvent(new Event('change'));
+  }
+  document.getElementById('converter-batch-options')?.classList.add('hidden');
+  const singleFileSection = document
+    .getElementById('converter-file-path')
+    ?.closest('.export-section');
+  if (singleFileSection) singleFileSection.style.display = '';
+
+  const advancedToggle = document.getElementById('converter-advanced-toggle');
+  if (advancedToggle) {
+    advancedToggle.checked = false;
+    advancedToggle.dispatchEvent(new Event('change'));
+  }
+  document.getElementById('converter-advanced-options')?.classList.add('hidden');
+
+  document.getElementById('converter-progress')?.classList.add('hidden');
+  const statusText = document.getElementById('converter-status');
+  if (statusText) statusText.textContent = '';
+
   updateConverterFormats('libreoffice');
+}
+function showUniversalConverterDialog() {
+  resetConverterDialog();
+  window.modals.converterModal.open();
 }
 function updateConverterFormats(tool) {
   const fromSelect = document.getElementById('converter-from');
@@ -5509,11 +5538,6 @@ ipcRenderer.on('recent-files-cleared', () => {
 let currentPDFOperation = null;
 let mergeFilePaths = [];
 
-// Show Table Generator Dialog
-ipcRenderer.on('show-table-generator', () => {
-  showTableGenerator();
-});
-
 // Show PDF Editor Dialog
 ipcRenderer.on('show-pdf-editor-dialog', (event, operation, openedFilePath) => {
   if (!operation) {
@@ -5541,6 +5565,55 @@ ipcRenderer.on('show-document-compare', () => {
   const tab = tabManager?.tabs.get(tabManager.activeTabId);
   showDocumentCompareDialog({ filePath: tab?.filePath || null });
 });
+
+// Show AI Slop Checker Dialog (Tools > AI Slop Checker…)
+ipcRenderer.on('show-ai-slop-checker', () => {
+  openAiSlopChecker();
+});
+
+function openAiSlopChecker() {
+  const tab = tabManager?.tabs.get(tabManager.activeTabId);
+  if (!tab || !tab.editorView || tab.type === 'pdf') {
+    notifyUser('Open a Markdown document first.', 'warning');
+    return;
+  }
+
+  const view = tab.editorView;
+  showAiSlopDialog({
+    getMarkdown: () => view.state.doc.toString(),
+    onJump: (finding) => {
+      if (!finding || typeof finding.index !== 'number') return;
+      const docLength = view.state.doc.length;
+      if (finding.index < 0 || finding.index > docLength) return;
+      const matchLength = typeof finding.match === 'string' ? finding.match.length : 0;
+      const head = Math.min(docLength, finding.index + matchLength);
+      view.dispatch({
+        selection: { anchor: finding.index, head },
+        effects: EditorView.scrollIntoView(finding.index, { y: 'center' }),
+      });
+      view.focus();
+    },
+    onReplaceDocument: (text) => {
+      view.dispatch({
+        changes: { from: 0, to: view.state.doc.length, insert: text },
+      });
+      view.focus();
+    },
+    onInsertAtCursor: (text) => tabManager.insertAtCursor(text),
+    aiStatus: () => ipcRenderer.invoke('ai-assistant:status'),
+    aiComplete: (request) => ipcRenderer.invoke('ai-assistant:complete', request),
+    copyText: (text) => {
+      try {
+        require('electron').clipboard.writeText(text);
+        return Promise.resolve();
+      } catch (err) {
+        return Promise.reject(err);
+      }
+    },
+  });
+}
+window.openAiSlopChecker = openAiSlopChecker;
+
 function showPDFEditorDialog(operation, openedFilePath = null) {
   const title = document.getElementById('pdf-editor-title');
 
@@ -5735,8 +5808,7 @@ function showPDFEditorDialog(operation, openedFilePath = null) {
   if (section) section.classList.remove('hidden');
   window.modals.pdfEditorModal.open();
 }
-function hidePDFEditorDialog() {
-  window.modals.pdfEditorModal.close();
+function cleanupPDFEditorDialog() {
   clearPDFStatus();
   document.getElementById('pdf-progress').classList.add('hidden');
   document.getElementById('pdf-progress-text').textContent = 'Processing...';
@@ -5745,6 +5817,9 @@ function hidePDFEditorDialog() {
     progressFill.style.width = '0%';
   }
   currentPDFOperation = null;
+}
+function hidePDFEditorDialog() {
+  window.modals.pdfEditorModal.close();
 }
 function updateMergeFilesList() {
   const listContainer = document.getElementById('merge-files-list');
@@ -6718,6 +6793,10 @@ function closeFieldPickerDialog() {
   currentFieldTarget = null;
 }
 
+document.getElementById('field-picker-dialog')?.addEventListener('modal:close', () => {
+  currentFieldTarget = null;
+});
+
 // Load settings into dialog
 ipcRenderer.on('header-footer-settings-data', (event, settings) => {
   // Enable/disable checkbox
@@ -6891,7 +6970,60 @@ function closeWordTemplateDialog() {
   window.modals.wordTemplateModal.close();
 }
 
-function renderWordTemplateStatus(templateFileName) {
+function renderWordTemplateTheme(theme) {
+  const container = document.getElementById('word-template-theme');
+  if (!container) return;
+  if (!theme || typeof theme !== 'object') {
+    container.classList.add('hidden');
+    return;
+  }
+
+  const accent = document.getElementById('word-template-theme-accent');
+  const header = document.getElementById('word-template-theme-header');
+  const code = document.getElementById('word-template-theme-code');
+  const detail = document.getElementById('word-template-theme-detail');
+
+  const toCss = (hex) => (/^[0-9a-f]{6}$/i.test(hex || '') ? `#${hex}` : '');
+  const accentCss = toCss(theme.accentColor);
+  const headerTextCss = toCss(theme.headerTextColor);
+  const codeShadingCss = toCss(theme.codeShading);
+
+  if (accent) {
+    accent.style.backgroundColor = accentCss;
+    accent.title = accentCss ? `Accent ${accentCss.toUpperCase()}` : 'Accent';
+  }
+  if (header) {
+    header.style.backgroundColor = accentCss;
+    header.style.boxShadow = headerTextCss ? `inset 0 0 0 2px ${headerTextCss}` : '';
+    const headerParts = [];
+    if (accentCss) headerParts.push(`fill ${accentCss.toUpperCase()}`);
+    if (headerTextCss) headerParts.push(`text ${headerTextCss.toUpperCase()}`);
+    header.title = headerParts.length
+      ? `Table header ${headerParts.join(' / ')}`
+      : 'Table header';
+  }
+  if (code) {
+    code.style.backgroundColor = codeShadingCss;
+    code.title = codeShadingCss ? `Code shading ${codeShadingCss.toUpperCase()}` : 'Code shading';
+  }
+
+  const parts = [];
+  if (accentCss) parts.push(`Accent ${accentCss.toUpperCase()}`);
+  const major = theme.fonts && theme.fonts.major;
+  const minor = theme.fonts && theme.fonts.minor;
+  if (major || minor) {
+    parts.push(`Headings/Body font: ${major || minor}/${minor || major}`);
+  }
+  if (theme.codeFont) parts.push(`Code: ${theme.codeFont}`);
+  if (theme.asciiFont && theme.asciiFont !== theme.codeFont) {
+    parts.push(`ASCII: ${theme.asciiFont}`);
+  }
+  if (detail) detail.textContent = parts.join(' · ');
+
+  container.classList.remove('hidden');
+}
+
+function renderWordTemplateStatus(templateFileName, theme) {
   const statusEl = document.getElementById('word-template-status');
   const titleEl = document.getElementById('word-template-status-title');
   const detailEl = document.getElementById('word-template-status-detail');
@@ -6911,20 +7043,22 @@ function renderWordTemplateStatus(templateFileName) {
     titleEl.textContent = 'No template selected';
     detailEl.textContent = 'Using default formatting (no default template is bundled)';
   }
+
+  renderWordTemplateTheme(templateFileName ? theme : null);
 }
 
 // Populate dialog with current settings from main process
 ipcRenderer.on('word-template-settings-data', (event, data) => {
   pendingWordTemplatePath = data.templatePath || null;
   wordTemplateDefaultAvailable = !!data.defaultTemplateAvailable;
-  renderWordTemplateStatus(data.templateFileName);
+  renderWordTemplateStatus(data.templateFileName, data.theme);
   document.getElementById('word-template-start-page').value = data.startPage || 3;
 });
 
 // Result of a Browse... click (native picker) or Clear
 ipcRenderer.on('word-template-browsed', (event, data) => {
   pendingWordTemplatePath = data.templatePath || null;
-  renderWordTemplateStatus(data.templateFileName);
+  renderWordTemplateStatus(data.templateFileName, data.theme);
 });
 
 function saveWordTemplateSettings() {
@@ -6958,153 +7092,6 @@ ipcRenderer.on('open-word-template-dialog', () => {
 
 // Command Palette - initialized via CommandPalette class
 // (see DOMContentLoaded handler for registration of commands)
-
-// ============================================================================
-// TABLE GENERATOR
-// ============================================================================
-
-function showTableGenerator() {
-  window.modals.tableModal.open();
-
-  // Generate initial preview
-  generateTablePreview();
-
-  // Focus on rows input
-  setTimeout(() => {
-    document.getElementById('table-rows').focus();
-  }, 100);
-}
-function hideTableGenerator() {
-  window.modals.tableModal.close();
-}
-function generateTablePreview() {
-  const rows = parseInt(document.getElementById('table-rows').value) || 3;
-  const cols = parseInt(document.getElementById('table-cols').value) || 3;
-  const hasHeader = document.getElementById('table-has-header').checked;
-  const alignment = document.getElementById('table-alignment').value;
-  const table = generateMarkdownTable(rows, cols, hasHeader, alignment);
-  document.getElementById('table-preview').textContent = table;
-}
-function generateMarkdownTable(rows, cols, hasHeader, alignment) {
-  let table = '';
-
-  // Generate alignment string
-  let alignChar = '-';
-  if (alignment === 'center') {
-    alignChar = ':' + '-'.repeat(Math.max(8, 10)) + ':';
-  } else if (alignment === 'right') {
-    alignChar = '-'.repeat(Math.max(8, 10)) + ':';
-  } else {
-    alignChar = '-'.repeat(Math.max(8, 10));
-  }
-
-  // Generate header row
-  if (hasHeader) {
-    table += '| ';
-    for (let c = 1; c <= cols; c++) {
-      table += `Header ${c}`;
-      if (c < cols) table += ' | ';
-    }
-    table += ' |\n';
-
-    // Separator row
-    table += '| ';
-    for (let c = 1; c <= cols; c++) {
-      table += alignChar;
-      if (c < cols) table += ' | ';
-    }
-    table += ' |\n';
-
-    // Data rows (excluding header)
-    for (let r = 1; r < rows; r++) {
-      table += '| ';
-      for (let c = 1; c <= cols; c++) {
-        table += `Cell ${r},${c}`;
-        if (c < cols) table += ' | ';
-      }
-      table += ' |\n';
-    }
-  } else {
-    // No header - all rows are data rows
-    // First row (acts as separator position)
-    table += '| ';
-    for (let c = 1; c <= cols; c++) {
-      table += `Cell 1,${c}`;
-      if (c < cols) table += ' | ';
-    }
-    table += ' |\n';
-
-    // Separator row
-    table += '| ';
-    for (let c = 1; c <= cols; c++) {
-      table += alignChar;
-      if (c < cols) table += ' | ';
-    }
-    table += ' |\n';
-
-    // Remaining data rows
-    for (let r = 2; r <= rows; r++) {
-      table += '| ';
-      for (let c = 1; c <= cols; c++) {
-        table += `Cell ${r},${c}`;
-        if (c < cols) table += ' | ';
-      }
-      table += ' |\n';
-    }
-  }
-  return table;
-}
-function insertGeneratedTable() {
-  const table = document.getElementById('table-preview').textContent;
-  if (!table) {
-    notifyUser('Generate a table preview first.', 'warning');
-    return;
-  }
-
-  // Insert table using CodeMirror
-  if (!tabManager) {
-    notifyUser('No active editor found.', 'warning');
-    return;
-  }
-
-  // Add newlines for spacing
-  const tableWithSpacing = '\n' + table + '\n';
-  tabManager.insertAtCursor(tableWithSpacing);
-
-  // Trigger update
-  if (tabManager) {
-    tabManager.handleEditorInput(tabManager.activeTabId);
-  }
-
-  // Close dialog
-  hideTableGenerator();
-}
-
-// Table Generator Event Listeners
-document.getElementById('table-dialog-close').addEventListener('click', hideTableGenerator);
-document.getElementById('table-cancel').addEventListener('click', hideTableGenerator);
-document.getElementById('table-generate-preview').addEventListener('click', generateTablePreview);
-document.getElementById('table-insert').addEventListener('click', insertGeneratedTable);
-
-// Auto-update preview when inputs change
-document.getElementById('table-rows').addEventListener('input', generateTablePreview);
-document.getElementById('table-cols').addEventListener('input', generateTablePreview);
-document.getElementById('table-has-header').addEventListener('change', generateTablePreview);
-document.getElementById('table-alignment').addEventListener('change', generateTablePreview);
-
-// Handle Enter key in inputs
-document.getElementById('table-rows').addEventListener('keypress', (e) => {
-  if (e.key === 'Enter') {
-    e.preventDefault();
-    insertGeneratedTable();
-  }
-});
-document.getElementById('table-cols').addEventListener('keypress', (e) => {
-  if (e.key === 'Enter') {
-    e.preventDefault();
-    insertGeneratedTable();
-  }
-});
 
 // ============================================================================
 // PANE RESIZING

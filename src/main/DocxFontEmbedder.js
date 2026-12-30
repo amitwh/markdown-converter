@@ -119,8 +119,284 @@ async function patchZipWithFonts(inputPath, fonts) {
   return inputPath;
 }
 
+// ---------------------------------------------------------------------------
+// Merge-safe embedding (used by WordTemplateExporter): preserves existing
+// fontTable entries, relationships, content types, settings and styles.xml.
+// ---------------------------------------------------------------------------
+
+const OFFICE_REL_NS = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships';
+const FONT_REL_TYPE = 'http://schemas.microsoft.com/office/2011/relationships/font';
+const FONT_TABLE_REL_TYPE =
+  'http://schemas.openxmlformats.org/officeDocument/2006/relationships/fontTable';
+const SETTINGS_REL_TYPE =
+  'http://schemas.openxmlformats.org/officeDocument/2006/relationships/settings';
+const FONT_TABLE_CT =
+  'application/vnd.openxmlformats-officedocument.wordprocessingml.fontTable+xml';
+const SETTINGS_CT =
+  'application/vnd.openxmlformats-officedocument.wordprocessingml.settings+xml';
+const TTF_CT = 'application/x-font-ttf';
+
+function xmlEscape(value) {
+  return String(value)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&apos;');
+}
+
+function getXmlAttr(tag, name) {
+  if (typeof tag !== 'string') return null;
+  const re = new RegExp(`(?:^|[\\s<])${name}\\s*=\\s*(?:"([^"]*)"|'([^']*)')`, 'i');
+  const match = re.exec(tag);
+  if (!match) return null;
+  return match[1] !== undefined ? match[1] : match[2];
+}
+
+function normalizeRelationshipTarget(target) {
+  return String(target || '')
+    .trim()
+    .replace(/^\.\//, '')
+    .replace(/^\/word\//, '')
+    .toLowerCase();
+}
+
+function collectRelationships(relsXml) {
+  const ids = new Set();
+  const targets = new Set();
+  const re = /<Relationship\b[^>]*>/gi;
+  let match;
+  while ((match = re.exec(relsXml)) !== null) {
+    const id = getXmlAttr(match[0], 'Id');
+    const target = getXmlAttr(match[0], 'Target');
+    if (id) ids.add(id);
+    if (target) targets.add(normalizeRelationshipTarget(target));
+  }
+  return { ids, targets };
+}
+
+function makeUniqueRelId(usedIds, prefix = 'rIdFont') {
+  let index = 1;
+  while (usedIds.has(`${prefix}${index}`)) index++;
+  const id = `${prefix}${index}`;
+  usedIds.add(id);
+  return id;
+}
+
+function uniqueFontPartBasename(zip, preferredBasename) {
+  const candidate = `word/fonts/${preferredBasename}`;
+  if (!zip.files[candidate]) return preferredBasename;
+
+  const dotIndex = preferredBasename.lastIndexOf('.');
+  const base = dotIndex > 0 ? preferredBasename.slice(0, dotIndex) : preferredBasename;
+  const ext = dotIndex > 0 ? preferredBasename.slice(dotIndex) : '';
+  let suffix = 2;
+  while (zip.files[`word/fonts/${base}-${suffix}${ext}`]) suffix++;
+  return `${base}-${suffix}${ext}`;
+}
+
+function appendBeforeClosingTag(xml, rootTag, content) {
+  const closeRe = new RegExp(`</${rootTag}\\s*>`, 'i');
+  if (closeRe.test(xml)) {
+    return xml.replace(closeRe, `${content}</${rootTag}>`);
+  }
+  const selfClosingRe = new RegExp(`<${rootTag}\\b([^>]*)\\/>`, 'i');
+  const selfClosing = selfClosingRe.exec(xml);
+  if (selfClosing) {
+    return xml.replace(selfClosingRe, `<${rootTag}${selfClosing[1]}>${content}</${rootTag}>`);
+  }
+  throw new Error(`Cannot append to ${rootTag}: closing tag not found`);
+}
+
+function extractFontTableFamilies(fontTableXml) {
+  const families = new Set();
+  const re = /<w:font\b[^>]*>/gi;
+  let match;
+  while ((match = re.exec(fontTableXml)) !== null) {
+    const name = getXmlAttr(match[0], 'w:name');
+    if (name) families.add(name.trim().toLowerCase());
+  }
+  return families;
+}
+
+function hasContentTypeOverride(contentTypesXml, partName) {
+  const normalized = String(partName).toLowerCase();
+  const re = /<Override\b[^>]*>/gi;
+  let match;
+  while ((match = re.exec(contentTypesXml)) !== null) {
+    const name = getXmlAttr(match[0], 'PartName');
+    if (name && name.trim().toLowerCase() === normalized) return true;
+  }
+  return false;
+}
+
+function hasDefaultExtension(contentTypesXml, extension) {
+  const normalized = String(extension).toLowerCase();
+  const re = /<Default\b[^>]*>/gi;
+  let match;
+  while ((match = re.exec(contentTypesXml)) !== null) {
+    const ext = getXmlAttr(match[0], 'Extension');
+    if (ext && ext.trim().toLowerCase() === normalized) return true;
+  }
+  return false;
+}
+
+async function embedMergeSafe(docxPath, fonts) {
+  const inputFonts = Array.isArray(fonts)
+    ? fonts.filter((font) => font && font.family && font.path)
+    : [];
+  if (inputFonts.length === 0) return docxPath;
+
+  const zip = await JSZip.loadAsync(fs.readFileSync(docxPath));
+
+  const fontTablePath = 'word/fontTable.xml';
+  let fontTableXml = zip.files[fontTablePath]
+    ? await zip.file(fontTablePath).async('string')
+    : null;
+  const listedFamilies = fontTableXml ? extractFontTableFamilies(fontTableXml) : new Set();
+
+  const families = new Map();
+  for (const font of inputFonts) {
+    const family = String(font.family);
+    if (listedFamilies.has(family.trim().toLowerCase())) continue;
+    if (!families.has(family)) families.set(family, []);
+    families.get(family).push(font);
+  }
+  if (families.size === 0) return docxPath;
+
+  const relsPath = 'word/_rels/document.xml.rels';
+  let relsXml = zip.files[relsPath]
+    ? await zip.file(relsPath).async('string')
+    : `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<Relationships xmlns="${REL_NS}"></Relationships>\n`;
+  const { ids: usedRelIds, targets: relTargets } = collectRelationships(relsXml);
+  const relationshipAdditions = [];
+
+  const newFontParts = [];
+  const fontTableEntries = [];
+
+  for (const [family, familyFonts] of families) {
+    const embeds = [];
+    for (const font of familyFonts) {
+      const basename = uniqueFontPartBasename(zip, path.basename(font.path));
+      const partPath = `word/fonts/${basename}`;
+      zip.file(partPath, fs.readFileSync(font.path));
+      newFontParts.push({ partPath, family, basename });
+
+      const relId = makeUniqueRelId(usedRelIds, 'rIdFont');
+      relationshipAdditions.push({
+        id: relId,
+        type: FONT_REL_TYPE,
+        target: `fonts/${basename}`,
+      });
+
+      const embedTag = font.weight >= 600 ? 'embedBold' : 'embedRegular';
+      embeds.push(
+        `<w:${embedTag} r:id="${xmlEscape(relId)}" xmlns:r="${OFFICE_REL_NS}"/>`
+      );
+    }
+    fontTableEntries.push(
+      `<w:font w:name="${xmlEscape(family)}">${embeds.join('')}</w:font>`
+    );
+  }
+
+  if (fontTableXml) {
+    fontTableXml = appendBeforeClosingTag(fontTableXml, 'w:fonts', fontTableEntries.join(''));
+  } else {
+    fontTableXml =
+      `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n` +
+      `<w:fonts xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">` +
+      `${fontTableEntries.join('')}</w:fonts>\n`;
+  }
+  zip.file(fontTablePath, fontTableXml);
+
+  if (!relTargets.has('fonttable.xml')) {
+    const relId = makeUniqueRelId(usedRelIds, 'rIdFontTable');
+    relationshipAdditions.push({
+      id: relId,
+      type: FONT_TABLE_REL_TYPE,
+      target: 'fontTable.xml',
+    });
+    relTargets.add('fonttable.xml');
+  }
+
+  // Ensure settings.xml enables embedded TrueType fonts. Preserve any
+  // existing settings content; do not touch styles.xml.
+  const settingsPath = 'word/settings.xml';
+  if (zip.files[settingsPath]) {
+    let settingsXml = await zip.file(settingsPath).async('string');
+    if (!/<w:embedTrueTypeFonts\b/i.test(settingsXml)) {
+      settingsXml = appendBeforeClosingTag(settingsXml, 'w:settings', '<w:embedTrueTypeFonts/>');
+      zip.file(settingsPath, settingsXml);
+    }
+  } else {
+    zip.file(
+      settingsPath,
+      `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n` +
+        `<w:settings xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">` +
+        `<w:embedTrueTypeFonts/></w:settings>\n`
+    );
+  }
+  if (!relTargets.has('settings.xml')) {
+    const relId = makeUniqueRelId(usedRelIds, 'rIdSettings');
+    relationshipAdditions.push({
+      id: relId,
+      type: SETTINGS_REL_TYPE,
+      target: 'settings.xml',
+    });
+    relTargets.add('settings.xml');
+  }
+
+  if (relationshipAdditions.length > 0) {
+    const additionsXml = relationshipAdditions
+      .map(
+        (rel) =>
+          `<Relationship Id="${xmlEscape(rel.id)}" Type="${xmlEscape(rel.type)}" Target="${xmlEscape(rel.target)}"/>`
+      )
+      .join('');
+    relsXml = appendBeforeClosingTag(relsXml, 'Relationships', additionsXml);
+    zip.file(relsPath, relsXml);
+  }
+
+  const ctPath = '[Content_Types].xml';
+  if (!zip.files[ctPath]) {
+    throw new Error('DOCX is missing [Content_Types].xml');
+  }
+  let contentTypesXml = await zip.file(ctPath).async('string');
+  const ctAdditions = [];
+  if (!hasDefaultExtension(contentTypesXml, 'rels')) {
+    ctAdditions.push(
+      '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>'
+    );
+  }
+  if (!hasDefaultExtension(contentTypesXml, 'ttf')) {
+    ctAdditions.push(`<Default Extension="ttf" ContentType="${TTF_CT}"/>`);
+  }
+  if (!hasContentTypeOverride(contentTypesXml, '/word/fontTable.xml')) {
+    ctAdditions.push(
+      `<Override PartName="/word/fontTable.xml" ContentType="${FONT_TABLE_CT}"/>`
+    );
+  }
+  if (!hasContentTypeOverride(contentTypesXml, '/word/settings.xml')) {
+    ctAdditions.push(`<Override PartName="/word/settings.xml" ContentType="${SETTINGS_CT}"/>`);
+  }
+  for (const part of newFontParts) {
+    const partName = `/${part.partPath}`;
+    if (!hasContentTypeOverride(contentTypesXml, partName)) {
+      ctAdditions.push(`<Override PartName="${partName}" ContentType="${TTF_CT}"/>`);
+    }
+  }
+  if (ctAdditions.length > 0) {
+    contentTypesXml = appendBeforeClosingTag(contentTypesXml, 'Types', ctAdditions.join(''));
+    zip.file(ctPath, contentTypesXml);
+  }
+
+  const outBuf = await zip.generateAsync({ type: 'nodebuffer' });
+  fs.writeFileSync(docxPath, outBuf);
+  return docxPath;
+}
+
 async function embed(docxPath, fonts) {
   return patchZipWithFonts(docxPath, fonts);
 }
 
-module.exports = { embed };
+module.exports = { embed, embedMergeSafe };

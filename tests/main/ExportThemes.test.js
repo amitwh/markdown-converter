@@ -67,15 +67,46 @@ describe('ExportThemes', () => {
 
     it('falls back to default for unknown ids', () => {
       expect(getTheme('nope').id).toBeUndefined(); // default theme has no id field
-      expect(getTheme('nope').label).toBe('Default (Pandoc)');
+      expect(getTheme('nope').label).toBe('ConcreteInfo (Brand)');
       expect(getTheme('modern').label).toBe('Modern');
+    });
+
+    it('uses the ConcreteInfo brand theme for default', () => {
+      expect(THEMES.default.pdf.brand).toBe(true);
+      expect(THEMES.default.docx).toBeNull();
     });
   });
 
   describe('buildLatexThemeHeader', () => {
-    it('returns null for the default theme', () => {
-      expect(buildLatexThemeHeader('default')).toBeNull();
-      expect(buildLatexThemeHeader('unknown-id')).toBeNull();
+    it('returns the brand header for default and unknown ids', () => {
+      for (const id of ['default', 'unknown-id']) {
+        const tex = buildLatexThemeHeader(id);
+        expect(tex).not.toBeNull();
+        expect(tex).toContain('\\definecolor{mcthemeheading1}{HTML}{1C1917}');
+        expect(tex).toContain('\\definecolor{mcthemeheading2}{HTML}{C93A18}');
+        expect(tex).toContain('\\definecolor{mcthemeheading3}{HTML}{1C1917}');
+        expect(tex).toContain('\\definecolor{mcthemelink}{HTML}{0E9FD8}');
+        expect(tex).toContain('\\definecolor{mcthemerule}{HTML}{E5461F}');
+        expect(tex).toContain('helvet');
+        expect(tex).toContain('\\titleformat{\\section}');
+        expect(tex).not.toContain('fancyhdr');
+      }
+    });
+
+    it('adds the brand footer when requested', () => {
+      const tex = buildLatexThemeHeader('default', {
+        brandFooter: true,
+        date: new Date('2026-12-31T19:00:00Z'),
+      });
+      expect(tex).toContain('fancyhdr');
+      expect(tex).toContain('\\lfoot{ConcreteInfo}');
+      expect(tex).toContain('\\cfoot{01/01/2027 (IST)}');
+      expect(tex).toContain('\\rfoot{Page \\thepage{} of \\pageref{LastPage}}');
+    });
+
+    it('omits the brand footer for non-brand themes even when requested', () => {
+      const tex = buildLatexThemeHeader('modern', { brandFooter: true });
+      expect(tex).not.toContain('fancyhdr');
     });
 
     it('emits xcolor, heading color, and titlesec formatting', () => {
