@@ -34,6 +34,7 @@
     <link rel="stylesheet" href="styles-zen.css" />
     <link rel="stylesheet" href="styles-welcome.css" />
     <link rel="stylesheet" href="styles-zen.css" />
+    <link rel="stylesheet" href="styles/rich-text.css" />
     <link rel="stylesheet" href="../node_modules/highlight.js/styles/default.css" />
     <!-- Editor theme CSS — one file per theme, all preloaded as disabled links.
          src/renderer.js toggles `disabled` on the active one when the theme
@@ -199,6 +200,9 @@
           <button id="btn-link" title="Link" aria-label="Insert link">
             <i data-lucide="link"></i>
           </button>
+          <button id="btn-insert-image" title="Insert Image" aria-label="Insert image">
+            <i data-lucide="image-plus"></i>
+          </button>
           <button id="btn-code" title="Inline Code (Ctrl+`)" aria-label="Insert inline code">
             <i data-lucide="code"></i>
           </button>
@@ -215,12 +219,67 @@
           >
             <i data-lucide="table-2"></i>
           </button>
+          <button id="btn-table-editor" title="Table Editor" aria-label="Table Editor">
+            <i data-lucide="table-properties"></i>
+          </button>
           <button
             id="btn-horizontal-rule"
             title="Horizontal Rule"
             aria-label="Insert horizontal rule"
           >
             <i data-lucide="minus"></i>
+          </button>
+        </div>
+        <div class="toolbar-separator"></div>
+        <div class="toolbar-group">
+          <!-- Rich text: Highlight, Underline, Subscript, Superscript, Kbd, Colour, Emoji, Task list -->
+          <button id="btn-highlight" title="Highlight (==text==)" aria-label="Highlight text">
+            <i data-lucide="highlighter"></i>
+          </button>
+          <button id="btn-underline" title="Underline (++text++)" aria-label="Underline text">
+            <i data-lucide="underline"></i>
+          </button>
+          <button id="btn-subscript" title="Subscript (~text~)" aria-label="Subscript">
+            <i data-lucide="subscript"></i>
+          </button>
+          <button id="btn-superscript" title="Superscript (^text^)" aria-label="Superscript">
+            <i data-lucide="superscript"></i>
+          </button>
+          <button id="btn-kbd" title="Inline keyboard key (<kbd>)" aria-label="Insert keyboard key">
+            <i data-lucide="keyboard"></i>
+          </button>
+          <button
+            id="btn-color"
+            title="Text colour"
+            aria-label="Text colour"
+            aria-haspopup="dialog"
+            aria-expanded="false"
+            aria-controls="mc-color-popover"
+          >
+            <i data-lucide="palette"></i>
+          </button>
+          <button
+            id="btn-emoji"
+            title="Insert emoji"
+            aria-label="Insert emoji"
+            aria-haspopup="dialog"
+            aria-expanded="false"
+            aria-controls="mc-emoji-popover"
+          >
+            <i data-lucide="smile"></i>
+          </button>
+          <button
+            id="btn-callout"
+            title="Insert callout"
+            aria-label="Insert callout"
+            aria-haspopup="dialog"
+            aria-expanded="false"
+            aria-controls="mc-callout-popover"
+          >
+            <i data-lucide="message-square-quote"></i>
+          </button>
+          <button id="btn-task-list" title="Task list item" aria-label="Insert task list item">
+            <i data-lucide="list-checks"></i>
           </button>
         </div>
         <div class="toolbar-separator"></div>
@@ -696,6 +755,98 @@
         </div>
       </div>
 
+      <!-- Insert Image Dialog -->
+      <div
+        id="image-insert-dialog"
+        class="modal hidden"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="image-insert-title"
+      >
+        <div class="modal-backdrop" data-close></div>
+        <div class="modal-content small mc-image-dialog">
+          <div class="modal-header">
+            <h3 id="image-insert-title">Insert Image</h3>
+            <button class="modal-close" id="image-insert-dialog-close" aria-label="Close">
+              <i data-lucide="x"></i>
+            </button>
+          </div>
+          <div class="modal-body">
+            <div class="export-section">
+              <label for="image-source-path">Image file:</label>
+              <div class="mc-image-file-row">
+                <input
+                  type="text"
+                  id="image-source-path"
+                  placeholder="Choose an image file…"
+                  readonly
+                />
+                <button type="button" id="image-choose-file" class="btn btn-secondary">
+                  Choose…
+                </button>
+              </div>
+              <img
+                id="image-preview-img"
+                class="mc-image-preview"
+                alt="Selected image preview"
+                hidden
+              />
+              <div id="image-file-meta" class="mc-image-file-meta"></div>
+            </div>
+
+            <div class="export-section">
+              <label for="image-url">Image URL (instead of a file):</label>
+              <input type="url" id="image-url" placeholder="https://…" />
+              <small>Inserted as a link without downloading or compressing.</small>
+            </div>
+
+            <div class="export-section">
+              <label for="image-alt">Alt text:</label>
+              <input type="text" id="image-alt" placeholder="Describe the image" />
+            </div>
+
+            <div class="export-section">
+              <label for="image-caption">Caption (optional):</label>
+              <input type="text" id="image-caption" placeholder="Shown below the image" />
+            </div>
+
+            <div class="export-section mc-image-options">
+              <div class="mc-image-option">
+                <label for="image-max-width">Max width (px):</label>
+                <input type="number" id="image-max-width" min="16" max="4000" value="1200" />
+              </div>
+              <div class="mc-image-option">
+                <label for="image-format">Format:</label>
+                <select id="image-format">
+                  <option value="auto">Auto (keep)</option>
+                  <option value="webp">WebP</option>
+                  <option value="png">PNG</option>
+                  <option value="jpeg">JPEG</option>
+                </select>
+              </div>
+            </div>
+
+            <div class="export-section">
+              <label for="image-quality">
+                Quality: <span id="image-quality-value">80</span>
+              </label>
+              <input type="range" id="image-quality" min="1" max="100" value="80" />
+              <small>Images are resized down to the max width and never upscaled.</small>
+            </div>
+
+            <div id="image-insert-status" class="mc-image-status" role="status" hidden></div>
+          </div>
+          <div class="modal-footer">
+            <button type="button" id="image-insert-confirm" class="btn btn-primary">
+              Insert Image
+            </button>
+            <button type="button" id="image-insert-cancel" class="btn btn-secondary" data-close>
+              Cancel
+            </button>
+          </div>
+        </div>
+      </div>
+
       <!-- Table Generator Dialog -->
       <div
         id="table-generator-dialog"
@@ -773,6 +924,75 @@
             <button id="table-generate-preview" class="btn btn-secondary">Update Preview</button>
             <button id="table-insert" class="btn btn-primary">Insert Table</button>
             <button id="table-cancel" class="btn btn-secondary" data-close>Cancel</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Table Editor Dialog -->
+      <div
+        id="table-editor-dialog"
+        class="modal hidden"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="table-editor-title"
+      >
+        <div class="modal-backdrop" data-close></div>
+        <div class="modal-content large mc-table-editor-dialog">
+          <div class="modal-header">
+            <h3 id="table-editor-title">Table Editor</h3>
+            <button class="modal-close" id="table-editor-dialog-close" aria-label="Close">
+              <i data-lucide="x"></i>
+            </button>
+          </div>
+          <div class="modal-body">
+            <div class="export-section mc-table-editor-controls">
+              <div class="mc-table-editor-field">
+                <label for="table-editor-rows">Rows:</label>
+                <input type="number" id="table-editor-rows" min="1" max="30" value="3" />
+              </div>
+              <div class="mc-table-editor-field">
+                <label for="table-editor-cols">Columns:</label>
+                <input type="number" id="table-editor-cols" min="1" max="12" value="3" />
+              </div>
+              <button type="button" id="table-editor-resize" class="btn btn-secondary">
+                Update grid
+              </button>
+            </div>
+
+            <div class="export-section mc-table-editor-controls">
+              <label class="checkbox-label">
+                <input type="checkbox" id="table-editor-header" checked />
+                Header row
+              </label>
+              <div class="mc-table-editor-field">
+                <label for="table-editor-alignment">Alignment:</label>
+                <select id="table-editor-alignment">
+                  <option value="left">Left</option>
+                  <option value="center">Center</option>
+                  <option value="right">Right</option>
+                </select>
+              </div>
+            </div>
+
+            <div class="export-section">
+              <label>Grid:</label>
+              <div id="table-editor-grid" class="mc-table-editor-scroll"></div>
+            </div>
+
+            <div class="export-section">
+              <label for="table-editor-preview">Markdown preview:</label>
+              <pre id="table-editor-preview" class="mc-table-preview"></pre>
+            </div>
+
+            <div id="table-editor-status" class="mc-table-status" role="status" hidden></div>
+          </div>
+          <div class="modal-footer">
+            <button type="button" id="table-editor-insert" class="btn btn-primary">
+              Insert Table
+            </button>
+            <button type="button" id="table-editor-cancel" class="btn btn-secondary" data-close>
+              Cancel
+            </button>
           </div>
         </div>
       </div>

@@ -74,6 +74,7 @@ module.exports = [
         structuredClone: 'readonly',
         // Modern Web APIs available in Node 20+ and Chromium
         AbortController: 'readonly',
+        AbortSignal: 'readonly',
         TextDecoder: 'readonly',
         TextEncoder: 'readonly',
         // Electron
@@ -129,6 +130,15 @@ module.exports = [
     files: ['src/flowchart-editor/**/*.js', 'src/icons/**/*.js'],
     languageOptions: {
       sourceType: 'module'
+    }
+  },
+  {
+    // Vendored compiled licensing SDK — generated output, not hand-edited.
+    // Disable style warnings that would require rewriting compiled code.
+    files: ['src/lib/licensing/sdk/**/*.js'],
+    rules: {
+      'no-var': 'off',
+      'eqeqeq': 'off'
     }
   }
 ];
