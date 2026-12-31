@@ -255,7 +255,9 @@ describe('Export presets dialog', () => {
       expect(document.getElementById('custom-template-path').value).toBe(
         '/home/user/templates/book.tex'
       );
-      expect(document.getElementById('custom-template-path').classList.contains('hidden')).toBe(false);
+      expect(document.getElementById('custom-template-path').classList.contains('hidden')).toBe(
+        false
+      );
       // Metadata rows rebuilt from the preset
       const keys = Array.from(document.querySelectorAll('.metadata-key')).map((i) => i.value);
       const values = Array.from(document.querySelectorAll('.metadata-value')).map((i) => i.value);
@@ -443,7 +445,6 @@ describe('Export presets dialog', () => {
       mockInvoke([advancedPdfPreset, basicPreset]);
       await refreshExportPresets();
       await flush();
-      jest.spyOn(window, 'confirm').mockReturnValue(true);
       ipcRenderer.invoke.mockImplementation((channel) =>
         channel === 'delete-export-preset'
           ? Promise.resolve([basicPreset])
@@ -451,6 +452,9 @@ describe('Export presets dialog', () => {
       );
 
       rows()[0].querySelector('.preset-delete').click();
+      const dialog = document.querySelector('.modal.open');
+      expect(dialog).not.toBeNull();
+      dialog.querySelector('.modal-footer .btn-primary').click();
       await flush();
 
       expect(ipcRenderer.invoke).toHaveBeenCalledWith('delete-export-preset', 'preset-pdf1');
@@ -463,7 +467,6 @@ describe('Export presets dialog', () => {
       await refreshExportPresets();
       await flush();
       rows()[0].querySelector('.preset-row-select').click();
-      jest.spyOn(window, 'confirm').mockReturnValue(true);
       ipcRenderer.invoke.mockImplementation((channel) =>
         channel === 'delete-export-preset'
           ? Promise.resolve([])
@@ -471,6 +474,7 @@ describe('Export presets dialog', () => {
       );
 
       rows()[0].querySelector('.preset-delete').click();
+      document.querySelector('.modal.open .modal-footer .btn-primary').click();
       await flush();
 
       expect(document.getElementById('preset-dropdown-toggle').textContent).toBe('Custom Settings');
@@ -480,9 +484,9 @@ describe('Export presets dialog', () => {
       mockInvoke([advancedPdfPreset]);
       await refreshExportPresets();
       await flush();
-      jest.spyOn(window, 'confirm').mockReturnValue(false);
 
       rows()[0].querySelector('.preset-delete').click();
+      document.querySelector('.modal.open .modal-footer .btn-secondary').click();
       await flush();
 
       expect(ipcRenderer.invoke).toHaveBeenCalledTimes(1); // only the initial get

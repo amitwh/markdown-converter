@@ -167,6 +167,36 @@ if (typeof window !== 'undefined' && !window.electronAPI) {
           destination,
         }),
     },
+    quickSwitcher: {
+      listFiles: (dir, options) =>
+        ipcRenderer.invoke('quick-switcher:list-files', { dir, options }),
+      getRecentFiles: () => ipcRenderer.invoke('recent-files:get'),
+    },
+    aiAssist: {
+      start: (requestId, request) =>
+        ipcRenderer.send('ai-assist-stream:start', { requestId, request }),
+      cancel: (requestId) => ipcRenderer.send('ai-assist-stream:cancel', { requestId }),
+      onChunk: (cb) => {
+        const subscription = (_event, payload) => cb(payload);
+        ipcRenderer.on('ai-assist-stream:chunk', subscription);
+        return () => ipcRenderer.removeListener('ai-assist-stream:chunk', subscription);
+      },
+      onDone: (cb) => {
+        const subscription = (_event, payload) => cb(payload);
+        ipcRenderer.on('ai-assist-stream:done', subscription);
+        return () => ipcRenderer.removeListener('ai-assist-stream:done', subscription);
+      },
+      onError: (cb) => {
+        const subscription = (_event, payload) => cb(payload);
+        ipcRenderer.on('ai-assist-stream:error', subscription);
+        return () => ipcRenderer.removeListener('ai-assist-stream:error', subscription);
+      },
+    },
+    aiAssistant: {
+      confirmInfo: () => ipcRenderer.invoke('ai-assistant:confirm-info'),
+      status: () => ipcRenderer.invoke('ai-assistant:status'),
+      complete: (request) => ipcRenderer.invoke('ai-assistant:complete', request),
+    },
   };
 }
 
@@ -985,17 +1015,23 @@ class TabManager {
     const nextIndex = (currentIndex + 1) % tabIds.length;
     this.switchToTab(tabIds[nextIndex]);
   }
-  closeTab(tabId) {
+  async closeTab(tabId) {
     if (this.tabs.size === 1) return; // Don't close the last tab
 
     const tab = this.tabs.get(tabId);
     if (!tab) return;
     if (tab.isDirty && tab.type === 'markdown') {
       // Show confirmation dialog for unsaved changes (only for markdown)
-      const result = confirm(
-        'You have unsaved changes. Do you want to close this tab without saving?'
-      );
-      if (!result) return;
+      const { showConfirmDialog } = require('./renderer/prompt-dialog');
+      const confirmed = await showConfirmDialog({
+        title: 'Close unsaved tab?',
+        message: 'You have unsaved changes. Close this tab without saving?',
+        confirmLabel: 'Close without saving',
+        cancelLabel: 'Keep editing',
+        danger: true,
+      });
+      if (!confirmed) return;
+      if (!this.tabs.has(tabId) || this.tabs.size === 1) return;
     }
 
     // Destroy CodeMirror view (for markdown tabs)
@@ -1331,10 +1367,15 @@ class TabManager {
               // per language so a crafted document can't silently run code
               // the first time its Run button is clicked.
               if (!replExecutionConfirmed.has(lang)) {
-                const ok = confirm(
-                  `Run ${lang} code blocks on this machine?\n\n` +
-                    'Code from the document will execute as a child process with your user permissions (10s timeout).'
-                );
+                const { showConfirmDialog } = require('./renderer/prompt-dialog');
+                const ok = await showConfirmDialog({
+                  title: `Run ${lang} code blocks?`,
+                  message:
+                    `Run ${lang} code blocks on this machine?\n\n` +
+                    'Code from the document will execute as a child process with your user permissions (10s timeout).',
+                  confirmLabel: 'Run',
+                  danger: true,
+                });
                 if (!ok) return;
                 replExecutionConfirmed.add(lang);
               }
@@ -2905,7 +2946,7 @@ document.addEventListener('DOMContentLoaded', async () => {
 
   // Wiki-link navigation: open the target note (creating it on demand after
   // confirmation). Delegated on document so it works in every tab's preview.
-  document.addEventListener('click', (event) => {
+  document.addEventListener('click', async (event) => {
     const link = event.target.closest?.('.wiki-link');
     if (!link) return;
     event.preventDefault();
@@ -2919,7 +2960,14 @@ document.addEventListener('DOMContentLoaded', async () => {
 
     if (fs.existsSync(targetPath)) {
       ipcRenderer.send('open-file-path', targetPath);
-    } else if (confirm(`"${target}" doesn't exist yet. Create it?`)) {
+    } else {
+      const { showConfirmDialog } = require('./renderer/prompt-dialog');
+      const create = await showConfirmDialog({
+        title: 'Create missing note?',
+        message: `"${target}" doesn't exist yet. Create it?`,
+        confirmLabel: 'Create note',
+      });
+      if (!create) return;
       // Create then open — the note materializes with a title heading
       ipcRenderer
         .invoke('write-file', { path: targetPath, content: `# ${target}\n\n` })
@@ -3030,19 +3078,9 @@ document.addEventListener('DOMContentLoaded', async () => {
   // CodeMirror view is sourced via tabManager each time Cmd+K fires, so
   // tab switches automatically pick up the right editor.
   let inlineAiControllerInstance = null;
-  let inlineAiProviderLabel = 'your AI provider';
   function ensureInlineAiController() {
     if (inlineAiControllerInstance) return inlineAiControllerInstance;
     const create = getCreateInlineAiController();
-    // Fetch provider label once (used in the first-use confirm dialog).
-    window.electronAPI.aiAssistant
-      .confirmInfo()
-      .then((info) => {
-        if (info && info.provider) {
-          inlineAiProviderLabel = `${info.provider}${info.model ? ` (${info.model})` : ''}`;
-        }
-      })
-      .catch(() => {});
 
     inlineAiControllerInstance = create({
       getEditorView: () => {
@@ -3052,17 +3090,31 @@ document.addEventListener('DOMContentLoaded', async () => {
         return active ? active.editorView : null;
       },
       electronAPI: window.electronAPI,
-      // v4.13.0 — first-use confirmation. Once per session, then never
-      // re-prompts. Uses native window.confirm for v1; can be upgraded
-      // to a custom modal later without changing the controller.
-      getProviderLabel: () => inlineAiProviderLabel,
+      // Fresh provider/model label for the confirmation dialog — settings may
+      // have changed since the controller was created.
+      getProviderLabel: () =>
+        Promise.resolve()
+          .then(() => window.electronAPI.aiAssistant.confirmInfo())
+          .then((info) => {
+            if (info && info.provider) {
+              return `${info.provider}${info.model ? ` (${info.model})` : ''}`;
+            }
+            return 'your AI provider';
+          })
+          .catch(() => 'your AI provider'),
+      // CAMS2 confirmation dialog (native window.confirm is unavailable in
+      // some Electron shell configurations and blocks the renderer).
       confirmFirstUse: ({ providerLabel, selectionLength, action }) => {
         const verb = action === 'rewrite' ? 'Rewrite' : action === 'shorten' ? 'Shorten' : 'Expand';
-        return window.confirm(
-          `${verb} ${selectionLength} characters using ${providerLabel}?\n\n` +
+        const { showConfirmDialog } = require('./renderer/prompt-dialog');
+        return showConfirmDialog({
+          title: `${verb} selection with AI?`,
+          message:
+            `${verb} ${selectionLength} characters using ${providerLabel}? ` +
             'This sends your selected text to the AI provider. API charges may apply ' +
-            'according to your provider plan. You will not be prompted again this session.'
-        );
+            'according to your provider plan. You will not be prompted again this session.',
+          confirmLabel: verb,
+        });
       },
     });
     return inlineAiControllerInstance;

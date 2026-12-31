@@ -127,4 +127,46 @@ describe('AiProviders.completeStream', () => {
     };
     await expect(drain()).rejects.toThrow(/API key/);
   });
+
+  test('falls back to one JSON chunk when the endpoint ignores stream:true', async () => {
+    const fetchImpl = jest.fn().mockResolvedValue(
+      new Response(JSON.stringify({ choices: [{ message: { content: 'full answer' } }] }), {
+        status: 200,
+        headers: { 'content-type': 'application/json' },
+      })
+    );
+    const chunks = await collect(
+      completeStream(
+        {
+          provider: 'openai-compatible',
+          baseUrl: 'http://localhost:4000',
+          model: 'llama3.1',
+          messages: [{ role: 'user', content: 'hi' }],
+        },
+        { fetchImpl }
+      )
+    );
+    expect(chunks.join('')).toBe('full answer');
+    expect(fetchImpl.mock.calls[0][0]).toBe('http://localhost:4000/v1/chat/completions');
+  });
+
+  test('anthropic JSON fallback yields text blocks', async () => {
+    const fetchImpl = jest.fn().mockResolvedValue(
+      new Response(JSON.stringify({ content: [{ type: 'text', text: 'claude json' }] }), {
+        status: 200,
+        headers: { 'content-type': 'application/json' },
+      })
+    );
+    const chunks = await collect(
+      completeStream(
+        {
+          provider: 'anthropic',
+          apiKey: 'ak-test',
+          messages: [{ role: 'user', content: 'hi' }],
+        },
+        { fetchImpl }
+      )
+    );
+    expect(chunks.join('')).toBe('claude json');
+  });
 });

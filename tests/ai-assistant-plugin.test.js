@@ -1,0 +1,271 @@
+/**
+ * @jest-environment jsdom
+ *
+ * Regression tests for the AI Assistant plugin: provider settings modal
+ * (prefill, provider switching, validation, persistence), live status
+ * updates in the chat panel, and error propagation.
+ */
+
+const { Plugin } = require('../src/plugins/built-in/ai-assistant');
+
+const DEFAULT_MODELS = {
+  openai: 'gpt-4o-mini',
+  anthropic: 'claude-sonnet-5-6',
+  ollama: 'llama3.1',
+  lmstudio: 'local-model',
+  'anthropic-compatible': 'claude-sonnet-5-6',
+};
+
+function computeStatus(settings) {
+  const provider = settings.provider || '';
+  let configured = false;
+  if (provider) {
+    const requiresKey = provider === 'openai' || provider === 'anthropic';
+    const requiresBaseUrl = provider.endsWith('-compatible');
+    configured =
+      (!requiresKey || Boolean(settings.apiKey)) &&
+      (!requiresBaseUrl || Boolean(settings.baseUrl)) &&
+      (provider !== 'openai-compatible' || Boolean(settings.model));
+  }
+  return {
+    configured,
+    provider,
+    model: settings.model || DEFAULT_MODELS[provider] || '',
+  };
+}
+
+const flush = async () => {
+  await new Promise((resolve) => setTimeout(resolve, 0));
+};
+
+function mountPlugin(initialSettings = {}) {
+  const settings = { ...initialSettings };
+  let panel = null;
+  let completeResult = { content: 'ok' };
+  const setSpy = jest.fn(async (key, value) => {
+    settings[key] = value;
+  });
+  const ipcInvoke = jest.fn(async (channel) => {
+    if (channel === 'ai-assistant:status') return computeStatus(settings);
+    if (channel === 'ai-assistant:complete') return completeResult;
+    return null;
+  });
+  const context = {
+    ipc: { invoke: ipcInvoke, on: jest.fn() },
+    settings: {
+      get: jest.fn(async (key) => settings[key]),
+      set: setSpy,
+    },
+    sidebar: {
+      registerPanel: jest.fn((_id, opts) => {
+        panel = opts;
+      }),
+    },
+    commands: { register: jest.fn() },
+    events: { on: jest.fn() },
+    editor: {
+      getContent: jest.fn(() => ''),
+      getSelection: jest.fn(() => ''),
+      insertAtCursor: jest.fn(),
+    },
+  };
+  const plugin = new Plugin();
+  plugin.init(context);
+  return {
+    plugin,
+    context,
+    settings,
+    setSpy,
+    ipcInvoke,
+    getPanel: () => panel,
+    setCompleteResult: (value) => {
+      completeResult = value;
+    },
+  };
+}
+
+function renderChat(panel) {
+  const container = document.createElement('div');
+  document.body.appendChild(container);
+  panel.render(container);
+  return container;
+}
+
+async function openSettings(container) {
+  container.querySelector('[data-role="settings"]').click();
+  const overlay = document.querySelector('.ai-settings-overlay');
+  expect(overlay).not.toBeNull();
+  return overlay;
+}
+
+afterEach(() => {
+  document.body.innerHTML = '';
+});
+
+describe('AI Assistant plugin — settings modal and chat status', () => {
+  test('disables fields until prefill resolves, then switches provider live', async () => {
+    const harness = mountPlugin({ provider: 'lmstudio' });
+    await flush();
+    const container = renderChat(harness.getPanel());
+    const badge = container.querySelector('[data-role="badge"]');
+    expect(badge.textContent).toBe('lmstudio · local-model');
+
+    container.querySelector('[data-role="settings"]').click();
+    const overlay = document.querySelector('.ai-settings-overlay');
+    expect(overlay).not.toBeNull();
+    const select = overlay.querySelector('[data-role="provider"]');
+    const modelInput = overlay.querySelector('[data-role="model"]');
+    const baseInput = overlay.querySelector('[data-role="baseUrl"]');
+    const keyInput = overlay.querySelector('[data-role="apiKey"]');
+    const tempInput = overlay.querySelector('[data-role="temperature"]');
+    const saveBtn = overlay.querySelector('[data-role="save"]');
+
+    // Guard against the async prefill racing a user selection/save.
+    expect(select.disabled).toBe(true);
+    expect(saveBtn.disabled).toBe(true);
+
+    await flush();
+    await flush();
+    expect(select.disabled).toBe(false);
+    expect(saveBtn.disabled).toBe(false);
+    expect(select.value).toBe('lmstudio');
+
+    select.value = 'openai';
+    select.dispatchEvent(new Event('change', { bubbles: true }));
+    expect(modelInput.value).toBe('');
+    expect(baseInput.value).toBe('');
+    expect(keyInput.value).toBe('');
+    expect(baseInput.placeholder).toContain('https://api.openai.com/v1');
+
+    modelInput.value = 'gpt-4o-mini';
+    keyInput.value = 'sk-test';
+    tempInput.value = '0';
+    saveBtn.click();
+    await flush();
+    await flush();
+
+    expect(harness.settings.provider).toBe('openai');
+    expect(harness.settings.model).toBe('gpt-4o-mini');
+    expect(harness.settings.baseUrl).toBe('');
+    expect(harness.settings.apiKey).toBe('sk-test');
+    expect(harness.settings.temperature).toBe(0);
+    expect(document.querySelector('.ai-settings-overlay')).toBeNull();
+    expect(badge.textContent).toBe('openai · gpt-4o-mini');
+    expect(container.querySelector('[data-role="send"]').disabled).toBe(false);
+  });
+
+  test('clears stale LM Studio base URL and model when switching providers', async () => {
+    const harness = mountPlugin({
+      provider: 'lmstudio',
+      model: 'local-model',
+      baseUrl: 'http://localhost:1234/v1',
+      apiKey: 'old-local-key',
+    });
+    await flush();
+    const container = renderChat(harness.getPanel());
+    const overlay = await openSettings(container);
+    await flush();
+    await flush();
+
+    const select = overlay.querySelector('[data-role="provider"]');
+    const baseInput = overlay.querySelector('[data-role="baseUrl"]');
+    const modelInput = overlay.querySelector('[data-role="model"]');
+    const keyInput = overlay.querySelector('[data-role="apiKey"]');
+    expect(baseInput.value).toBe('http://localhost:1234/v1');
+
+    select.value = 'openai';
+    select.dispatchEvent(new Event('change', { bubbles: true }));
+    expect(baseInput.value).toBe('');
+    expect(modelInput.value).toBe('');
+    expect(keyInput.value).toBe('');
+
+    keyInput.value = 'sk-new';
+    overlay.querySelector('[data-role="save"]').click();
+    await flush();
+    await flush();
+
+    expect(harness.settings.provider).toBe('openai');
+    expect(harness.settings.baseUrl).toBe('');
+    expect(harness.settings.model).toBe('');
+    expect(harness.settings.apiKey).toBe('sk-new');
+    expect(container.querySelector('[data-role="badge"]').textContent).toBe('openai · gpt-4o-mini');
+  });
+
+  test('validates required fields and keeps the modal open on error', async () => {
+    const harness = mountPlugin({ provider: 'openai', model: 'gpt-4o-mini' });
+    await flush();
+    const container = renderChat(harness.getPanel());
+    const overlay = await openSettings(container);
+    await flush();
+    await flush();
+
+    overlay.querySelector('[data-role="save"]').click();
+    await flush();
+
+    const errorEl = overlay.querySelector('[data-role="error"]');
+    expect(errorEl.textContent).toMatch(/API key/i);
+    expect(errorEl.classList.contains('hidden')).toBe(false);
+    expect(document.querySelector('.ai-settings-overlay')).not.toBeNull();
+    expect(harness.setSpy).not.toHaveBeenCalled();
+  });
+
+  test('rejects non-http base URLs before saving', async () => {
+    const harness = mountPlugin({
+      provider: 'openai-compatible',
+      model: 'llama3.1',
+      baseUrl: 'file:///etc/passwd',
+    });
+    await flush();
+    const container = renderChat(harness.getPanel());
+    const overlay = await openSettings(container);
+    await flush();
+    await flush();
+
+    overlay.querySelector('[data-role="save"]').click();
+    await flush();
+
+    expect(overlay.querySelector('[data-role="error"]').textContent).toMatch(/http:\/\//);
+    expect(harness.setSpy).not.toHaveBeenCalled();
+  });
+
+  test('_complete surfaces main-process error responses as thrown errors', async () => {
+    const harness = mountPlugin({ provider: 'lmstudio' });
+    await flush();
+    harness.setCompleteResult({ error: 'AI request failed (HTTP 429).', code: 'http_429' });
+
+    await expect(
+      harness.plugin._complete({ messages: [{ role: 'user', content: 'hi' }] })
+    ).rejects.toThrow('HTTP 429');
+  });
+
+  test('chat panel displays provider errors instead of a blank reply', async () => {
+    const harness = mountPlugin({ provider: 'lmstudio' });
+    await flush();
+    harness.setCompleteResult({ error: 'Provider exploded', code: 'http_500' });
+    const container = renderChat(harness.getPanel());
+
+    const input = container.querySelector('[data-role="input"]');
+    input.value = 'Hello';
+    container.querySelector('[data-role="send"]').click();
+    await flush();
+    await flush();
+
+    const messages = container.querySelector('[data-role="messages"]').textContent;
+    expect(messages).toContain('Error: Provider exploded');
+  });
+
+  test('chat panel updates when status is refreshed without re-rendering', async () => {
+    const harness = mountPlugin({ provider: 'lmstudio' });
+    await flush();
+    const container = renderChat(harness.getPanel());
+    const badge = container.querySelector('[data-role="badge"]');
+    expect(badge.textContent).toBe('lmstudio · local-model');
+
+    harness.settings.provider = 'anthropic';
+    harness.settings.apiKey = 'ak-test';
+    harness.settings.model = 'claude-sonnet-5-6';
+    await harness.plugin._refreshStatus();
+
+    expect(badge.textContent).toBe('anthropic · claude-sonnet-5-6');
+  });
+});

@@ -338,6 +338,44 @@ describe('createInlineAiController — first-use confirmation', () => {
   });
 });
 
+describe('createInlineAiController — preload/fallback namespace bridge', () => {
+  test('consumes single-payload aiAssist callbacks and async first-use confirm', async () => {
+    const editor = makeEditor('hello world');
+    editor._setSelection(0, 5);
+    const listeners = { chunk: [], done: [], error: [] };
+    const started = [];
+    const api = {
+      aiAssist: {
+        start: (requestId, request) => started.push({ requestId, request }),
+        cancel: jest.fn(),
+        onChunk: (cb) => listeners.chunk.push(cb),
+        onDone: (cb) => listeners.done.push(cb),
+        onError: (cb) => listeners.error.push(cb),
+      },
+    };
+    const confirmFirstUse = jest.fn(() => Promise.resolve(true));
+    const controller = createInlineAiController({
+      getEditorView: () => editor,
+      electronAPI: api,
+      getProviderLabel: () => Promise.resolve('openai (gpt-4o-mini)'),
+      confirmFirstUse,
+    });
+
+    controller.showForSelection();
+    getPopoverButton('rewrite').click();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+
+    expect(confirmFirstUse).toHaveBeenCalledWith(
+      expect.objectContaining({ providerLabel: 'openai (gpt-4o-mini)' })
+    );
+    expect(started).toHaveLength(1);
+    const requestId = started[0].requestId;
+    listeners.chunk.forEach((cb) => cb({ requestId, chunk: 'new text' }));
+    listeners.done.forEach((cb) => cb({ requestId }));
+    expect(editor.state.doc.text).toContain('new text');
+  });
+});
+
 describe('createInlineAiController — validation', () => {
   test('throws when getEditorView is missing', () => {
     expect(() =>
