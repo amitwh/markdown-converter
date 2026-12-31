@@ -63,6 +63,63 @@ describe('GitOperations', () => {
     });
   });
 
+  describe('hunk staging / discarding', () => {
+    const { parseUnifiedDiff, buildHunkPatch } = require('../../src/utils/git-diff-parser');
+
+    function makeTwoHunkChange() {
+      const long = Array.from({ length: 8 }, (_, i) => `context-${i + 1}`).join('\n');
+      const initial = ['alpha 1', long, 'omega 1'].join('\n') + '\n';
+      const updated = ['alpha 2', long, 'omega 2'].join('\n') + '\n';
+      fs.writeFileSync(filePath, initial);
+      return { initial, updated };
+    }
+
+    test('stageHunk stages only the selected hunk', async () => {
+      const { updated } = makeTwoHunkChange();
+      await simpleGit(tmpDir).add('file.txt');
+      await simpleGit(tmpDir).commit('base');
+      fs.writeFileSync(filePath, updated);
+
+      const diffText = await GitOperations.diff(tmpDir, 'file.txt');
+      const files = parseUnifiedDiff(diffText);
+      expect(files[0].hunks).toHaveLength(2);
+      const patch = buildHunkPatch(files[0], files[0].hunks[0]);
+
+      const result = await GitOperations.stageHunk(tmpDir, patch);
+      expect(result).not.toHaveProperty('error');
+      const staged = await simpleGit(tmpDir).diff(['--cached']);
+      expect(staged).toContain('alpha 2');
+      expect(staged).not.toContain('omega 2');
+      // Working tree still has both edits.
+      const worktree = await GitOperations.diff(tmpDir, 'file.txt');
+      expect(worktree).toContain('omega 2');
+    });
+
+    test('discardHunk reverses only the selected unstaged hunk', async () => {
+      const { updated } = makeTwoHunkChange();
+      await simpleGit(tmpDir).add('file.txt');
+      await simpleGit(tmpDir).commit('base');
+      fs.writeFileSync(filePath, updated);
+
+      const diffText = await GitOperations.diff(tmpDir, 'file.txt');
+      const files = parseUnifiedDiff(diffText);
+      const patch = buildHunkPatch(files[0], files[0].hunks[1]);
+      const result = await GitOperations.discardHunk(tmpDir, patch);
+      expect(result).not.toHaveProperty('error');
+      const content = fs.readFileSync(filePath, 'utf-8');
+      expect(content).toContain('alpha 2');
+      expect(content).toContain('omega 1');
+    });
+
+    test('returns error for empty or invalid patches and non-git dirs', async () => {
+      expect(await GitOperations.stageHunk(tmpDir, '')).toHaveProperty('error');
+      expect(await GitOperations.stageHunk(tmpDir, 'not a patch')).toHaveProperty('error');
+      const nonGit = fs.mkdtempSync(path.join(os.tmpdir(), 'notgit_'));
+      expect(await GitOperations.stageHunk(nonGit, 'diff --git a/x b/x\n')).toHaveProperty('error');
+      fs.rmSync(nonGit, { recursive: true, force: true });
+    });
+  });
+
   describe('branches', () => {
     test('returns local branch summary with current branch set', async () => {
       const result = await GitOperations.branches(tmpDir);

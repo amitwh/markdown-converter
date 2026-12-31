@@ -2985,6 +2985,8 @@ document.addEventListener('DOMContentLoaded', async () => {
           ipcRenderer.invoke('git-stage', {
             files,
           }),
+        gitStageHunk: (patch) => ipcRenderer.invoke('git-stage-hunk', { patch }),
+        gitDiscardHunk: (patch) => ipcRenderer.invoke('git-discard-hunk', { patch }),
         gitCommit: (message) =>
           ipcRenderer.invoke('git-commit', {
             message,
@@ -3136,8 +3138,139 @@ document.addEventListener('DOMContentLoaded', async () => {
       return [];
     }
   };
+  const renameActiveNote = async () => {
+    const tab = tabManager?.tabs.get(tabManager.activeTabId);
+    if (!tab || tab.type === 'pdf' || !tab.filePath || !tab.editorView) {
+      notifyUser('Open a saved Markdown document first.', 'warning');
+      return;
+    }
+    const pathUtil = require('path');
+    const { showPromptDialog, showConfirmDialog } = require('./renderer/prompt-dialog');
+    const { validateNewNoteName, computeRenamePlan } = require('./utils/rename-refactor');
+    const oldPath = tab.filePath;
+    const answer = await showPromptDialog({
+      title: 'Rename Note',
+      label: 'New file name',
+      defaultValue: pathUtil.basename(oldPath),
+      placeholder: 'new-name.md',
+      confirmLabel: 'Next',
+    });
+    if (answer === null) return;
+    const check = validateNewNoteName(answer);
+    if (!check.valid) {
+      notifyUser(check.error || 'Invalid file name.', 'warning');
+      return;
+    }
+    const newPath = pathUtil.join(pathUtil.dirname(oldPath), check.fileName);
+    if (pathUtil.resolve(newPath) === pathUtil.resolve(oldPath)) {
+      notifyUser('The file name is unchanged.', 'info');
+      return;
+    }
+    try {
+      const exists = await ipcRenderer.invoke('path-exists', newPath);
+      if (exists) {
+        notifyUser(`"${check.fileName}" already exists.`, 'warning');
+        return;
+      }
+    } catch {
+      // existence probe failed; move-path below will still validate and report
+    }
+
+    const activeContent = tab.editorView.state.doc.toString();
+    const normalizedOld = oldPath.replace(/\\/g, '/').toLowerCase();
+    const listed = await loadKnowledgeWorkspaceFiles();
+    const files = listed.some((file) => file.path.replace(/\\/g, '/').toLowerCase() === normalizedOld)
+      ? listed.map((file) =>
+          file.path.replace(/\\/g, '/').toLowerCase() === normalizedOld
+            ? { ...file, text: activeContent }
+            : file
+        )
+      : [...listed, { path: oldPath, text: activeContent }];
+    const plan = computeRenamePlan(files, { oldPath, newPath });
+
+    if (plan.totalReplacements > 0) {
+      const proceed = await showConfirmDialog({
+        title: 'Rename note and update links?',
+        message:
+          `Rename to "${check.fileName}" and update ${plan.totalReplacements} wiki-link(s) ` +
+          `in ${plan.updates.length} file(s)?`,
+        confirmLabel: 'Rename and update links',
+      });
+      if (!proceed) return;
+    }
+
+    try {
+      await ipcRenderer.invoke('move-path', { source: oldPath, destination: newPath });
+    } catch (error) {
+      notifyUser(`Rename failed: ${error && error.message ? error.message : 'unknown error'}`, 'error');
+      return;
+    }
+
+    const activeUpdate = plan.updates.find(
+      (update) => update.path.replace(/\\/g, '/').toLowerCase() === normalizedOld
+    );
+    for (const update of plan.updates) {
+      if (update === activeUpdate) continue;
+      try {
+        await ipcRenderer.invoke('write-file', { path: update.path, content: update.text });
+      } catch (error) {
+        console.warn(`[rename] could not update links in ${update.path}:`, error && error.message);
+      }
+    }
+    if (activeUpdate) {
+      tab.editorView.dispatch({
+        changes: { from: 0, to: tab.editorView.state.doc.length, insert: activeUpdate.text },
+      });
+      tab.content = activeUpdate.text;
+    }
+    tab.filePath = newPath;
+    tab.title = pathUtil.basename(newPath);
+    tab.isDirty = true;
+    tabManager.updateTabBar();
+    tabManager.updateFilePath?.();
+    tabManager.scheduleSessionPersist?.();
+    ipcRenderer.send('set-current-file', newPath);
+    // Refresh open panels that show workspace paths.
+    const tagsContainer = sidebarManager.panelContent;
+    if (tagsContainer?._refreshTagsPanel) tagsContainer._refreshTagsPanel();
+    if (tagsContainer?._refreshGraphPanel) tagsContainer._refreshGraphPanel();
+    notifyUser(
+      `Renamed to "${check.fileName}"${
+        plan.totalReplacements > 0 ? ` — updated ${plan.totalReplacements} link(s)` : ''
+      }.`,
+      'success'
+    );
+  };
+  window.renameActiveNote = renameActiveNote;
+  ipcRenderer.on('show-rename-note-dialog', () => renameActiveNote());
+
   const { renderTagsPanel } = require('./sidebar/tags-panel');
   const { renderGraphPanel } = require('./sidebar/graph-panel');
+  const { renderInsightsPanel } = require('./sidebar/insights-panel');
+  sidebarManager.registerPanel('insights', {
+    title: 'Document Insights',
+    icon: '<i data-lucide="file-search"></i>',
+    render: (container) => {
+      renderInsightsPanel(container, {
+        getActiveMarkdown: () => tabManager.getCurrentContent() || '',
+        getActiveFilePath: () => tabManager.tabs.get(tabManager.activeTabId)?.filePath || null,
+        listWorkspaceFiles: loadKnowledgeWorkspaceFiles,
+        onOpenFile: (filePath) => ipcRenderer.send('open-file-path', filePath),
+        onJump: (line) => {
+          const tab = tabManager.tabs.get(tabManager.activeTabId);
+          if (!tab || !tab.editorView) return;
+          const doc = tab.editorView.state.doc;
+          const lineNumber = Math.min(Math.max(Number(line) || 1, 1), doc.lines);
+          const pos = doc.line(lineNumber).from;
+          tab.editorView.dispatch({
+            selection: { anchor: pos },
+            effects: EditorView.scrollIntoView(pos, { y: 'center' }),
+          });
+          tab.editorView.focus();
+        },
+      });
+    },
+  });
   sidebarManager.registerPanel('tags', {
     title: 'Tags',
     icon: '<i data-lucide="tag"></i>',
@@ -4187,10 +4320,15 @@ document.addEventListener('DOMContentLoaded', async () => {
   commandPalette.register('Writing Analytics', '', () => getShowAnalyticsModal()(tabManager));
   commandPalette.register('AI Slop Checker', '', () => openAiSlopChecker());
   commandPalette.register('Markdown Lint', '', () => openLintDialog());
+  commandPalette.register('AI Prompt Library…', '', () => openPromptLibraryDialog());
   commandPalette.register('Edit Front Matter', '', () => openFrontmatterDialog());
   commandPalette.register('Toggle Tags Panel', '', () => sidebarManager.togglePanel('tags'));
   commandPalette.register('Toggle Link Graph Panel', '', () => sidebarManager.togglePanel('graph'));
   commandPalette.register('Set Writing Goal', '', () => openWritingGoalDialog());
+  commandPalette.register('Rename Note…', '', () => renameActiveNote());
+  commandPalette.register('Toggle Document Insights Panel', '', () =>
+    sidebarManager.togglePanel('insights')
+  );
   commandPalette.register('Load Custom Preview CSS', '', triggerLoadCustomCSS);
   commandPalette.register('Clear Custom Preview CSS', '', triggerClearCustomCSS);
 
@@ -5869,6 +6007,72 @@ ipcRenderer.on('show-document-compare', () => {
 ipcRenderer.on('show-ai-slop-checker', () => {
   openAiSlopChecker();
 });
+
+// Show AI Prompt Library (Tools > AI Prompt Library…)
+ipcRenderer.on('show-prompt-library-dialog', () => {
+  openPromptLibraryDialog();
+});
+
+function openPromptLibraryDialog() {
+  const { showPromptLibraryDialog } = require('./renderer/prompt-library-dialog');
+  showPromptLibraryDialog({
+    getLibrary: () =>
+      ipcRenderer
+        .invoke('plugin-settings:get', 'plugins.ai-assistant.promptLibrary')
+        .catch(() => null),
+    saveLibrary: (library) =>
+      ipcRenderer
+        .invoke('plugin-settings:set', {
+          key: 'plugins.ai-assistant.promptLibrary',
+          value: library,
+        })
+        .catch(() => {}),
+    copyText: (text) => {
+      try {
+        require('electron').clipboard.writeText(text);
+        return Promise.resolve();
+      } catch (error) {
+        return Promise.reject(error);
+      }
+    },
+    notify: notifyUser,
+    onRun: async (prompt, rendered) => {
+      const status = await ipcRenderer.invoke('ai-assistant:status').catch(() => null);
+      if (status && status.configured) {
+        notifyUser(`Running prompt "${prompt.title}"…`, 'info');
+        const response = await ipcRenderer
+          .invoke('ai-assistant:complete', {
+            system: prompt.system,
+            messages: [{ role: 'user', content: rendered }],
+          })
+          .catch((error) => ({ error: error && error.message }));
+        if (response && response.error) {
+          notifyUser(response.error, 'error');
+          return;
+        }
+        const content = response && typeof response.content === 'string' ? response.content : '';
+        if (!content.trim()) {
+          notifyUser('AI returned an empty response.', 'warning');
+          return;
+        }
+        if (tabManager) {
+          tabManager.insertAtCursor(`\n\n${content}`);
+          notifyUser('AI response inserted at cursor.', 'success');
+        }
+      } else {
+        const text = (rendered || prompt.userTemplate || prompt.system || '').trim();
+        if (!text) return;
+        if (tabManager) {
+          tabManager.insertAtCursor(text);
+          notifyUser('Prompt inserted at cursor — configure AI Assistant to run it.', 'info');
+        } else {
+          notifyUser('Configure AI Assistant to run prompts.', 'warning');
+        }
+      }
+    },
+  });
+}
+window.openPromptLibraryDialog = openPromptLibraryDialog;
 
 // Show Markdown Lint Dialog (Tools > Markdown Lint…)
 ipcRenderer.on('show-lint-dialog', () => {

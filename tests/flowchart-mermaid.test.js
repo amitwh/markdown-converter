@@ -138,4 +138,150 @@ describe('flowchart-mermaid: toMermaid — full graphs', () => {
     );
     expect(out).toMatch(/A\[line1\\nline2\]/);
   });
+
+  test('plain graph output is unchanged (no style, linkStyle or meta lines)', () => {
+    expect(toMermaid(normalizeIds(linearChain))).toBe(
+      [
+        'flowchart TD',
+        'A([Start])',
+        'B[Step 1]',
+        'C[Step 2]',
+        'D([End])',
+        'A --> B',
+        'B --> C',
+        'C --> D',
+      ].join('\n')
+    );
+  });
+});
+
+describe('flowchart-mermaid: toMermaid — visual fidelity', () => {
+  test('emits normalized style line for non-default node colours', () => {
+    const out = toMermaid({
+      nodes: [
+        {
+          id: 'n1',
+          kind: 'process',
+          label: 'A',
+          fillColor: '#ABC',
+          strokeColor: '#00FF00',
+          fontColor: '#F00',
+        },
+      ],
+      edges: [],
+    });
+    expect(out).toContain('style A fill:#aabbcc,stroke:#00ff00,color:#ff0000');
+  });
+
+  test('supports node.style object and stroke-width/font-size overrides', () => {
+    const out = toMermaid({
+      nodes: [
+        {
+          id: 'n1',
+          kind: 'process',
+          label: 'A',
+          style: {
+            fill: '#F00',
+            stroke: '#0F0',
+            color: '#00F',
+            strokeWidth: 2,
+            fontSize: 14,
+          },
+        },
+      ],
+      edges: [],
+    });
+    expect(out).toContain(
+      'style A fill:#ff0000,stroke:#00ff00,color:#0000ff,stroke-width:2,font-size:14'
+    );
+  });
+
+  test('omits style line when colours match the flow-model defaults', () => {
+    const out = toMermaid({
+      nodes: [
+        {
+          id: 'n1',
+          kind: 'process',
+          label: 'A',
+          fillColor: '#ffffff',
+          strokeColor: '#475569',
+          fontColor: '#111827',
+          strokeWidth: 1.5,
+          fontSize: 12,
+        },
+      ],
+      edges: [],
+    });
+    expect(out).toBe('flowchart TD\nA[A]');
+  });
+
+  test('ignores invalid colour values safely', () => {
+    const out = toMermaid({
+      nodes: [
+        {
+          id: 'n1',
+          kind: 'process',
+          label: 'A',
+          fillColor: 'red',
+          strokeColor: '#12',
+          fontColor: '#1234567',
+        },
+      ],
+      edges: [],
+    });
+    expect(out).toBe('flowchart TD\nA[A]');
+  });
+
+  test('emits ci:meta dimensions only when width/height are supplied', () => {
+    const out = toMermaid({
+      nodes: [
+        { id: 'n1', kind: 'process', label: 'A', width: 120, height: 60 },
+        { id: 'n2', kind: 'process', label: 'B', width: 90 },
+        { id: 'n3', kind: 'process', label: 'C' },
+      ],
+      edges: [],
+    });
+    expect(out).toContain('%% ci:meta id=A,width=120,height=60');
+    expect(out).toContain('%% ci:meta id=B,width=90');
+    expect(out).not.toContain('id=C');
+  });
+
+  test('emits linkStyle using emitted edge index and skips defaults/dangling edges', () => {
+    const out = toMermaid({
+      nodes: [
+        { id: 'n1', kind: 'process', label: 'A' },
+        { id: 'n2', kind: 'process', label: 'B' },
+        { id: 'n3', kind: 'process', label: 'C' },
+      ],
+      edges: [
+        { id: 'e0', fromNodeId: 'n1', toNodeId: 'n2', kind: 'solid', strokeColor: '#475569' },
+        {
+          id: 'e1',
+          fromNodeId: 'n1',
+          toNodeId: 'n2',
+          kind: 'dotted',
+          label: 'yes',
+          stroke: '#F00',
+        },
+        { id: 'e2', fromNodeId: 'missing', toNodeId: 'n2', kind: 'solid', strokeColor: '#00ff00' },
+        { id: 'e3', fromNodeId: 'n2', toNodeId: 'n3', kind: 'thick', strokeColor: '#00ff00' },
+      ],
+    });
+    expect(out).toContain('A -.->|yes| B');
+    expect(out).toContain('linkStyle 1 stroke:#ff0000');
+    expect(out).toContain('linkStyle 2 stroke:#00ff00');
+    expect(out).not.toContain('linkStyle 0');
+  });
+
+  test('escapes pipe and bracket characters in node and edge labels', () => {
+    const out = toMermaid({
+      nodes: [
+        { id: 'n1', kind: 'process', label: 'a | b [c]' },
+        { id: 'n2', kind: 'decision', label: 'ok?' },
+      ],
+      edges: [{ id: 'e1', fromNodeId: 'n1', toNodeId: 'n2', kind: 'solid', label: 'yes | no [x]' }],
+    });
+    expect(out).toContain('A[a #124; b #91;c#93;]');
+    expect(out).toContain('A -->|yes #124; no #91;x#93;| B');
+  });
 });

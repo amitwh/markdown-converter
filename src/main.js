@@ -1350,6 +1350,10 @@ function createMenu() {
               label: 'Link Graph',
               click: () => mainWindow.webContents.send('toggle-sidebar-panel', 'graph'),
             },
+            {
+              label: 'Document Insights',
+              click: () => mainWindow.webContents.send('toggle-sidebar-panel', 'insights'),
+            },
           ],
         },
         {
@@ -1696,12 +1700,20 @@ function createMenu() {
           click: () => mainWindow.webContents.send('show-ai-slop-checker'),
         },
         {
+          label: 'AI Prompt Library…',
+          click: () => mainWindow.webContents.send('show-prompt-library-dialog'),
+        },
+        {
           label: 'Markdown Lint…',
           click: () => mainWindow.webContents.send('show-lint-dialog'),
         },
         {
           label: 'Edit Front Matter…',
           click: () => mainWindow.webContents.send('show-frontmatter-dialog'),
+        },
+        {
+          label: 'Rename Note and Update Links…',
+          click: () => mainWindow.webContents.send('show-rename-note-dialog'),
         },
         {
           label: 'Allow Remote PlantUML Rendering',
@@ -6131,17 +6143,21 @@ ipcMain.on('open-flowchart-generator', () => {
 // channel so the standalone Flowchart Generator window can call it. The
 // destination is fully user-controlled (the dialog enforces the path), so no
 // userData-sandbox check is applied here.
-ipcMain.handle('save-text-file', async (event, { content, defaultName } = {}) => {
+ipcMain.handle('save-text-file', async (event, { content, defaultName, title, filters } = {}) => {
   const { dialog } = require('electron');
   const win = BrowserWindow.fromWebContents(event.sender);
+  const customFilters =
+    Array.isArray(filters) && filters.length > 0
+      ? filters
+      : [
+          { name: 'Mermaid', extensions: ['mmd', 'md'] },
+          { name: 'Text', extensions: ['txt'] },
+          { name: 'All Files', extensions: ['*'] },
+        ];
   const result = await dialog.showSaveDialog(win || undefined, {
-    title: 'Save Mermaid Source',
+    title: typeof title === 'string' && title ? title : 'Save Mermaid Source',
     defaultPath: typeof defaultName === 'string' && defaultName ? defaultName : 'flowchart.mmd',
-    filters: [
-      { name: 'Mermaid', extensions: ['mmd', 'md'] },
-      { name: 'Text', extensions: ['txt'] },
-      { name: 'All Files', extensions: ['*'] },
-    ],
+    filters: customFilters,
   });
   if (result.canceled || !result.filePath) return { canceled: true };
   await require('fs').promises.writeFile(result.filePath, content ?? '', 'utf-8');
@@ -6151,19 +6167,23 @@ ipcMain.handle('save-text-file', async (event, { content, defaultName } = {}) =>
 // v4.13.0 — Open a Mermaid (.mmd / .md / .markdown) file via system dialog.
 // Returns { path, content } on success, null on cancel. Path traversal is
 // implicit — the user picked the file, so any location is fine.
-ipcMain.handle('open-text-file-dialog', async (event, _opts = {}) => {
+ipcMain.handle('open-text-file-dialog', async (event, opts = {}) => {
   const { dialog } = require('electron');
   const fs = require('fs');
   const win = BrowserWindow.fromWebContents(event.sender);
+  const customFilters =
+    opts && Array.isArray(opts.filters) && opts.filters.length > 0
+      ? opts.filters
+      : [
+          { name: 'Mermaid', extensions: ['mmd', 'mermaid'] },
+          { name: 'Markdown', extensions: ['md', 'markdown'] },
+          { name: 'Text', extensions: ['txt'] },
+          { name: 'All Files', extensions: ['*'] },
+        ];
   const result = await dialog.showOpenDialog(win || undefined, {
-    title: 'Open Mermaid Source',
+    title: opts && typeof opts.title === 'string' && opts.title ? opts.title : 'Open Mermaid Source',
     properties: ['openFile'],
-    filters: [
-      { name: 'Mermaid', extensions: ['mmd', 'mermaid'] },
-      { name: 'Markdown', extensions: ['md', 'markdown'] },
-      { name: 'Text', extensions: ['txt'] },
-      { name: 'All Files', extensions: ['*'] },
-    ],
+    filters: customFilters,
   });
   if (result.canceled || !result.filePaths || !result.filePaths[0]) return null;
   const filePath = result.filePaths[0];
@@ -7266,6 +7286,16 @@ ipcMain.handle('git-status', async () => {
 ipcMain.handle('git-stage', async (event, { files }) => {
   const dir = currentFile ? path.dirname(currentFile) : process.cwd();
   return GitOperations.stage(dir, files);
+});
+ipcMain.handle('git-stage-hunk', async (event, { patch } = {}) => {
+  if (!isMainWindowSender(event)) return { error: 'Unauthorized sender' };
+  const dir = currentFile ? path.dirname(currentFile) : process.cwd();
+  return GitOperations.stageHunk(dir, patch);
+});
+ipcMain.handle('git-discard-hunk', async (event, { patch } = {}) => {
+  if (!isMainWindowSender(event)) return { error: 'Unauthorized sender' };
+  const dir = currentFile ? path.dirname(currentFile) : process.cwd();
+  return GitOperations.discardHunk(dir, patch);
 });
 ipcMain.handle('git-commit', async (event, { message }) => {
   const dir = currentFile ? path.dirname(currentFile) : process.cwd();

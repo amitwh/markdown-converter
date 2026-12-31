@@ -181,6 +181,8 @@ const ALLOWED_SEND_CHANNELS = [
 
   // Git diff
   'git-diff',
+  'git-stage-hunk',
+  'git-discard-hunk',
 
   // Plugin settings
   'plugin-settings:get',
@@ -289,8 +291,10 @@ const ALLOWED_RECEIVE_CHANNELS = [
   'show-pdf-editor-dialog',
   'show-document-compare',
   'show-ai-slop-checker',
+  'show-prompt-library-dialog',
   'show-lint-dialog',
   'show-frontmatter-dialog',
+  'show-rename-note-dialog',
 
   // Converter dialogs
   'show-image-converter',

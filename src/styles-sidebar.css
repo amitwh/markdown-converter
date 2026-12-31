@@ -326,6 +326,59 @@ body[class*='dark'] .panel-list-item-desc {
   white-space: pre-wrap;
   word-break: break-word;
 }
+.git-diff-file + .git-diff-file {
+  margin-top: 10px;
+}
+.git-diff-file-title {
+  font-weight: 600;
+  font-size: 12px;
+  margin-bottom: 4px;
+}
+.git-hunk {
+  border: 1px solid var(--border-color, #e3e3e3);
+  border-radius: 6px;
+  margin-top: 6px;
+  overflow: hidden;
+}
+.git-hunk-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 4px 6px;
+  background: var(--bg-tertiary, #f3f4f6);
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 11px;
+  flex-wrap: wrap;
+}
+.git-hunk-actions {
+  display: flex;
+  gap: 4px;
+}
+.git-hunk-btn {
+  border: 1px solid var(--border-color, #d1d5db);
+  border-radius: 4px;
+  background: var(--bg-primary, #fff);
+  color: inherit;
+  font-size: 11px;
+  padding: 2px 6px;
+  cursor: pointer;
+}
+.git-hunk-btn:hover {
+  background: var(--bg-tertiary, #f3f4f6);
+}
+.git-hunk-btn-danger {
+  color: #b91c1c;
+}
+.git-hunk-lines {
+  margin: 0;
+  padding: 6px 8px;
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 11.5px;
+  line-height: 1.45;
+  white-space: pre;
+  overflow-x: auto;
+}
 .git-branch-item {
   display: flex;
   align-items: center;

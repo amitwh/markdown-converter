@@ -443,6 +443,115 @@ function createPresetId() {
   return `preset-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
 }
 
+/**
+ * Export all stored presets to a user-chosen JSON file.
+ */
+async function exportPresetsToFile() {
+  if (!Array.isArray(currentPresets) || currentPresets.length === 0) {
+    notify('No export presets to export yet.', 'warning');
+    return;
+  }
+  const payload = {
+    version: 1,
+    exportedAt: new Date().toISOString(),
+    presets: currentPresets,
+  };
+  try {
+    const result = await ipcRenderer.invoke('save-text-file', {
+      content: JSON.stringify(payload, null, 2),
+      defaultName: 'markdown-converter-export-presets.json',
+      title: 'Export Export Presets',
+      filters: [
+        { name: 'JSON', extensions: ['json'] },
+        { name: 'All Files', extensions: ['*'] },
+      ],
+    });
+    if (!result || result.canceled) return;
+    notify(`Exported ${currentPresets.length} preset(s).`, 'success');
+  } catch (error) {
+    console.error('Failed to export presets:', error);
+    notify('Failed to export presets.', 'warning');
+  }
+}
+
+/**
+ * Import presets from a JSON file (accepts `{ presets: [...] }` or a bare
+ * array). Each valid preset is saved through the main-process store.
+ */
+async function importPresetsFromFile() {
+  try {
+    const opened = await ipcRenderer.invoke('open-text-file-dialog', {
+      title: 'Import Export Presets',
+      filters: [
+        { name: 'JSON', extensions: ['json'] },
+        { name: 'All Files', extensions: ['*'] },
+      ],
+    });
+    if (!opened || typeof opened.content !== 'string') return;
+    let parsed;
+    try {
+      parsed = JSON.parse(opened.content);
+    } catch {
+      notify('Import failed: the selected file is not valid JSON.', 'warning');
+      return;
+    }
+    const incoming = Array.isArray(parsed) ? parsed : parsed && Array.isArray(parsed.presets) ? parsed.presets : null;
+    if (!incoming) {
+      notify('Import failed: no presets array found in file.', 'warning');
+      return;
+    }
+    const valid = incoming
+      .filter(
+        (item) =>
+          item &&
+          typeof item === 'object' &&
+          typeof item.name === 'string' &&
+          item.name.trim() &&
+          item.options &&
+          typeof item.options === 'object' &&
+          !Array.isArray(item.options)
+      )
+      .slice(0, 200);
+    if (valid.length === 0) {
+      notify('Import failed: no valid presets found.', 'warning');
+      return;
+    }
+    let imported = 0;
+    let failed = 0;
+    for (const item of valid) {
+      const preset = {
+        id:
+          typeof item.id === 'string' && item.id && !currentPresets.some((p) => p.id === item.id)
+            ? item.id
+            : createPresetId(),
+        name: item.name.trim().slice(0, 120),
+        format: typeof item.format === 'string' ? item.format : null,
+        options: item.options,
+      };
+      try {
+        const presets = await ipcRenderer.invoke('save-export-preset', preset);
+        currentPresets = Array.isArray(presets) ? presets : currentPresets;
+        selectedPresetId = preset.id;
+        imported += 1;
+      } catch {
+        failed += 1;
+      }
+    }
+    renderPresets();
+    if (imported > 0) {
+      notify(
+        `Imported ${imported} preset(s)${failed ? ` (${failed} failed)` : ''}.`,
+        failed ? 'warning' : 'success'
+      );
+    } else {
+      notify('Import failed: no presets could be saved.', 'warning');
+    }
+  } catch (error) {
+    console.error('Failed to import presets:', error);
+    notify('Failed to import presets.', 'warning');
+  }
+}
+
 // ============================================
 // One-time import of legacy localStorage profiles
 // ============================================
@@ -536,6 +645,10 @@ function initExportPresets(options = {}) {
   selectedPresetId = null;
   const saveButton = elementById('save-preset-btn');
   if (saveButton) saveButton.addEventListener('click', saveCurrentAsPreset);
+  const importButton = elementById('import-presets-btn');
+  if (importButton) importButton.addEventListener('click', importPresetsFromFile);
+  const exportButton = elementById('export-presets-btn');
+  if (exportButton) exportButton.addEventListener('click', exportPresetsToFile);
   const toggle = elementById('preset-dropdown-toggle');
   if (toggle) toggle.addEventListener('click', toggleDropdown);
   const list = elementById('preset-dropdown-list');
@@ -553,4 +666,6 @@ module.exports = {
   refreshExportPresets,
   captureDialogOptions,
   applyPresetToDialog,
+  exportPresetsToFile,
+  importPresetsFromFile,
 };

@@ -12,7 +12,19 @@ function escapeHtml(str) {
 
 function renderGitPanel(
   container,
-  { gitStatus, gitDiff, gitStage, gitCommit, gitLog, gitBranches, gitCheckout, gitPush, gitPull }
+  {
+    gitStatus,
+    gitDiff,
+    gitStage,
+    gitStageHunk,
+    gitDiscardHunk,
+    gitCommit,
+    gitLog,
+    gitBranches,
+    gitCheckout,
+    gitPush,
+    gitPull,
+  }
 ) {
   container.innerHTML = `
         <div class="git-panel">
@@ -126,9 +138,89 @@ function renderGitPanel(
     const diffView = document.getElementById('git-diff-view');
     if (!diffView || !gitDiff) return;
     const result = await gitDiff(file);
-    diffView.textContent =
-      result && result.error ? result.error : result && result.length ? result : 'No changes';
     diffView.style.display = 'block';
+    if (!result || !result.length) {
+      diffView.textContent = 'No changes';
+      return;
+    }
+    if (result && result.error) {
+      diffView.textContent = result.error;
+      return;
+    }
+    const { parseUnifiedDiff, buildHunkPatch, hunkStats } = require('../utils/git-diff-parser');
+    const parsedFiles = parseUnifiedDiff(result).filter((entry) => entry.hunks.length > 0);
+    if (parsedFiles.length === 0) {
+      diffView.textContent = result;
+      return;
+    }
+    diffView.textContent = '';
+    parsedFiles.forEach((fileEntry) => {
+      const fileBlock = document.createElement('div');
+      fileBlock.className = 'git-diff-file';
+      const title = document.createElement('div');
+      title.className = 'git-diff-file-title';
+      title.textContent = fileEntry.path || file;
+      fileBlock.appendChild(title);
+      fileEntry.hunks.forEach((hunk) => {
+        const hunkEl = document.createElement('div');
+        hunkEl.className = 'git-hunk';
+        const header = document.createElement('div');
+        header.className = 'git-hunk-header';
+        const stats = hunkStats(hunk);
+        const label = document.createElement('span');
+        label.textContent = `${hunk.header}  (+${stats.additions} -${stats.deletions})`;
+        header.appendChild(label);
+        const actions = document.createElement('div');
+        actions.className = 'git-hunk-actions';
+        if (typeof gitStageHunk === 'function') {
+          const stageBtn = document.createElement('button');
+          stageBtn.type = 'button';
+          stageBtn.className = 'git-hunk-btn';
+          stageBtn.textContent = 'Stage hunk';
+          stageBtn.addEventListener('click', async () => {
+            const res = await gitStageHunk(buildHunkPatch(fileEntry, hunk));
+            if (res && res.error) {
+              const statusEl = document.getElementById('git-remote-status');
+              if (statusEl) statusEl.textContent = `Stage hunk failed: ${res.error}`;
+            }
+            await loadGitStatus();
+            await showDiff(file);
+          });
+          actions.appendChild(stageBtn);
+        }
+        if (typeof gitDiscardHunk === 'function') {
+          const discardBtn = document.createElement('button');
+          discardBtn.type = 'button';
+          discardBtn.className = 'git-hunk-btn git-hunk-btn-danger';
+          discardBtn.textContent = 'Discard hunk';
+          discardBtn.addEventListener('click', async () => {
+            const { showConfirmDialog } = require('../renderer/prompt-dialog');
+            const ok = await showConfirmDialog({
+              title: 'Discard this hunk?',
+              message: 'This permanently removes the changes in this hunk from the working tree.',
+              confirmLabel: 'Discard hunk',
+              danger: true,
+            });
+            if (!ok) return;
+            const res = await gitDiscardHunk(buildHunkPatch(fileEntry, hunk));
+            if (res && res.error) {
+              const statusEl = document.getElementById('git-remote-status');
+              if (statusEl) statusEl.textContent = `Discard hunk failed: ${res.error}`;
+            }
+            await loadGitStatus();
+            await showDiff(file);
+          });
+          actions.appendChild(discardBtn);
+        }
+        header.appendChild(actions);
+        const lines = document.createElement('pre');
+        lines.className = 'git-hunk-lines';
+        lines.textContent = hunk.lines.join('\n');
+        hunkEl.append(header, lines);
+        fileBlock.appendChild(hunkEl);
+      });
+      diffView.appendChild(fileBlock);
+    });
   }
 
   async function loadGitBranches() {

@@ -1239,9 +1239,17 @@ body[class*='dark'] .line-numbers {
 
 .preset-controls {
   display: flex;
+  flex-wrap: wrap;
   gap: 8px;
   align-items: center;
   margin-top: 8px;
+}
+.preset-controls #import-presets-btn,
+.preset-controls #export-presets-btn {
+  min-height: 34px;
+  padding: 7px 10px;
+  font-size: 12px;
+  white-space: nowrap;
 }
 
 .preset-dropdown {

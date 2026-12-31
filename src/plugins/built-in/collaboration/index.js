@@ -2,13 +2,14 @@
  * Collaboration built-in plugin — anchor-based inline comments.
  *
  * Implements the comment half of the v5 collaboration design:
- *   - Comments sidebar panel (add / list / jump / resolve / delete)
+ *   - Comments sidebar panel (add / reply / list / jump / resolve / delete)
  *   - F8 navigates to the next open comment (document-level key handler)
  *   - Ctrl+Alt+M adds a comment at the cursor line
  *
  * Comments persist to `<folder>/.comments/<file>.json` via the app's IPC file
  * helpers; nothing is written into the document itself, so exports and Git
- * commits of the prose stay clean.
+ * commits of the prose stay clean. The panel can optionally append a
+ * `## Comments` appendix to the active document on demand.
  *
  * @module collaboration
  */
@@ -52,6 +53,14 @@ class CollaborationPlugin extends PluginAPI {
       io: this._io,
       pathUtil: require('path'),
       author: 'me',
+      exportWithComments: (markdown, comments) => store.exportWithComments(markdown, comments),
+      appendComments: (comments) => {
+        const markdown = this.context.editor.getContent() || '';
+        const result = store.exportWithComments(markdown, comments);
+        if (!result.appended) return false;
+        this.context.editor.insertAtCursor('\n\n' + result.appended);
+        return true;
+      },
     };
   }
 

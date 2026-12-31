@@ -414,3 +414,148 @@ body[data-app-theme] .frontmatter-preview-table td {
   color: var(--modal-muted);
   font-family: var(--cams-font-mono, monospace);
 }
+
+/* Prompt Library dialog */
+body[data-app-theme] .prompt-library-status {
+  margin-bottom: 10px;
+  padding: 8px 12px;
+  border: 1px solid var(--modal-border);
+  border-radius: var(--cams-radius-md);
+  background: var(--modal-bg-2);
+  font-size: 12.5px;
+  color: var(--modal-text);
+}
+body[data-app-theme] .prompt-library-status--error {
+  background: hsla(0, 84%, 60%, 0.1);
+  border-color: hsla(0, 84%, 60%, 0.32);
+  color: hsl(0, 70%, 35%);
+}
+body[data-app-theme] .prompt-library-status--success {
+  background: hsla(160, 65%, 29%, 0.1);
+  border-color: hsla(160, 65%, 29%, 0.28);
+  color: hsl(160, 65%, 24%);
+}
+body[data-app-theme] .prompt-library-controls {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  align-items: center;
+  margin-bottom: 12px;
+}
+body[data-app-theme] .prompt-library-controls input,
+body[data-app-theme] .prompt-library-controls select {
+  padding: 6px 8px;
+  border: 1px solid var(--modal-border);
+  border-radius: var(--cams-radius-md);
+  background: var(--modal-input);
+  color: var(--modal-text);
+  font: inherit;
+  font-size: 12.5px;
+}
+body[data-app-theme] .prompt-library-controls input {
+  flex: 1 1 180px;
+  min-width: 140px;
+}
+body[data-app-theme] .prompt-library-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-height: 44vh;
+  overflow-y: auto;
+  padding-right: 2px;
+}
+body[data-app-theme] .prompt-library-card {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 11px 13px;
+  border: 1px solid var(--modal-border);
+  border-radius: var(--cams-radius-md);
+  background: var(--modal-bg);
+}
+body[data-app-theme] .prompt-library-card-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+body[data-app-theme] .prompt-library-card-title {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--modal-text);
+}
+body[data-app-theme] .prompt-library-card-meta {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+body[data-app-theme] .prompt-library-badge {
+  display: inline-flex;
+  padding: 2px 8px;
+  border: 1px solid var(--modal-border);
+  border-radius: 999px;
+  font-size: 11px;
+  color: var(--modal-muted);
+}
+body[data-app-theme] .prompt-library-card-description {
+  margin: 0;
+  font-size: 12px;
+  color: var(--modal-muted);
+}
+body[data-app-theme] .prompt-library-card-preview {
+  margin: 0;
+  padding: 6px 8px;
+  border-radius: var(--cams-radius-md);
+  background: var(--modal-bg-2);
+  font-family: var(--cams-font-mono, monospace);
+  font-size: 11.5px;
+  white-space: pre-wrap;
+  max-height: 80px;
+  overflow-y: auto;
+  color: var(--modal-muted);
+}
+body[data-app-theme] .prompt-library-card-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+body[data-app-theme] .prompt-library-card-actions .btn {
+  min-height: 28px;
+  padding: 4px 10px;
+  font-size: 12px;
+}
+body[data-app-theme] .prompt-library-form {
+  margin-bottom: 12px;
+  padding: 12px;
+  border: 1px solid var(--modal-border);
+  border-radius: var(--cams-radius-md);
+  background: var(--modal-bg-2);
+}
+body[data-app-theme] .prompt-library-form-actions {
+  display: flex;
+  gap: 8px;
+  justify-content: flex-end;
+  margin-top: 8px;
+}
+body[data-app-theme] .prompt-library-form textarea,
+body[data-app-theme] .prompt-library-form input {
+  width: 100%;
+  padding: 6px 8px;
+  border: 1px solid var(--modal-border);
+  border-radius: var(--cams-radius-md);
+  background: var(--modal-input);
+  color: var(--modal-text);
+  font: inherit;
+  font-size: 12.5px;
+}
+body[data-app-theme] .prompt-library-empty {
+  margin: 0;
+  padding: 18px;
+  border: 1px dashed var(--modal-border);
+  border-radius: var(--cams-radius-md);
+  text-align: center;
+  color: var(--modal-muted);
+  font-size: 12.5px;
+}

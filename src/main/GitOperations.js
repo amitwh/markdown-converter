@@ -1,4 +1,40 @@
 const { simpleGit } = require('simple-git');
+const { execFile } = require('child_process');
+
+/** Apply a unified-diff patch via `git apply -` using stdin (no shell). */
+function applyGitPatch(dir, patch, { cached = false, reverse = false } = {}) {
+  return new Promise((resolve) => {
+    if (typeof patch !== 'string' || patch.trim().length === 0) {
+      resolve({ error: 'Empty patch' });
+      return;
+    }
+    if (patch.length > 2 * 1024 * 1024) {
+      resolve({ error: 'Patch is too large' });
+      return;
+    }
+    const args = ['apply', '--whitespace=nowarn'];
+    if (cached) args.push('--cached');
+    if (reverse) args.push('--reverse');
+    args.push('-');
+    const child = execFile(
+      'git',
+      args,
+      { cwd: dir, maxBuffer: 4 * 1024 * 1024, timeout: 30000 },
+      (err, _stdout, stderr) => {
+        if (err) {
+          const message = (stderr || err.message || 'git apply failed').trim();
+          resolve({ error: message.slice(0, 500) });
+          return;
+        }
+        resolve({ ok: true });
+      }
+    );
+    if (child.stdin) {
+      child.stdin.on('error', () => {});
+      child.stdin.end(patch, 'utf-8');
+    }
+  });
+}
 
 function getGitInstance(dir) {
   return simpleGit(dir);
@@ -92,4 +128,37 @@ async function pull(dir) {
   }
 }
 
-module.exports = { getStatus, stage, commit, log, diff, branches, checkoutBranch, push, pull };
+async function stageHunk(dir, patch) {
+  try {
+    const result = await applyGitPatch(dir, patch, { cached: true });
+    if (result.error) return result;
+    return await getStatus(dir);
+  } catch (err) {
+    return { error: err.message };
+  }
+}
+
+async function discardHunk(dir, patch) {
+  try {
+    const result = await applyGitPatch(dir, patch, { reverse: true });
+    if (result.error) return result;
+    return await getStatus(dir);
+  } catch (err) {
+    return { error: err.message };
+  }
+}
+
+module.exports = {
+  getStatus,
+  stage,
+  commit,
+  log,
+  diff,
+  branches,
+  checkoutBranch,
+  push,
+  pull,
+  stageHunk,
+  discardHunk,
+  applyGitPatch,
+};
