@@ -42,7 +42,7 @@ jobs:
         run: npm run build:linux-ci -- --publish=never
 
       - name: Upload Linux artifacts
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: linux-artifacts
           path: |
@@ -50,6 +50,8 @@ jobs:
             dist/*.AppImage
             dist/*.snap
             dist/*.rpm
+            dist/latest-linux.yml
+            dist/*.blockmap
           retention-days: 5
 
   build-windows:
@@ -88,7 +90,7 @@ jobs:
 
       - name: Upload MarkItDown bundle logs (on failure)
         if: failure()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: windows-bundle-logs
           path: |
@@ -128,12 +130,14 @@ jobs:
         run: npm run build:win-unsigned -- --publish=never
 
       - name: Upload Windows artifacts
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: windows-artifacts
           path: |
             dist/*.exe
             dist/*.zip
+            dist/latest.yml
+            dist/*.blockmap
           retention-days: 5
 
   build-macos:
@@ -167,12 +171,14 @@ jobs:
         run: npm run build:mac -- --publish=never
 
       - name: Upload macOS artifacts
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: macos-artifacts
           path: |
             dist/*.dmg
             dist/*.zip
+            dist/latest-mac.yml
+            dist/*.blockmap
           retention-days: 5
 
   release:
@@ -183,21 +189,21 @@ jobs:
       - uses: actions/checkout@v7
 
       - name: Download Linux artifacts
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         continue-on-error: true
         with:
           name: linux-artifacts
           path: dist
 
       - name: Download Windows artifacts
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         continue-on-error: true
         with:
           name: windows-artifacts
           path: dist
 
       - name: Download macOS artifacts
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         continue-on-error: true
         with:
           name: macos-artifacts
