@@ -37,13 +37,13 @@ module.exports = {
   directories: { output: 'dist' },
   icon: 'assets/icon',
   // v4.13.0 — auto-update wiring via electron-updater. `provider: 'github'`
-  // is the no-config option: it reads releases from this repo's Releases
-  // page and matches by the tag's semver against package.json. Replace
-  // with `generic` + `url:` if you ever move off GitHub releases.
+  // reads releases from this repo's Releases page and matches by the tag's
+  // semver against package.json. Must match package.json repository — the
+  // older concreteinfo/markdownconverter coordinates do not exist.
   publish: {
     provider: 'github',
-    owner: 'concreteinfo',
-    repo: 'markdownconverter',
+    owner: 'amitwh',
+    repo: 'markdown-converter',
     releaseType: 'release',
   },
   files: [
@@ -103,7 +103,9 @@ module.exports = {
     requestedExecutionLevel: 'asInvoker',
     legalTrademarks: 'Copyright (C) 2024-2025 ConcreteInfo',
     verifyUpdateCodeSignature: false,
-    signAndEditExecutable: false,
+    // Keep resource editing + signing enabled so CSC_LINK builds are signed;
+    // electron-builder skips signing automatically when no certificate is set.
+    signAndEditExecutable: true,
     extraFiles: toolExtraFiles('win32'),
   },
   nsis: {
