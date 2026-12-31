@@ -408,22 +408,16 @@ marked.use({
 // (populated by the confirm dialog on first Run click per language).
 const replExecutionConfirmed = new Set();
 
-// PlantUML hex encoding for server rendering
-function plantumlEncode(text) {
-  const hex = Array.from(new TextEncoder().encode(text))
-    .map((b) => b.toString(16).padStart(2, '0'))
-    .join('');
-  return '~h' + hex;
-}
-
 // ================================
-// PlantUML rendering (local-first, server fallback)
+// PlantUML rendering (local-first, remote opt-in)
 // ================================
 // A local `plantuml` CLI (if installed) renders via the main process, so
-// diagram text never leaves the machine; otherwise the public plantuml.com
-// server is used exactly as before. The availability probe is cached per
-// session so each preview render costs at most one invoke.
+// diagram text never leaves the machine. Remote plantuml.com rendering is
+// opt-in (Tools → Allow Remote PlantUML Rendering) and proxied through the
+// main process so the renderer CSP stays closed. The availability probe is
+// cached per session so each preview render costs at most one invoke.
 let plantumlLocalAvailability = undefined; // undefined = not probed yet
+let plantumlRemoteEnabled = false; // opt-in via Tools → Allow Remote PlantUML
 
 /**
  * Replace PlantUML code blocks with rendered diagrams.
@@ -450,18 +444,28 @@ async function renderPlantUmlBlocks(blocks) {
           continue;
         }
       } catch {
-        // fall through to server rendering
+        // fall through to remote (if enabled) or code-block notice
       }
     }
 
-    const img = document.createElement('img');
-    img.src = `https://www.plantuml.com/plantuml/svg/${plantumlEncode(code)}`;
-    img.alt = 'PlantUML diagram';
-    img.style.maxWidth = '100%';
-    img.onerror = () => {
-      img.replaceWith(pre); // Fallback to code block on error
-    };
-    if (pre.parentElement) pre.parentElement.replaceChild(img, pre);
+    if (plantumlRemoteEnabled) {
+      try {
+        const result = await ipcRenderer.invoke('plantuml:render-remote', { text: code });
+        if (result?.dataUrl) {
+          replacePreWithImage(pre, result.dataUrl);
+          continue;
+        }
+      } catch {
+        // fall through to the unavailable notice
+      }
+    }
+
+    const note = document.createElement('div');
+    note.className = 'plantuml-disabled-note';
+    note.textContent = plantumlLocalAvailability
+      ? 'PlantUML diagram could not be rendered. Check the diagram syntax or local PlantUML installation.'
+      : 'PlantUML diagram not rendered: install local PlantUML, or enable Tools → Allow Remote PlantUML Rendering (sends diagram source to plantuml.com).';
+    if (pre.parentElement) pre.parentElement.insertBefore(note, pre);
   }
 }
 
@@ -475,6 +479,49 @@ function replacePreWithImage(pre, dataUrl) {
     img.replaceWith(pre);
   };
   if (pre.parentElement) pre.parentElement.replaceChild(img, pre);
+}
+
+// ================================
+// Synchronised editor ⇄ preview scrolling
+// ================================
+// Enabled by default (View → Sync Preview Scroll). Uses proportional scroll
+// position with a short lock so the mirrored update from the other pane does
+// not bounce back and forth.
+let syncPreviewScrollEnabled = true;
+function attachScrollSync(tab) {
+  if (!tab || !tab.editorView || tab._scrollSyncAttached) return;
+  const scroller = tab.editorView.scrollDOM;
+  const previewPane = document.getElementById(`preview-pane-${tab.id}`);
+  if (!scroller || !previewPane) return;
+  let lockSource = null;
+  let lockTimer = null;
+  const makeHandler = (source, target) => () => {
+    if (!syncPreviewScrollEnabled) return;
+    if (lockSource && lockSource !== source) return;
+    lockSource = source;
+    if (lockTimer) clearTimeout(lockTimer);
+    lockTimer = setTimeout(() => {
+      lockSource = null;
+      lockTimer = null;
+    }, 60);
+    const maxSource = source.scrollHeight - source.clientHeight;
+    const maxTarget = target.scrollHeight - target.clientHeight;
+    if (maxSource <= 0 || maxTarget <= 0) return;
+    const ratio = Math.min(1, Math.max(0, source.scrollTop / maxSource));
+    target.scrollTop = ratio * maxTarget;
+  };
+  const onEditorScroll = makeHandler(scroller, previewPane);
+  const onPreviewScroll = makeHandler(previewPane, scroller);
+  scroller.addEventListener('scroll', onEditorScroll, { passive: true });
+  previewPane.addEventListener('scroll', onPreviewScroll, { passive: true });
+  tab._scrollSyncAttached = true;
+  tab._scrollSyncCleanup = () => {
+    scroller.removeEventListener('scroll', onEditorScroll);
+    previewPane.removeEventListener('scroll', onPreviewScroll);
+    if (lockTimer) clearTimeout(lockTimer);
+    tab._scrollSyncAttached = false;
+    tab._scrollSyncCleanup = null;
+  };
 }
 
 // Scopes user custom CSS by prefixing all selectors to protect application UI
@@ -497,7 +544,7 @@ function scopeCSS(cssText, scopeSelector) {
 }
 
 // Module-level reference set by DOMContentLoaded after sidebar registration
-const outlinePanelContainer = null;
+let outlinePanelContainer = null;
 
 // Curated emoji set for the toolbar emoji picker (~100 common symbols).
 const RICH_EMOJI = [
@@ -979,6 +1026,7 @@ class TabManager {
         isDark,
         showLineNumbers: this.showLineNumbers,
       });
+      attachScrollSync(tab);
     }
   }
   switchToTab(tabId) {
@@ -1035,6 +1083,9 @@ class TabManager {
     }
 
     // Destroy CodeMirror view (for markdown tabs)
+    if (tab?._scrollSyncCleanup) {
+      tab._scrollSyncCleanup();
+    }
     if (tab?.editorView) {
       tab.editorView.destroy();
     }
@@ -2160,6 +2211,12 @@ class TabManager {
       this.performFind();
     });
 
+    // Search option toggles re-run the search
+    for (const id of ['find-regex', 'find-case', 'find-whole']) {
+      const checkbox = document.getElementById(id);
+      if (checkbox) checkbox.addEventListener('change', () => this.performFind());
+    }
+
     // Find next
     btnFindNext.addEventListener('click', () => {
       this.findNext();
@@ -2192,6 +2249,60 @@ class TabManager {
       }
     });
   }
+  /** Escape a plain search string for use inside a RegExp. */
+  escapeFindRegExp(text) {
+    return String(text).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  }
+  /** Expand $&, $$, $1..$99 in a regex replacement using match groups. */
+  expandFindReplacement(template, groups) {
+    return String(template).replace(/\$(\$|&|\d{1,2})/g, (full, token) => {
+      if (token === '$') return '$';
+      if (token === '&') return groups && groups[0] !== undefined ? groups[0] : '';
+      const idx = Number(token);
+      if (groups && groups[idx] !== undefined) return groups[idx];
+      return full;
+    });
+  }
+  /** True when a match occupies whole word(s) (no adjacent word characters). */
+  isWholeWordMatch(content, from, to) {
+    const wordChar = /[A-Za-z0-9_]/;
+    const before = from > 0 ? content[from - 1] : '';
+    const after = to < content.length ? content[to] : '';
+    return !wordChar.test(before) && !wordChar.test(after);
+  }
+  /**
+   * Compute all find matches as { from, to, groups }. Supports plain text,
+   * regex, case-sensitive, and whole-word modes. Returns { error } for an
+   * invalid regex.
+   */
+  computeFindMatches(content, query, { regex = false, caseSensitive = false, wholeWord = false } = {}) {
+    if (!query) return [];
+    const source = regex ? query : this.escapeFindRegExp(query);
+    const flags = caseSensitive ? 'g' : 'gi';
+    let pattern;
+    try {
+      pattern = new RegExp(source, flags);
+    } catch (error) {
+      return { error: error && error.message ? error.message : 'Invalid regular expression' };
+    }
+    const matches = [];
+    let match;
+    let guard = 0;
+    while ((match = pattern.exec(content)) !== null) {
+      guard += 1;
+      if (guard > 100000) break;
+      const from = match.index;
+      const to = from + match[0].length;
+      if (match[0].length === 0) {
+        pattern.lastIndex = from + 1;
+      }
+      if (wholeWord && !this.isWholeWordMatch(content, from, to)) {
+        continue;
+      }
+      matches.push({ from, to, groups: Array.from(match) });
+    }
+    return matches;
+  }
   performFind() {
     const findText = document.getElementById('find-input').value;
     const tab = this.tabs.get(this.activeTabId);
@@ -2203,20 +2314,25 @@ class TabManager {
       }
       return;
     }
+    const regexCheckbox = document.getElementById('find-regex');
+    const caseCheckbox = document.getElementById('find-case');
+    const wholeCheckbox = document.getElementById('find-whole');
     const content = this.getEditorContent();
-    const matches = [];
-    let index = 0;
-
-    // Find all matches
-    while ((index = content.indexOf(findText, index)) !== -1) {
-      matches.push(index);
-      index += findText.length;
+    const matches = this.computeFindMatches(content, findText, {
+      regex: Boolean(regexCheckbox && regexCheckbox.checked),
+      caseSensitive: Boolean(caseCheckbox && caseCheckbox.checked),
+      wholeWord: Boolean(wholeCheckbox && wholeCheckbox.checked),
+    });
+    const findCount = document.getElementById('find-count');
+    if (matches && matches.error) {
+      this.clearFindHighlights();
+      if (findCount) findCount.textContent = `Invalid regex: ${matches.error}`;
+      return;
     }
     tab.findMatches = matches;
     tab.currentMatchIndex = matches.length > 0 ? 0 : -1;
 
     // Update match count
-    const findCount = document.getElementById('find-count');
     if (findCount) {
       findCount.textContent = `${matches.length} match${matches.length !== 1 ? 'es' : ''}`;
     }
@@ -2243,16 +2359,15 @@ class TabManager {
   }
   highlightMatch(matchIndex) {
     const tab = this.tabs.get(this.activeTabId);
-    const findText = document.getElementById('find-input').value;
     if (!tab || !tab.editorView || matchIndex < 0 || matchIndex >= tab.findMatches.length) return;
-    const position = tab.findMatches[matchIndex];
+    const match = tab.findMatches[matchIndex];
     const view = tab.editorView;
 
     // Select the match in CodeMirror
     view.dispatch({
       selection: {
-        anchor: position,
-        head: position + findText.length,
+        anchor: match.from,
+        head: match.to,
       },
       scrollIntoView: true,
     });
@@ -2274,17 +2389,20 @@ class TabManager {
   }
   replaceOne() {
     const tab = this.tabs.get(this.activeTabId);
-    const findText = document.getElementById('find-input').value;
     const replaceText = document.getElementById('replace-input').value;
+    const regexCheckbox = document.getElementById('find-regex');
     if (!tab || !tab.editorView || tab.findMatches.length === 0 || tab.currentMatchIndex < 0)
       return;
-    const position = tab.findMatches[tab.currentMatchIndex];
+    const match = tab.findMatches[tab.currentMatchIndex];
+    const insertion = regexCheckbox && regexCheckbox.checked
+      ? this.expandFindReplacement(replaceText, match.groups)
+      : replaceText;
     const view = tab.editorView;
     view.dispatch({
       changes: {
-        from: position,
-        to: position + findText.length,
-        insert: replaceText,
+        from: match.from,
+        to: match.to,
+        insert: insertion,
       },
     });
     tab.content = view.state.doc.toString();
@@ -2298,18 +2416,19 @@ class TabManager {
   }
   replaceAll() {
     const tab = this.tabs.get(this.activeTabId);
-    const findText = document.getElementById('find-input').value;
     const replaceText = document.getElementById('replace-input').value;
-    if (!tab || !tab.editorView || !findText || tab.findMatches.length === 0) return;
+    if (!tab || !tab.editorView || tab.findMatches.length === 0) return;
+    const regexCheckbox = document.getElementById('find-regex');
+    const useRegex = Boolean(regexCheckbox && regexCheckbox.checked);
     const view = tab.editorView;
     const replacedCount = tab.findMatches.length;
 
     // Build all changes as a single transaction for proper undo support.
-    // Changes must be provided in document order; findMatches is already sorted.
-    const changes = tab.findMatches.map((pos) => ({
-      from: pos,
-      to: pos + findText.length,
-      insert: replaceText,
+    // Changes must be provided in document order; findMatches is sorted.
+    const changes = tab.findMatches.map((match) => ({
+      from: match.from,
+      to: match.to,
+      insert: useRegex ? this.expandFindReplacement(replaceText, match.groups) : replaceText,
     }));
     view.dispatch({
       changes,
@@ -2862,7 +2981,6 @@ document.addEventListener('DOMContentLoaded', async () => {
     title: 'Templates',
     render: (container) => getRenderTemplatesPanel()(container, loadTemplateIntoNewTab),
   });
-  let outlinePanelContainer = null;
   sidebarManager.registerPanel('outline', {
     title: 'Outline',
     render: (container) => {
@@ -3288,6 +3406,25 @@ document.addEventListener('DOMContentLoaded', async () => {
       .invoke('get-monospace-settings')
       .then(applyMonospaceClasses)
       .catch(() => applyMonospaceClasses(null));
+    ipcRenderer
+      .invoke('plantuml:remote-enabled')
+      .then((enabled) => {
+        plantumlRemoteEnabled = enabled === true;
+      })
+      .catch(() => {});
+    ipcRenderer.on('plantuml-remote-changed', (_event, enabled) => {
+      plantumlRemoteEnabled = enabled === true;
+      if (tabManager) tabManager.updatePreview();
+    });
+    ipcRenderer
+      .invoke('get-sync-preview-scroll')
+      .then((enabled) => {
+        syncPreviewScrollEnabled = enabled !== false;
+      })
+      .catch(() => {});
+    ipcRenderer.on('sync-preview-scroll-changed', (_event, enabled) => {
+      syncPreviewScrollEnabled = enabled !== false;
+    });
   } else {
     applyMonospaceClasses(null);
   }
@@ -3927,9 +4064,7 @@ document.addEventListener('DOMContentLoaded', async () => {
   commandPalette.register('Insert Link', '', () => tabManager.wrapSelection('[', '](url)'));
   commandPalette.register('Insert Image', '', () => openImageInsertDialog());
   commandPalette.register('Toggle Zen Mode', 'F11', () => zenMode.toggle());
-  commandPalette.register('Writing Analytics', 'Ctrl+Shift+A', () =>
-    getShowAnalyticsModal()(tabManager)
-  );
+  commandPalette.register('Writing Analytics', '', () => getShowAnalyticsModal()(tabManager));
   commandPalette.register('AI Slop Checker', '', () => openAiSlopChecker());
   commandPalette.register('Load Custom Preview CSS', '', triggerLoadCustomCSS);
   commandPalette.register('Clear Custom Preview CSS', '', triggerClearCustomCSS);
@@ -3975,11 +4110,6 @@ document.addEventListener('DOMContentLoaded', async () => {
       e.preventDefault();
       zenMode.toggle();
     }
-    // Ctrl+Shift+A — Writing Analytics
-    if (e.ctrlKey && e.shiftKey && e.key === 'A') {
-      e.preventDefault();
-      getShowAnalyticsModal()(tabManager);
-    }
     // Escape — Exit Zen Mode
     if (e.key === 'Escape' && zenMode.active) {
       zenMode.deactivate();
@@ -4011,6 +4141,7 @@ document.addEventListener('DOMContentLoaded', async () => {
       isDark,
       showLineNumbers: tabManager.showLineNumbers,
     });
+    attachScrollSync(tab);
   }
 
   // Request current theme
@@ -4021,19 +4152,6 @@ document.addEventListener('DOMContentLoaded', async () => {
   setTimeout(() => {
     ipcRenderer.send('renderer-ready');
   }, 100);
-
-  // Set up auto-save interval
-  setInterval(() => {
-    // Auto-save logic for all tabs
-    tabManager.tabs.forEach((tab) => {
-      if (tab.isDirty && tab.filePath) {
-        ipcRenderer.send('save-current-file', {
-          filePath: tab.filePath,
-          content: tab.content,
-        });
-      }
-    });
-  }, 30000);
 });
 
 // IPC event listeners
@@ -4142,7 +4260,11 @@ function applyThemeByLinkToggle(id) {
     }
   }
   // No target found: short-circuit — leave all link disabled states untouched
-  document.body.className = `theme-${id}`;
+  // Preserve non-theme body classes (mono-*, zen-mode, etc.).
+  document.body.classList.forEach((cls) => {
+    if (cls.startsWith('theme-')) document.body.classList.remove(cls);
+  });
+  document.body.classList.add(`theme-${id}`);
   return activeLinkId;
 }
 

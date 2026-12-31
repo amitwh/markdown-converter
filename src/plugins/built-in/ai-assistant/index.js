@@ -359,12 +359,19 @@ class AiAssistantPlugin extends PluginAPI {
         <label>Provider
           <select data-role="provider">${optionsHtml}</select>
         </label>
-        <label>Model <input data-role="model" type="text" placeholder="e.g. llama3.1, gpt-4o-mini" /></label>
+        <label>Model <input data-role="model" type="text" list="ai-settings-models" placeholder="e.g. llama3.1, gpt-4o-mini" />
+          <datalist id="ai-settings-models" data-role="modelList"></datalist>
+        </label>
         <label>Base URL
           <input data-role="baseUrl" type="text" placeholder="Optional provider override" />
         </label>
         <label>API Key <input data-role="apiKey" type="password" placeholder="Not required for local providers" /></label>
         <label>Temperature <input data-role="temperature" type="number" min="0" max="2" step="0.1" /></label>
+        <div class="ai-settings-tools">
+          <button data-role="test" type="button" class="btn btn-secondary">Test connection</button>
+          <button data-role="load-models" type="button" class="btn btn-secondary">Load models</button>
+        </div>
+        <p class="ai-settings-status" data-role="status" role="status"></p>
         <p class="ai-settings-error hidden" data-role="error" role="alert"></p>
         <p class="ai-settings-note">Settings are stored locally in settings.json. API keys never leave this machine.</p>
         <div class="ai-settings-actions">
@@ -396,23 +403,38 @@ class AiAssistantPlugin extends PluginAPI {
     const apiKeyInput = $('apiKey');
     const temperatureInput = $('temperature');
     const errorEl = $('error');
+    const statusEl = $('status');
+    const modelListEl = $('modelList');
     const saveBtn = $('save');
     const cancelBtn = $('cancel');
+    const testBtn = $('test');
+    const loadModelsBtn = $('load-models');
     const fields = [providerSelect, modelInput, baseUrlInput, apiKeyInput, temperatureInput];
+    const toolButtons = [testBtn, loadModelsBtn];
 
     const showError = (message) => {
       errorEl.textContent = message || '';
       errorEl.classList.toggle('hidden', !message);
     };
     const clearError = () => showError('');
+    const setStatus = (message) => {
+      if (statusEl) statusEl.textContent = message || '';
+    };
 
-    const updateProviderFields = ({ resetValues = false } = {}) => {
+    let profiles = {};
+    let activeProvider = '';
+
+    const captureCurrentProfile = () => {
+      if (!activeProvider || !PROVIDER_META[activeProvider]) return;
+      profiles[activeProvider] = {
+        model: modelInput.value.trim(),
+        baseUrl: baseUrlInput.value.trim(),
+        apiKey: apiKeyInput.value.trim(),
+      };
+    };
+
+    const updateProviderFields = () => {
       const meta = PROVIDER_META[providerSelect.value];
-      if (resetValues) {
-        modelInput.value = '';
-        baseUrlInput.value = '';
-        apiKeyInput.value = '';
-      }
       if (!meta) {
         modelInput.placeholder = 'e.g. llama3.1, gpt-4o-mini';
         baseUrlInput.placeholder = 'Optional provider override';
@@ -432,12 +454,116 @@ class AiAssistantPlugin extends PluginAPI {
 
     providerSelect.addEventListener('change', () => {
       clearError();
-      // Provider-specific values from a previous provider (e.g. LM Studio's
-      // localhost base URL or local model) must not carry over silently.
-      updateProviderFields({ resetValues: true });
+      setStatus('');
+      // Preserve the leaving provider's config in memory (and persist on
+      // Save) so switching back restores it; a provider never inherits the
+      // previous provider's base URL/model/key.
+      captureCurrentProfile();
+      activeProvider = providerSelect.value;
+      const saved = profiles[activeProvider];
+      updateProviderFields();
+      if (saved && typeof saved === 'object') {
+        modelInput.value = typeof saved.model === 'string' ? saved.model : '';
+        baseUrlInput.value = typeof saved.baseUrl === 'string' ? saved.baseUrl : '';
+        apiKeyInput.value = typeof saved.apiKey === 'string' ? saved.apiKey : '';
+      } else {
+        modelInput.value = '';
+        baseUrlInput.value = '';
+        apiKeyInput.value = '';
+      }
+      modelListEl.replaceChildren();
       providerSelect.focus();
     });
-    fields.forEach((field) => field.addEventListener('input', clearError));
+    fields.forEach((field) =>
+      field.addEventListener('input', () => {
+        clearError();
+        setStatus('');
+      })
+    );
+
+    const collectConnection = () => ({
+      provider: providerSelect.value,
+      baseUrl: baseUrlInput.value.trim(),
+      apiKey: apiKeyInput.value.trim(),
+      model: modelInput.value.trim(),
+    });
+
+    const discoverModels = async ({ testOnly = false } = {}) => {
+      if (!loaded || saving || discovering) return;
+      const meta = PROVIDER_META[providerSelect.value];
+      if (!meta) {
+        showError('Choose a provider first.');
+        return;
+      }
+      const baseUrl = baseUrlInput.value.trim();
+      const apiKey = apiKeyInput.value.trim();
+      if (meta.requiresKey && !apiKey) {
+        showError(`${meta.label} needs an API key.`);
+        return;
+      }
+      if (meta.requiresBaseUrl && !baseUrl) {
+        showError(`${meta.label} needs a base URL.`);
+        return;
+      }
+      if (baseUrl && !/^https?:\/\//i.test(baseUrl)) {
+        showError('Base URL must start with http:// or https://.');
+        return;
+      }
+      clearError();
+      discovering = true;
+      toolButtons.forEach((btn) => {
+        btn.disabled = true;
+      });
+      setStatus('Contacting provider…');
+      try {
+        const result = await this.context.ipc.invoke('ai-assistant:list-models', collectConnection());
+        if (!overlay.isConnected) return;
+        if (!result || result.ok !== true) {
+          setStatus('');
+          showError((result && result.error) || 'Could not list models.');
+          return;
+        }
+        const models = Array.isArray(result.models) ? result.models : [];
+        if (!testOnly || models.length) {
+          modelListEl.replaceChildren();
+          models.forEach((id) => {
+            const option = document.createElement('option');
+            option.value = String(id);
+            modelListEl.appendChild(option);
+          });
+        }
+        if (models.length > 0) {
+          setStatus(
+            testOnly
+              ? `Connection OK — ${models.length} model(s) available.`
+              : `Found ${models.length} model(s).`
+          );
+          if (!testOnly && !modelInput.value.trim()) {
+            modelInput.value = String(models[0]);
+          }
+        } else {
+          setStatus(
+            testOnly
+              ? 'Connection OK, but the provider returned no models.'
+              : 'Connected, but the provider returned no models.'
+          );
+        }
+      } catch (error) {
+        if (overlay.isConnected) {
+          setStatus('');
+          showError(
+            `Could not contact provider: ${error && error.message ? error.message : 'unknown error'}`
+          );
+        }
+      } finally {
+        discovering = false;
+        if (overlay.isConnected) {
+          toolButtons.forEach((btn) => {
+            btn.disabled = false;
+          });
+        }
+      }
+    };
 
     const collectSettings = () => {
       const provider = providerSelect.value;
@@ -474,8 +600,12 @@ class AiAssistantPlugin extends PluginAPI {
     // cannot race the prefill and snap the provider back to the old value.
     let loaded = false;
     let saving = false;
+    let discovering = false;
     fields.forEach((field) => {
       field.disabled = true;
+    });
+    toolButtons.forEach((btn) => {
+      btn.disabled = true;
     });
     saveBtn.disabled = true;
     updateProviderFields();
@@ -486,12 +616,18 @@ class AiAssistantPlugin extends PluginAPI {
       this.context.settings.get('baseUrl'),
       this.context.settings.get('apiKey'),
       this.context.settings.get('temperature'),
+      this.context.settings.get('profiles'),
     ])
-      .then(([provider, model, baseUrl, apiKey, temperature]) => {
+      .then(([provider, model, baseUrl, apiKey, temperature, storedProfiles]) => {
         if (!overlay.isConnected) return;
+        profiles =
+          storedProfiles && typeof storedProfiles === 'object' && !Array.isArray(storedProfiles)
+            ? { ...storedProfiles }
+            : {};
         if (provider && PROVIDER_META[provider]) {
           providerSelect.value = provider;
         }
+        activeProvider = providerSelect.value;
         if (model) modelInput.value = model;
         if (baseUrl) baseUrlInput.value = baseUrl;
         if (apiKey) apiKeyInput.value = apiKey;
@@ -507,10 +643,15 @@ class AiAssistantPlugin extends PluginAPI {
         fields.forEach((field) => {
           field.disabled = false;
         });
+        toolButtons.forEach((btn) => {
+          btn.disabled = false;
+        });
         saveBtn.disabled = false;
         providerSelect.focus();
       });
 
+    testBtn.addEventListener('click', () => discoverModels({ testOnly: true }));
+    loadModelsBtn.addEventListener('click', () => discoverModels({ testOnly: false }));
     cancelBtn.addEventListener('click', close);
     saveBtn.addEventListener('click', async () => {
       if (!loaded || saving) return;
@@ -524,12 +665,14 @@ class AiAssistantPlugin extends PluginAPI {
       clearError();
       try {
         const { provider, model, baseUrl, apiKey, temperature } = collected.values;
+        profiles[provider] = { model, baseUrl, apiKey };
         // Sequential writes: the main store is a read-modify-write JSON file.
         await this.context.settings.set('provider', provider);
         await this.context.settings.set('model', model);
         await this.context.settings.set('baseUrl', baseUrl);
         await this.context.settings.set('apiKey', apiKey);
         await this.context.settings.set('temperature', temperature);
+        await this.context.settings.set('profiles', profiles);
         await this._refreshStatus();
         close();
       } catch (error) {

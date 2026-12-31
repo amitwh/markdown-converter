@@ -45,6 +45,8 @@ const ALLOWED_SEND_CHANNELS = [
   // AI Assistant plugin (completions proxied through main; keys stay there)
   'ai-assistant:complete',
   'ai-assistant:status',
+  'ai-assistant:list-models',
+  'ai-assistant:test-connection',
 
   // Inline AI assist confirm helpers
   'ai-assistant:confirm-info',

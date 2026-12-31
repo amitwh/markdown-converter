@@ -6,6 +6,8 @@
  */
 const {
   complete,
+  listModels,
+  testConnection,
   resolveSettings,
   AiProviderError,
   PROVIDER_DEFAULTS,
@@ -230,6 +232,62 @@ describe('AiProviders', () => {
       await expect(
         complete({ provider: 'ollama', messages }, { fetchImpl, timeoutMs: 30 })
       ).rejects.toThrow();
+    });
+  });
+
+  describe('listModels / testConnection', () => {
+    it('lists sorted unique OpenAI-compatible models without requiring a model name', async () => {
+      const fetchImpl = okFetch({
+        data: [{ id: 'llama3.1' }, { id: 'gpt-4o-mini' }, { id: 'llama3.1' }],
+      });
+      const models = await listModels(
+        {
+          provider: 'openai-compatible',
+          baseUrl: 'http://localhost:4000',
+          model: '',
+        },
+        { fetchImpl }
+      );
+      expect(models).toEqual(['gpt-4o-mini', 'llama3.1']);
+      const [url, init] = fetchImpl.mock.calls[0];
+      expect(url).toBe('http://localhost:4000/v1/models');
+      expect(init.method).toBe('GET');
+      expect(init.headers.Authorization).toBeUndefined();
+    });
+
+    it('sends bearer auth and handles /v1 suffix for OpenAI model listing', async () => {
+      const fetchImpl = okFetch({ data: [{ id: 'gpt-4o-mini' }] });
+      await listModels({ provider: 'openai', apiKey: 'sk-test' }, { fetchImpl });
+      const [url, init] = fetchImpl.mock.calls[0];
+      expect(url).toBe('https://api.openai.com/v1/models');
+      expect(init.headers.Authorization).toBe('Bearer sk-test');
+    });
+
+    it('lists Anthropic models via the messages API host and headers', async () => {
+      const fetchImpl = okFetch({ data: [{ id: 'claude-sonnet-5-6' }] });
+      const models = await listModels(
+        { provider: 'anthropic', apiKey: 'ak-test' },
+        { fetchImpl }
+      );
+      expect(models).toEqual(['claude-sonnet-5-6']);
+      const [url, init] = fetchImpl.mock.calls[0];
+      expect(url).toBe('https://api.anthropic.com/v1/models');
+      expect(init.headers['x-api-key']).toBe('ak-test');
+      expect(init.headers['anthropic-version']).toBe('2023-06-01');
+    });
+
+    it('surfaces HTTP errors as AiProviderError', async () => {
+      const fetchImpl = jest.fn().mockResolvedValue({ ok: false, status: 401 });
+      await expect(
+        listModels({ provider: 'openai', apiKey: 'bad' }, { fetchImpl })
+      ).rejects.toMatchObject({ code: 'http_401' });
+    });
+
+    it('testConnection returns ok + models on success', async () => {
+      const fetchImpl = okFetch({ models: [{ name: 'llama3.1' }] });
+      await expect(
+        testConnection({ provider: 'ollama' }, { fetchImpl })
+      ).resolves.toEqual({ ok: true, models: ['llama3.1'] });
     });
   });
 });

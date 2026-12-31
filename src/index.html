@@ -6,7 +6,7 @@
     <!-- TODO: Migrate to nonce-based CSP for better security -->
     <meta
       http-equiv="Content-Security-Policy"
-      content="default-src 'self'; script-src 'self' 'unsafe-inline' 'unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://www.plantuml.com;"
+      content="default-src 'self'; script-src 'self' 'unsafe-inline' 'unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self';"
     />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>MarkdownConverter</title>
@@ -340,6 +340,17 @@
                   autocomplete="off"
                   spellcheck="false"
                 />
+              </div>
+              <div class="find-options" role="group" aria-label="Search options">
+                <label class="find-option" title="Use regular expressions"
+                  ><input type="checkbox" id="find-regex" /> Regex</label
+                >
+                <label class="find-option" title="Match case"
+                  ><input type="checkbox" id="find-case" /> Case</label
+                >
+                <label class="find-option" title="Match whole words only"
+                  ><input type="checkbox" id="find-whole" /> Whole word</label
+                >
               </div>
               <div class="find-actions">
                 <div class="find-nav" role="group" aria-label="Match navigation">

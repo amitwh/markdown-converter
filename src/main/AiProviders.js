@@ -68,6 +68,7 @@ function resolveSettings({
   model,
   temperature,
   requireKey = true,
+  requireModel = true,
 } = {}) {
   const defaults = PROVIDER_DEFAULTS[provider];
   if (!defaults) {
@@ -99,7 +100,7 @@ function resolveSettings({
   }
 
   const resolvedModel = model || defaults.defaultModel;
-  if (!resolvedModel) {
+  if (requireModel === true && !resolvedModel) {
     throw new AiProviderError(
       `The "${provider}" provider needs a model name. Add one in AI Assistant settings.`,
       'missing_model'
@@ -122,8 +123,91 @@ function resolveSettings({
  * @param {string} baseUrl normalized base URL without trailing slash
  * @returns {string}
  */
+function withOpenAiV1(baseUrl) {
+  return /\/v1$/i.test(baseUrl) ? baseUrl : `${baseUrl}/v1`;
+}
+
 function buildOpenAiChatUrl(baseUrl) {
-  return /\/v1$/i.test(baseUrl) ? `${baseUrl}/chat/completions` : `${baseUrl}/v1/chat/completions`;
+  return `${withOpenAiV1(baseUrl)}/chat/completions`;
+}
+
+function buildAnthropicUrl(baseUrl, pathSuffix) {
+  const base = /\/v1$/i.test(baseUrl) ? baseUrl : `${baseUrl}/v1`;
+  return `${base}/${pathSuffix.replace(/^\/+/, '')}`;
+}
+
+function extractModelIds(data) {
+  const raw = Array.isArray(data)
+    ? data
+    : Array.isArray(data?.data)
+      ? data.data
+      : Array.isArray(data?.models)
+        ? data.models
+        : [];
+  const ids = raw
+    .map((item) =>
+      typeof item === 'string' ? item : item?.id || item?.name || item?.model || ''
+    )
+    .map((id) => String(id).trim())
+    .filter(Boolean);
+  return [...new Set(ids)].sort((a, b) => a.localeCompare(b));
+}
+
+/**
+ * List available model IDs from the configured provider's `/models` endpoint.
+ * Used by the AI settings modal for model discovery and connection testing.
+ * Does not require a model to be selected.
+ *
+ * @param {object} request provider settings (same shape as complete())
+ * @param {object} [options] { fetchImpl, timeoutMs }
+ * @returns {Promise<string[]>} sorted unique model IDs
+ */
+async function listModels(request, options = {}) {
+  const fetchImpl = options.fetchImpl || global.fetch;
+  if (typeof fetchImpl !== 'function') {
+    throw new AiProviderError('No fetch implementation available.', 'no_fetch');
+  }
+  const timeoutMs = options.timeoutMs || 15000;
+  const settings = resolveSettings({ ...request, requireModel: false });
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    let url;
+    const headers = {};
+    if (OPENAI_STYLE.has(settings.provider)) {
+      url = `${withOpenAiV1(settings.baseUrl)}/models`;
+      if (settings.apiKey) headers.Authorization = `Bearer ${settings.apiKey}`;
+    } else {
+      url = buildAnthropicUrl(settings.baseUrl, 'models');
+      headers['anthropic-version'] = '2023-06-01';
+      if (settings.apiKey) {
+        headers['x-api-key'] = settings.apiKey;
+        headers.Authorization = `Bearer ${settings.apiKey}`;
+      }
+    }
+    const response = await fetchImpl(url, { method: 'GET', headers, signal: controller.signal });
+    if (!response.ok) {
+      throw new AiProviderError(
+        `Could not list models (HTTP ${response.status}). Check the provider, API key, and base URL.`,
+        `http_${response.status}`
+      );
+    }
+    const data = await response.json();
+    return extractModelIds(data);
+  } catch (err) {
+    if (err instanceof AiProviderError) throw err;
+    if (err && err.name === 'AbortError') {
+      throw new AiProviderError('Model listing timed out.', 'timeout');
+    }
+    throw new AiProviderError('Could not reach the AI provider.', 'network_error');
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+async function testConnection(request, options = {}) {
+  const models = await listModels(request, options);
+  return { ok: true, models };
 }
 
 /**
@@ -517,6 +601,8 @@ async function* parseSseStream(response, parseData) {
 module.exports = {
   complete,
   completeStream,
+  listModels,
+  testConnection,
   resolveSettings,
   AiProviderError,
   PROVIDER_DEFAULTS,

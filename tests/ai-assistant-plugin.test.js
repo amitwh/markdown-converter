@@ -42,12 +42,19 @@ function mountPlugin(initialSettings = {}) {
   const settings = { ...initialSettings };
   let panel = null;
   let completeResult = { content: 'ok' };
+  let listModelsResult = { ok: true, models: [] };
   const setSpy = jest.fn(async (key, value) => {
     settings[key] = value;
   });
-  const ipcInvoke = jest.fn(async (channel) => {
+  const ipcInvoke = jest.fn(async (channel, payload) => {
     if (channel === 'ai-assistant:status') return computeStatus(settings);
     if (channel === 'ai-assistant:complete') return completeResult;
+    if (channel === 'ai-assistant:list-models') {
+      return typeof listModelsResult === 'function' ? listModelsResult(payload) : listModelsResult;
+    }
+    if (channel === 'ai-assistant:test-connection') {
+      return typeof listModelsResult === 'function' ? listModelsResult(payload) : listModelsResult;
+    }
     return null;
   });
   const context = {
@@ -80,6 +87,9 @@ function mountPlugin(initialSettings = {}) {
     getPanel: () => panel,
     setCompleteResult: (value) => {
       completeResult = value;
+    },
+    setListModelsResult: (value) => {
+      listModelsResult = value;
     },
   };
 }
@@ -267,5 +277,90 @@ describe('AI Assistant plugin — settings modal and chat status', () => {
     await harness.plugin._refreshStatus();
 
     expect(badge.textContent).toBe('anthropic · claude-sonnet-5-6');
+  });
+
+  test('Load models populates the datalist and selects the first model', async () => {
+    const harness = mountPlugin({ provider: 'openai', apiKey: 'sk-test' });
+    harness.setListModelsResult({ ok: true, models: ['gpt-4o-mini', 'gpt-4.1', 'o3-mini'] });
+    await flush();
+    const container = renderChat(harness.getPanel());
+    const overlay = await openSettings(container);
+    await flush();
+    await flush();
+
+    const modelInput = overlay.querySelector('[data-role="model"]');
+    expect(modelInput.value).toBe('');
+    overlay.querySelector('[data-role="load-models"]').click();
+    await flush();
+    await flush();
+
+    const options = Array.from(overlay.querySelectorAll('[data-role="modelList"] option')).map(
+      (o) => o.value
+    );
+    expect(options).toEqual(['gpt-4o-mini', 'gpt-4.1', 'o3-mini']);
+    expect(modelInput.value).toBe('gpt-4o-mini');
+    expect(overlay.querySelector('[data-role="status"]').textContent).toContain('3 model');
+    const call = harness.ipcInvoke.mock.calls.find(([ch]) => ch === 'ai-assistant:list-models');
+    expect(call[1]).toEqual(
+      expect.objectContaining({ provider: 'openai', apiKey: 'sk-test' })
+    );
+  });
+
+  test('Test connection shows provider errors inline', async () => {
+    const harness = mountPlugin({ provider: 'openai', apiKey: 'sk-bad' });
+    harness.setListModelsResult({ ok: false, error: 'Could not list models (HTTP 401).' });
+    await flush();
+    const container = renderChat(harness.getPanel());
+    const overlay = await openSettings(container);
+    await flush();
+    await flush();
+
+    overlay.querySelector('[data-role="test"]').click();
+    await flush();
+    await flush();
+    expect(overlay.querySelector('[data-role="error"]').textContent).toContain('HTTP 401');
+    expect(overlay.querySelector('[data-role="status"]').textContent).toBe('');
+  });
+
+  test('provider profiles are preserved in memory and persisted on save', async () => {
+    const harness = mountPlugin({
+      provider: 'openai',
+      model: 'gpt-4o-mini',
+      baseUrl: '',
+      apiKey: 'sk-openai',
+    });
+    await flush();
+    const container = renderChat(harness.getPanel());
+    const overlay = await openSettings(container);
+    await flush();
+    await flush();
+
+    const select = overlay.querySelector('[data-role="provider"]');
+    const modelInput = overlay.querySelector('[data-role="model"]');
+    const keyInput = overlay.querySelector('[data-role="apiKey"]');
+
+    // Switch to Ollama: OpenAI fields are cleared, not carried over.
+    select.value = 'ollama';
+    select.dispatchEvent(new Event('change', { bubbles: true }));
+    expect(keyInput.value).toBe('');
+    modelInput.value = 'llama3.1';
+
+    // Switch back to OpenAI: the in-memory profile restores the key/model.
+    select.value = 'openai';
+    select.dispatchEvent(new Event('change', { bubbles: true }));
+    expect(modelInput.value).toBe('gpt-4o-mini');
+    expect(keyInput.value).toBe('sk-openai');
+
+    // Save records the active provider + profiles map for all visited ones.
+    overlay.querySelector('[data-role="save"]').click();
+    await flush();
+    await flush();
+    expect(harness.settings.provider).toBe('openai');
+    expect(harness.settings.profiles).toEqual(
+      expect.objectContaining({
+        openai: expect.objectContaining({ model: 'gpt-4o-mini', apiKey: 'sk-openai' }),
+        ollama: expect.objectContaining({ model: 'llama3.1' }),
+      })
+    );
   });
 });

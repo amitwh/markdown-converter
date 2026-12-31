@@ -167,9 +167,20 @@ function validatePath(filePath) {
       error: 'Path does not exist',
     };
   }
+  // Follow symlinks so a link inside a benign directory cannot smuggle a
+  // read/write into a blocked system or credential location.
+  const realPath = PathGuards.canonicalPath(resolved, fs) || resolved;
+  if (!isPathAccessible(resolved) || !isPathAccessible(realPath)) {
+    return {
+      valid: false,
+      resolved,
+      error: 'Path is not accessible',
+    };
+  }
   return {
     valid: true,
     resolved,
+    realPath,
   };
 }
 
@@ -211,9 +222,18 @@ function resolveWritablePath(filePath) {
       error: 'Path is not accessible',
     };
   }
+  const realPath = PathGuards.canonicalPath(resolved, fs) || resolved;
+  if (!isPathAccessible(realPath)) {
+    return {
+      valid: false,
+      resolved,
+      error: 'Path is not accessible',
+    };
+  }
   return {
     valid: true,
     resolved,
+    realPath,
   };
 }
 
@@ -225,22 +245,14 @@ function resolveWritablePath(filePath) {
  * @returns {boolean}
  */
 function isPathAccessible(resolvedPath) {
-  // Block access to sensitive system directories
-  const blockedPaths = [
-    '/etc/passwd',
-    '/etc/shadow',
-    '/root',
-    'C:\\Windows\\System32',
-    'C:\\Windows\\System',
-    '/System',
-    '/private/etc',
-  ];
-  const normalizedPath = resolvedPath.toLowerCase();
-  for (const blocked of blockedPaths) {
-    if (normalizedPath.startsWith(blocked.toLowerCase())) {
+  if (typeof resolvedPath !== 'string' || resolvedPath.length === 0) return false;
+  try {
+    if (PathGuards.isBlockedPath(resolvedPath)) {
       console.warn('[SECURITY] Blocked access to sensitive path:', resolvedPath);
       return false;
     }
+  } catch {
+    return false;
   }
   return true;
 }
@@ -537,6 +549,11 @@ ipcMain.handle('set-vim-mode', (_event, enabled) => {
   store.set('vimMode', enabled === true);
   return enabled === true;
 });
+ipcMain.handle('get-sync-preview-scroll', () => store.get('syncPreviewScroll', true) !== false);
+ipcMain.handle('set-sync-preview-scroll', (_event, enabled) => {
+  store.set('syncPreviewScroll', enabled === true);
+  return enabled === true;
+});
 ipcMain.handle('get-app-version', () => app.getVersion());
 ipcMain.handle('metadata:strip', async (event, { paths, dryRun } = {}) => {
   if (!isMainWindowSender(event)) throw new Error('Unauthorized sender');
@@ -575,6 +592,10 @@ app.on('web-contents-created', (event, contents) => {
 
   // Disable file download dialogs for security
   // contents.session.setDownloadPath(userDownloadsPath);
+  contents.session.setPermissionCheckHandler((webContents, permission) => {
+    const ALLOWED_PERMISSIONS = ['clipboard-read', 'clipboard-write'];
+    return ALLOWED_PERMISSIONS.includes(permission);
+  });
 });
 let mainWindow;
 let currentFile = null; // This will now represent the active tab's file
@@ -829,6 +850,9 @@ function createWindow() {
   });
   hardenWindowNavigation(mainWindow, path.join(__dirname, 'index.html'));
   mainWindow.loadFile(path.join(__dirname, 'index.html'));
+  mainWindow.webContents.session.setSpellCheckerEnabled(
+    store.get('spellCheckEnabled', true) !== false
+  );
 
   // Show window only after content is ready — avoids blank flash
   mainWindow.once('ready-to-show', () => {
@@ -1259,6 +1283,18 @@ function createMenu() {
           click: () => mainWindow.webContents.send('toggle-preview'),
         },
         {
+          label: 'Sync Preview Scroll',
+          type: 'checkbox',
+          checked: store.get('syncPreviewScroll', true) !== false,
+          click: (item) => {
+            const enabled = item.checked === true;
+            store.set('syncPreviewScroll', enabled);
+            if (mainWindow && !mainWindow.isDestroyed()) {
+              mainWindow.webContents.send('sync-preview-scroll-changed', enabled);
+            }
+          },
+        },
+        {
           label: 'Command Palette',
           accelerator: 'CmdOrCtrl+Shift+P',
           click: () => mainWindow.webContents.send('toggle-command-palette'),
@@ -1403,9 +1439,10 @@ function createMenu() {
         {
           label: 'Spell Check',
           type: 'checkbox',
-          checked: true,
+          checked: store.get('spellCheckEnabled', true) !== false,
           click: (menuItem) => {
-            mainWindow.webContents.session.setSpellCheckerEnabled(menuItem.checked);
+            store.set('spellCheckEnabled', menuItem.checked === true);
+            mainWindow.webContents.session.setSpellCheckerEnabled(menuItem.checked === true);
           },
         },
         {
@@ -1640,6 +1677,18 @@ function createMenu() {
         {
           label: 'AI Slop Checker…',
           click: () => mainWindow.webContents.send('show-ai-slop-checker'),
+        },
+        {
+          label: 'Allow Remote PlantUML Rendering',
+          type: 'checkbox',
+          checked: store.get('allowRemotePlantUml', false) === true,
+          click: (item) => {
+            const enabled = item.checked === true;
+            store.set('allowRemotePlantUml', enabled);
+            if (mainWindow && !mainWindow.isDestroyed()) {
+              mainWindow.webContents.send('plantuml-remote-changed', enabled);
+            }
+          },
         },
         {
           type: 'separator',
@@ -2181,8 +2230,10 @@ ipcMain.handle('quick-switcher:list-files', async (event, args = {}) => {
   if (!isMainWindowSender(event)) throw new Error('Unauthorized sender');
   const { dir, extensions } = args || {};
   if (typeof dir !== 'string' || dir.length === 0) return [];
+  const validation = validatePath(dir);
+  if (!validation.valid || !isPathAccessible(validation.resolved)) return [];
   try {
-    return listWorkspaceFiles(dir, { extensions });
+    return listWorkspaceFiles(validation.resolved, { extensions });
   } catch (err) {
     console.warn(`quick-switcher:list-files failed for ${dir}: ${err.message}`);
     return [];
@@ -4149,15 +4200,26 @@ function setTheme(theme) {
 // IPC handlers
 ipcMain.on('save-file', (event, { path, content }) => {
   if (!isMainWindowSender(event)) return;
+  const validation = resolveWritablePath(path);
+  if (!validation.valid) {
+    console.warn('[SECURITY] Refused save-file to inaccessible path:', validation.error);
+    return;
+  }
+  const targetPath = validation.resolved;
+  const text = typeof content === 'string' ? content : String(content ?? '');
+  if (Buffer.byteLength(text, 'utf8') > MAX_FILE_SIZE) {
+    console.warn('[SECURITY] Refused save-file: content exceeds size limit');
+    return;
+  }
   // Version history: snapshot the on-disk content before it is replaced so
   // the user can roll back from the History panel. First save of a new file
   // (or unchanged content) skips the snapshot to keep noise out of the list.
   try {
-    if (fs.existsSync(path)) {
-      const previous = fs.readFileSync(path, 'utf-8');
-      if (previous !== content) {
+    if (fs.existsSync(targetPath)) {
+      const previous = fs.readFileSync(targetPath, 'utf-8');
+      if (previous !== text) {
         VersionHistory.saveVersion({
-          docPath: path,
+          docPath: targetPath,
           content: previous,
           label: 'before save',
           io: versionHistoryIo(),
@@ -4167,16 +4229,26 @@ ipcMain.on('save-file', (event, { path, content }) => {
   } catch (historyError) {
     console.error('Version history snapshot failed:', historyError);
   }
-  fs.writeFileSync(path, content, 'utf-8');
-  currentFile = path;
+  fs.writeFileSync(targetPath, text, 'utf-8');
+  currentFile = targetPath;
 });
 ipcMain.on('save-current-file', (event, payload) => {
   if (!isMainWindowSender(event)) return;
   const content = typeof payload === 'string' ? payload : payload?.content;
   const targetFile = typeof payload === 'string' ? currentFile : payload?.filePath || currentFile;
   if (targetFile) {
-    fs.writeFileSync(targetFile, content, 'utf-8');
-    currentFile = targetFile;
+    const validation = resolveWritablePath(targetFile);
+    if (!validation.valid) {
+      console.warn('[SECURITY] Refused save-current-file to inaccessible path:', validation.error);
+      return;
+    }
+    const text = typeof content === 'string' ? content : String(content ?? '');
+    if (Buffer.byteLength(text, 'utf8') > MAX_FILE_SIZE) {
+      console.warn('[SECURITY] Refused save-current-file: content exceeds size limit');
+      return;
+    }
+    fs.writeFileSync(validation.resolved, text, 'utf-8');
+    currentFile = validation.resolved;
   } else {
     saveAsFile();
   }
@@ -4188,7 +4260,13 @@ ipcMain.on('get-theme', (event) => {
 
 // Handle tab file tracking for exports
 ipcMain.on('set-current-file', (event, filePath) => {
-  currentFile = filePath;
+  if (!isMainWindowSender(event)) return;
+  if (typeof filePath !== 'string' || filePath.length === 0) {
+    currentFile = null;
+    return;
+  }
+  const validation = resolveWritablePath(filePath);
+  currentFile = validation.valid ? validation.resolved : null;
 });
 
 // ============================================
@@ -5577,6 +5655,57 @@ ipcMain.handle('ai-assistant:complete', async (_event, request) => {
   }
 });
 
+/**
+ * Merge renderer-supplied (unsaved) provider form values over stored settings
+ * for model discovery / connection tests. Only expected string fields pass.
+ */
+function mergeAiOverrides(overrides) {
+  const stored = getAiAssistantSettings();
+  if (!overrides || typeof overrides !== 'object') return stored;
+  const merged = { ...stored };
+  for (const key of ['provider', 'baseUrl', 'apiKey', 'model']) {
+    if (typeof overrides[key] === 'string') merged[key] = overrides[key];
+  }
+  if (typeof overrides.temperature === 'number') merged.temperature = overrides.temperature;
+  return merged;
+}
+
+ipcMain.handle('ai-assistant:list-models', async (event, overrides = {}) => {
+  if (!isMainWindowSender(event)) return { ok: false, error: 'Unauthorized sender' };
+  const settings = mergeAiOverrides(overrides);
+  try {
+    const models = await AiProviders.listModels(settings);
+    return { ok: true, models };
+  } catch (error) {
+    return {
+      ok: false,
+      error:
+        error && error.code
+          ? error.message
+          : 'Could not list models. Check the provider settings and your connection.',
+      code: (error && error.code) || 'failed',
+    };
+  }
+});
+
+ipcMain.handle('ai-assistant:test-connection', async (event, overrides = {}) => {
+  if (!isMainWindowSender(event)) return { ok: false, error: 'Unauthorized sender' };
+  const settings = mergeAiOverrides(overrides);
+  try {
+    const result = await AiProviders.testConnection(settings);
+    return { ok: true, models: result.models };
+  } catch (error) {
+    return {
+      ok: false,
+      error:
+        error && error.code
+          ? error.message
+          : 'Could not reach the AI provider. Check the provider settings and your connection.',
+      code: (error && error.code) || 'failed',
+    };
+  }
+});
+
 ipcMain.on('get-pdf-page-count', async (event, filePath) => {
   try {
     const count = await PDFOperations.getPageCount(filePath);
@@ -6602,6 +6731,51 @@ ipcMain.handle('plantuml:available', async () => {
   return plantumlAvailableCache;
 });
 
+ipcMain.handle('plantuml:remote-enabled', () => store.get('allowRemotePlantUml', false) === true);
+ipcMain.handle('plantuml:set-remote-enabled', (event, enabled) => {
+  if (!isMainWindowSender(event)) throw new Error('Unauthorized sender');
+  const value = enabled === true;
+  store.set('allowRemotePlantUml', value);
+  return value;
+});
+
+// Remote PlantUML is opt-in (Tools → Allow Remote PlantUML Rendering).
+// The main process fetches the SVG so the renderer CSP stays closed to
+// plantuml.com and diagram sources only leave the machine when enabled.
+ipcMain.handle('plantuml:render-remote', async (event, { text } = {}) => {
+  if (!isMainWindowSender(event)) throw new Error('Unauthorized sender');
+  if (store.get('allowRemotePlantUml', false) !== true) {
+    const err = new Error('Remote PlantUML rendering is disabled.');
+    err.code = 'disabled';
+    throw err;
+  }
+  if (typeof text !== 'string' || !text.trim() || text.length > 100 * 1024) {
+    throw new Error('Invalid PlantUML input');
+  }
+  const encoded = '~h' + Buffer.from(text, 'utf-8').toString('hex');
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 15000);
+  try {
+    const response = await fetch(`https://www.plantuml.com/plantuml/svg/${encoded}`, {
+      signal: controller.signal,
+    });
+    if (!response.ok) {
+      throw new Error(`Remote PlantUML failed (HTTP ${response.status})`);
+    }
+    const buffer = Buffer.from(await response.arrayBuffer());
+    if (buffer.byteLength > 2 * 1024 * 1024) {
+      throw new Error('Remote PlantUML response is too large');
+    }
+    const svg = buffer.toString('utf-8');
+    if (!/<svg[\s>]/i.test(svg)) {
+      throw new Error('Remote PlantUML returned an unexpected response');
+    }
+    return { dataUrl: 'data:image/svg+xml;base64,' + buffer.toString('base64') };
+  } finally {
+    clearTimeout(timer);
+  }
+});
+
 ipcMain.handle('plantuml:render', async (_event, { text } = {}) => {
   if (typeof text !== 'string' || text.length > 1024 * 1024) {
     throw new Error('Invalid PlantUML input');
@@ -6872,17 +7046,35 @@ ipcMain.handle('read-file', async (event, filePath) => {
   if (!validation.valid || !isPathAccessible(validation.resolved)) {
     throw new Error(validation.error || 'Invalid file path');
   }
-  return fs.readFileSync(validation.resolved, 'utf-8');
+  const target = validation.realPath || validation.resolved;
+  const stats = fs.statSync(target);
+  if (stats.size > MAX_FILE_SIZE) {
+    throw new Error(`File exceeds the ${MAX_FILE_SIZE_MB}MB size limit.`);
+  }
+  return fs.readFileSync(target, 'utf-8');
 });
 ipcMain.handle('get-user-data-path', () => app.getPath('userData'));
 
+/** True when `filePath` stays inside the app's userData directory, symlinks included. */
+function isWithinUserData(filePath) {
+  if (typeof filePath !== 'string' || filePath.length === 0) return false;
+  const userDataRoot = path.resolve(app.getPath('userData'));
+  const lexical = path.resolve(filePath);
+  if (!PathGuards.isWithinDir(userDataRoot, lexical)) return false;
+  const canonical = PathGuards.canonicalPath(lexical, fs);
+  return Boolean(canonical) && PathGuards.isWithinDir(userDataRoot, canonical);
+}
+
 ipcMain.handle('read-text-file', async (_event, filePath) => {
-  // Reuse the same path validation as the existing read-file handler.
-  const safe = path.resolve(filePath);
-  if (!safe.startsWith(path.resolve(app.getPath('userData')))) {
+  if (!isWithinUserData(filePath)) {
     throw new Error('read-text-file: path outside userData is not allowed');
   }
+  const safe = PathGuards.canonicalPath(filePath, fs) || path.resolve(filePath);
   try {
+    const stats = fs.statSync(safe);
+    if (stats.size > MAX_FILE_SIZE) {
+      throw new Error(`File exceeds the ${MAX_FILE_SIZE_MB}MB size limit.`);
+    }
     return await fs.promises.readFile(safe, 'utf-8');
   } catch (err) {
     if (err.code === 'ENOENT') return null;
@@ -6891,11 +7083,15 @@ ipcMain.handle('read-text-file', async (_event, filePath) => {
 });
 
 ipcMain.handle('write-text-file', async (_event, { path: filePath, content }) => {
-  const safe = path.resolve(filePath);
-  if (!safe.startsWith(path.resolve(app.getPath('userData')))) {
+  if (!isWithinUserData(filePath)) {
     throw new Error('write-text-file: path outside userData is not allowed');
   }
-  await fs.promises.writeFile(safe, content, 'utf-8');
+  const text = typeof content === 'string' ? content : String(content ?? '');
+  if (Buffer.byteLength(text, 'utf8') > MAX_FILE_SIZE) {
+    throw new Error(`Content exceeds the ${MAX_FILE_SIZE_MB}MB size limit.`);
+  }
+  const safe = PathGuards.canonicalPath(filePath, fs) || path.resolve(filePath);
+  await fs.promises.writeFile(safe, text, 'utf-8');
 });
 ipcMain.handle('write-file', async (event, payload) => {
   if (!isMainWindowSender(event)) throw new Error('Unauthorized sender');
@@ -6903,10 +7099,14 @@ ipcMain.handle('write-file', async (event, payload) => {
   if (!validation.valid) {
     throw new Error(validation.error || 'Invalid file path');
   }
+  const text = typeof payload?.content === 'string' ? payload.content : String(payload?.content ?? '');
+  if (Buffer.byteLength(text, 'utf8') > MAX_FILE_SIZE) {
+    throw new Error(`Content exceeds the ${MAX_FILE_SIZE_MB}MB size limit.`);
+  }
   fs.mkdirSync(path.dirname(validation.resolved), {
     recursive: true,
   });
-  fs.writeFileSync(validation.resolved, payload?.content ?? '', 'utf-8');
+  fs.writeFileSync(validation.resolved, text, 'utf-8');
   return {
     path: validation.resolved,
   };

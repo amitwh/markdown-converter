@@ -9,9 +9,39 @@
  */
 
 const path = require('path');
+const os = require('os');
+const fs = require('fs');
 
 const ALLOWED_IMAGE_EXTENSIONS = new Set(['png', 'jpg', 'jpeg', 'gif', 'webp']);
 const ALLOWED_EXTERNAL_PROTOCOLS = new Set(['http:', 'https:', 'mailto:']);
+
+// Sensitive locations that must never be read/written through renderer IPC,
+// even if the renderer was compromised. Directories are matched on a path
+// boundary so `/etc-backup` is not confused with `/etc`.
+const BLOCKED_UNIX_PATHS = [
+  '/etc',
+  '/root',
+  '/proc',
+  '/sys',
+  '/dev',
+  '/boot',
+  '/System',
+  '/private/etc',
+  '/Library/Keychains',
+  '/var/root',
+  '/bin',
+  '/sbin',
+  '/usr/bin',
+  '/usr/sbin',
+];
+const BLOCKED_WINDOWS_PATHS = [
+  'C:\\Windows',
+  'C:\\Program Files',
+  'C:\\Program Files (x86)',
+  'C:\\ProgramData',
+  'C:\\System Volume Information',
+];
+const BLOCKED_HOME_DIRS = ['.ssh', '.gnupg', '.aws', '.kube', '.docker', '.config/gcloud'];
 
 /**
  * True when `ext` is an allowed image extension (case-insensitive).
@@ -76,12 +106,118 @@ function isAllowedExternalUrl(url) {
   return ALLOWED_EXTERNAL_PROTOCOLS.has(parsed.protocol);
 }
 
+/**
+ * Resolve symlinks on the longest existing prefix of `filePath`. The target
+ * itself may not exist yet (new files/directories), so we walk up to the
+ * nearest existing ancestor, canonicalise that, and re-append the tail.
+ * Falls back to the lexical absolute path on unexpected errors.
+ *
+ * @param {string} filePath
+ * @param {{ realpathSync?: Function }} [fsImpl]
+ * @returns {string|null}
+ */
+function canonicalPath(filePath, fsImpl = fs) {
+  if (typeof filePath !== 'string' || filePath.length === 0) return null;
+  if (filePath.includes('\0')) return null;
+  let lexical;
+  try {
+    lexical = path.resolve(filePath);
+  } catch {
+    return null;
+  }
+  if (!fsImpl || typeof fsImpl.realpathSync !== 'function') return lexical;
+  let current = lexical;
+  const tail = [];
+  for (;;) {
+    try {
+      const real = fsImpl.realpathSync(current);
+      return tail.length ? path.resolve(real, ...tail) : path.resolve(real);
+    } catch (err) {
+      const code = err && err.code;
+      if (code !== 'ENOENT' && code !== 'ENOTDIR') return lexical;
+      const parent = path.dirname(current);
+      if (parent === current) return lexical;
+      tail.unshift(path.basename(current));
+      current = parent;
+    }
+  }
+}
+
+function normalizeForCompare(p, platform) {
+  const resolved = path.resolve(p);
+  if (platform === 'win32') {
+    return resolved.replace(/\//g, '\\').replace(/\\+$/, '').toLowerCase();
+  }
+  return resolved.replace(/\/+$/, '');
+}
+
+function pathHasRoot(candidate, root, sep) {
+  if (!root) return false;
+  return candidate === root || candidate.startsWith(root + sep);
+}
+
+/**
+ * True when `resolvedPath` points at a blocked system or credential location.
+ * Accepts options for tests (`platform`, `homeDir`).
+ *
+ * @param {string} resolvedPath
+ * @param {{ platform?: string, homeDir?: string }} [options]
+ * @returns {boolean}
+ */
+function isBlockedPath(resolvedPath, options = {}) {
+  if (typeof resolvedPath !== 'string' || resolvedPath.length === 0) return true;
+  if (resolvedPath.includes('\0')) return true;
+  const platform = options.platform || process.platform;
+  const sep = platform === 'win32' ? '\\' : '/';
+  let candidate;
+  try {
+    candidate = normalizeForCompare(resolvedPath, platform);
+  } catch {
+    return true;
+  }
+  const roots =
+    platform === 'win32'
+      ? BLOCKED_WINDOWS_PATHS.map((p) => normalizeForCompare(p, platform))
+      : BLOCKED_UNIX_PATHS.map((p) => normalizeForCompare(p, platform));
+  if (roots.some((root) => pathHasRoot(candidate, root, sep))) return true;
+
+  const homeDir = options.homeDir !== undefined ? options.homeDir : os.homedir();
+  if (homeDir) {
+    for (const dir of BLOCKED_HOME_DIRS) {
+      const blocked = normalizeForCompare(path.join(homeDir, dir), platform);
+      if (pathHasRoot(candidate, blocked, sep)) return true;
+    }
+  }
+  return false;
+}
+
+/**
+ * True when `candidate` is strictly inside `baseDir` after lexical resolution
+ * (equivalent to path.relative without substring-prefix bypasses).
+ */
+function isWithinDir(baseDir, candidate) {
+  if (typeof baseDir !== 'string' || typeof candidate !== 'string') return false;
+  if (baseDir.includes('\0') || candidate.includes('\0')) return false;
+  try {
+    const rel = path.relative(path.resolve(baseDir), path.resolve(candidate));
+    return rel !== '' && rel !== '..' && !rel.startsWith(`..${path.sep}`) && !path.isAbsolute(rel);
+  } catch {
+    return false;
+  }
+}
+
 module.exports = {
   ALLOWED_IMAGE_EXTENSIONS,
   ALLOWED_EXTERNAL_PROTOCOLS,
+  BLOCKED_UNIX_PATHS,
+  BLOCKED_WINDOWS_PATHS,
+  BLOCKED_HOME_DIRS,
   isValidImageExt,
   normalizeImageExt,
   isValidTemplateName,
   safeJoinWithin,
   isAllowedExternalUrl,
+  canonicalPath,
+  isBlockedPath,
+  isWithinDir,
 };
