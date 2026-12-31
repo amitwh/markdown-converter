@@ -194,6 +194,15 @@ const ALLOWED_SEND_CHANNELS = [
   'get-vim-mode',
   'set-vim-mode',
 
+  // Editor sync-scroll + writing goal settings
+  'get-sync-preview-scroll',
+  'set-sync-preview-scroll',
+  'get-writing-goal',
+  'set-writing-goal',
+  'plantuml:remote-enabled',
+  'plantuml:set-remote-enabled',
+  'plantuml:render-remote',
+
   // PlantUML local rendering (optional CLI)
   'plantuml:available',
   'plantuml:render',
@@ -280,6 +289,8 @@ const ALLOWED_RECEIVE_CHANNELS = [
   'show-pdf-editor-dialog',
   'show-document-compare',
   'show-ai-slop-checker',
+  'show-lint-dialog',
+  'show-frontmatter-dialog',
 
   // Converter dialogs
   'show-image-converter',

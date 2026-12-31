@@ -15,6 +15,14 @@ body {
   display: none !important;
 }
 
+#writing-goal {
+  cursor: pointer;
+}
+#writing-goal.goal-reached {
+  color: #1a7a56;
+  font-weight: 600;
+}
+
 .find-options {
   display: flex;
   align-items: center;

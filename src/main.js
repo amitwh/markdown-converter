@@ -554,6 +554,15 @@ ipcMain.handle('set-sync-preview-scroll', (_event, enabled) => {
   store.set('syncPreviewScroll', enabled === true);
   return enabled === true;
 });
+ipcMain.handle('get-writing-goal', () => {
+  const value = Number(store.get('writingGoal', 0));
+  return Number.isFinite(value) && value > 0 ? Math.floor(value) : 0;
+});
+ipcMain.handle('set-writing-goal', (_event, goal) => {
+  const value = Math.max(0, Math.floor(Number(goal) || 0));
+  store.set('writingGoal', value);
+  return value;
+});
 ipcMain.handle('get-app-version', () => app.getVersion());
 ipcMain.handle('metadata:strip', async (event, { paths, dryRun } = {}) => {
   if (!isMainWindowSender(event)) throw new Error('Unauthorized sender');
@@ -1333,6 +1342,14 @@ function createMenu() {
               label: 'Version History',
               click: () => mainWindow.webContents.send('toggle-sidebar-panel', 'history'),
             },
+            {
+              label: 'Tags',
+              click: () => mainWindow.webContents.send('toggle-sidebar-panel', 'tags'),
+            },
+            {
+              label: 'Link Graph',
+              click: () => mainWindow.webContents.send('toggle-sidebar-panel', 'graph'),
+            },
           ],
         },
         {
@@ -1677,6 +1694,14 @@ function createMenu() {
         {
           label: 'AI Slop Checker…',
           click: () => mainWindow.webContents.send('show-ai-slop-checker'),
+        },
+        {
+          label: 'Markdown Lint…',
+          click: () => mainWindow.webContents.send('show-lint-dialog'),
+        },
+        {
+          label: 'Edit Front Matter…',
+          click: () => mainWindow.webContents.send('show-frontmatter-dialog'),
         },
         {
           label: 'Allow Remote PlantUML Rendering',

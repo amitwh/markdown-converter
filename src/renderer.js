@@ -488,6 +488,33 @@ function replacePreWithImage(pre, dataUrl) {
 // position with a short lock so the mirrored update from the other pane does
 // not bounce back and forth.
 let syncPreviewScrollEnabled = true;
+let writingGoal = 0;
+
+async function openWritingGoalDialog() {
+  const { showPromptDialog } = require('./renderer/prompt-dialog');
+  const answer = await showPromptDialog({
+    title: 'Writing Goal',
+    label: 'Target word count (0 to clear)',
+    defaultValue: writingGoal > 0 ? String(writingGoal) : '',
+    placeholder: 'e.g. 500',
+    confirmLabel: 'Set goal',
+  });
+  if (answer === null) return;
+  const value = Math.max(0, Math.floor(Number(answer.trim()) || 0));
+  try {
+    writingGoal = Number(await ipcRenderer.invoke('set-writing-goal', value)) || 0;
+  } catch {
+    writingGoal = value;
+  }
+  if (tabManager) tabManager.updateWordCount();
+  notifyUser(
+    writingGoal > 0
+      ? `Writing goal set to ${writingGoal.toLocaleString('en-IN')} words.`
+      : 'Writing goal cleared.',
+    'success'
+  );
+}
+
 function attachScrollSync(tab) {
   if (!tab || !tab.editorView || tab._scrollSyncAttached) return;
   const scroller = tab.editorView.scrollDOM;
@@ -1487,6 +1514,7 @@ class TabManager {
     const charEl = document.getElementById('char-count');
     const timeEl = document.getElementById('reading-time');
     const gradeEl = document.getElementById('grade-level');
+    const goalEl = document.getElementById('writing-goal');
     if (wordEl) wordEl.textContent = `Words: ${stats.wordCount}`;
     if (charEl) charEl.textContent = `Chars: ${chars}`;
     if (timeEl) {
@@ -1496,6 +1524,20 @@ class TabManager {
     if (gradeEl) {
       gradeEl.textContent =
         stats.fleschKincaidGrade === null ? 'Grade —' : `Grade ${stats.fleschKincaidGrade}`;
+    }
+    if (goalEl) {
+      if (writingGoal > 0) {
+        const reached = stats.wordCount >= writingGoal;
+        goalEl.textContent = `Goal: ${stats.wordCount}/${writingGoal}${reached ? ' ✓' : ''}`;
+        goalEl.classList.toggle('goal-reached', reached);
+        goalEl.title = reached
+          ? 'Writing goal reached — click to change'
+          : 'Writing goal in progress — click to change';
+      } else {
+        goalEl.textContent = 'Goal: —';
+        goalEl.classList.remove('goal-reached');
+        goalEl.title = 'Writing goal — click to set a word target';
+      }
     }
   }
   updateCursorPosition(view) {
@@ -3059,6 +3101,67 @@ document.addEventListener('DOMContentLoaded', async () => {
       }),
   });
 
+  // Knowledge panels — workspace tags and wiki-link graph (v5 M5.1/M5.2)
+  const loadKnowledgeWorkspaceFiles = async () => {
+    try {
+      const active = tabManager.tabs.get(tabManager.activeTabId);
+      const dir = active?.filePath ? getDeriveWorkspaceDir()(active.filePath) : null;
+      if (!dir) return [];
+      const listed = await ipcRenderer.invoke('quick-switcher:list-files', {
+        dir,
+        extensions: ['.md', '.markdown', '.mdx', '.txt'],
+      });
+      const entries = Array.isArray(listed) ? listed.slice(0, 250) : [];
+      const files = [];
+      for (let i = 0; i < entries.length; i += 20) {
+        const batch = await Promise.all(
+          entries.slice(i, i + 20).map(async (entry) => {
+            const filePath = typeof entry === 'string' ? entry : entry && entry.path;
+            if (!filePath) return null;
+            try {
+              const text = await ipcRenderer.invoke('read-file', filePath);
+              return typeof text === 'string' ? { path: filePath, text } : null;
+            } catch {
+              return null;
+            }
+          })
+        );
+        for (const file of batch) {
+          if (file) files.push(file);
+        }
+      }
+      return files;
+    } catch (error) {
+      console.warn('[workspace] knowledge file load failed:', error && error.message);
+      return [];
+    }
+  };
+  const { renderTagsPanel } = require('./sidebar/tags-panel');
+  const { renderGraphPanel } = require('./sidebar/graph-panel');
+  sidebarManager.registerPanel('tags', {
+    title: 'Tags',
+    icon: '<i data-lucide="tag"></i>',
+    render: (container) => {
+      renderTagsPanel(container, {
+        listWorkspaceFiles: loadKnowledgeWorkspaceFiles,
+        getActiveFilePath: () => tabManager.tabs.get(tabManager.activeTabId)?.filePath || null,
+        onOpenFile: (filePath) => ipcRenderer.send('open-file-path', filePath),
+        onInsertTag: (tag) => tabManager.insertAtCursor(`#${tag} `),
+      });
+    },
+  });
+  sidebarManager.registerPanel('graph', {
+    title: 'Link Graph',
+    icon: '<i data-lucide="share-2"></i>',
+    render: (container) => {
+      renderGraphPanel(container, {
+        listWorkspaceFiles: loadKnowledgeWorkspaceFiles,
+        getActiveFilePath: () => tabManager.tabs.get(tabManager.activeTabId)?.filePath || null,
+        onOpenFile: (filePath) => ipcRenderer.send('open-file-path', filePath),
+      });
+    },
+  });
+
   // Flowchart editing lives in the standalone window
   // (src/flowchart-generator.html + src/flowchart-editor/).
 
@@ -3425,6 +3528,23 @@ document.addEventListener('DOMContentLoaded', async () => {
     ipcRenderer.on('sync-preview-scroll-changed', (_event, enabled) => {
       syncPreviewScrollEnabled = enabled !== false;
     });
+    ipcRenderer
+      .invoke('get-writing-goal')
+      .then((goal) => {
+        writingGoal = Number(goal) || 0;
+        if (tabManager) tabManager.updateWordCount();
+      })
+      .catch(() => {});
+    const writingGoalEl = document.getElementById('writing-goal');
+    if (writingGoalEl) {
+      writingGoalEl.addEventListener('click', () => openWritingGoalDialog());
+      writingGoalEl.addEventListener('keydown', (event) => {
+        if (event.key === 'Enter' || event.key === ' ') {
+          event.preventDefault();
+          openWritingGoalDialog();
+        }
+      });
+    }
   } else {
     applyMonospaceClasses(null);
   }
@@ -4066,6 +4186,11 @@ document.addEventListener('DOMContentLoaded', async () => {
   commandPalette.register('Toggle Zen Mode', 'F11', () => zenMode.toggle());
   commandPalette.register('Writing Analytics', '', () => getShowAnalyticsModal()(tabManager));
   commandPalette.register('AI Slop Checker', '', () => openAiSlopChecker());
+  commandPalette.register('Markdown Lint', '', () => openLintDialog());
+  commandPalette.register('Edit Front Matter', '', () => openFrontmatterDialog());
+  commandPalette.register('Toggle Tags Panel', '', () => sidebarManager.togglePanel('tags'));
+  commandPalette.register('Toggle Link Graph Panel', '', () => sidebarManager.togglePanel('graph'));
+  commandPalette.register('Set Writing Goal', '', () => openWritingGoalDialog());
   commandPalette.register('Load Custom Preview CSS', '', triggerLoadCustomCSS);
   commandPalette.register('Clear Custom Preview CSS', '', triggerClearCustomCSS);
 
@@ -5744,6 +5869,74 @@ ipcRenderer.on('show-document-compare', () => {
 ipcRenderer.on('show-ai-slop-checker', () => {
   openAiSlopChecker();
 });
+
+// Show Markdown Lint Dialog (Tools > Markdown Lint…)
+ipcRenderer.on('show-lint-dialog', () => {
+  openLintDialog();
+});
+
+function openLintDialog() {
+  const tab = tabManager?.tabs.get(tabManager.activeTabId);
+  if (!tab || !tab.editorView || tab.type === 'pdf') {
+    notifyUser('Open a Markdown document first.', 'warning');
+    return;
+  }
+  const view = tab.editorView;
+  const { showLintDialog } = require('./renderer/lint-dialog');
+  showLintDialog({
+    getMarkdown: () => view.state.doc.toString(),
+    onJump: (issue) => {
+      const doc = view.state.doc;
+      const lineNumber = Math.min(Math.max(Number(issue?.line) || 1, 1), doc.lines);
+      const line = doc.line(lineNumber);
+      const columnOffset = Math.max(0, (Number(issue?.column) || 1) - 1);
+      const pos = Math.min(doc.length, line.from + Math.min(columnOffset, line.length));
+      view.dispatch({
+        selection: { anchor: pos },
+        effects: EditorView.scrollIntoView(pos, { y: 'center' }),
+      });
+      view.focus();
+    },
+    onReplaceDocument: (text) => {
+      view.dispatch({ changes: { from: 0, to: view.state.doc.length, insert: text } });
+      view.focus();
+    },
+    copyText: (text) => {
+      try {
+        require('electron').clipboard.writeText(text);
+        return Promise.resolve();
+      } catch (error) {
+        return Promise.reject(error);
+      }
+    },
+    notify: notifyUser,
+  });
+}
+window.openLintDialog = openLintDialog;
+
+// Show Front Matter editor dialog (Tools > Edit Front Matter…)
+ipcRenderer.on('show-frontmatter-dialog', () => {
+  openFrontmatterDialog();
+});
+
+function openFrontmatterDialog() {
+  const tab = tabManager?.tabs.get(tabManager.activeTabId);
+  if (!tab || !tab.editorView || tab.type === 'pdf') {
+    notifyUser('Open a Markdown document first.', 'warning');
+    return;
+  }
+  const view = tab.editorView;
+  const { showFrontmatterDialog } = require('./renderer/frontmatter-dialog');
+  showFrontmatterDialog({
+    getMarkdown: () => view.state.doc.toString(),
+    onReplaceDocument: (text) => {
+      view.dispatch({ changes: { from: 0, to: view.state.doc.length, insert: text } });
+      view.focus();
+    },
+    notify: notifyUser,
+  });
+}
+window.openFrontmatterDialog = openFrontmatterDialog;
 
 function openAiSlopChecker() {
   const tab = tabManager?.tabs.get(tabManager.activeTabId);

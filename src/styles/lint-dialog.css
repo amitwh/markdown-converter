@@ -1,0 +1,416 @@
+/**
+ * Markdown Lint dialog (src/renderer/lint-dialog.js) and the v5 Tags / Graph
+ * sidebar panels. Loaded after cams2-theme.css so the shared --modal-* /
+ * --cams-* tokens apply.
+ */
+
+body[data-app-theme] .lint-summary {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-bottom: 14px;
+  padding: 14px;
+  border: 1px solid var(--modal-border);
+  border-radius: var(--cams-radius-lg);
+  background: var(--modal-bg-2);
+}
+
+body[data-app-theme] .lint-summary-cards {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+body[data-app-theme] .lint-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px 10px;
+  border: 1px solid var(--modal-border);
+  border-radius: 999px;
+  font-family: var(--cams-font-sans);
+  font-size: 11.5px;
+  font-weight: 600;
+  line-height: 1.4;
+  white-space: nowrap;
+}
+
+body[data-app-theme] .lint-pill--error {
+  background: hsla(0, 84%, 60%, 0.12);
+  border-color: hsla(0, 84%, 60%, 0.32);
+  color: hsl(0, 70%, 35%);
+}
+
+body[data-app-theme] .lint-pill--warning {
+  background: hsla(45, 93%, 47%, 0.14);
+  border-color: hsla(38, 92%, 44%, 0.32);
+  color: hsl(32, 80%, 30%);
+}
+
+body[data-app-theme] .lint-pill--info {
+  background: hsla(199, 89%, 48%, 0.12);
+  border-color: hsla(199, 89%, 48%, 0.3);
+  color: hsl(205, 75%, 30%);
+}
+
+body[data-app-theme] .lint-stats {
+  margin: 0;
+  font-family: var(--cams-font-sans);
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--modal-muted);
+}
+
+body[data-app-theme] .lint-status {
+  margin-bottom: 12px;
+  padding: 9px 12px;
+  border: 1px solid var(--modal-border);
+  border-radius: var(--cams-radius-md);
+  background: var(--modal-bg-2);
+  font-family: var(--cams-font-sans);
+  font-size: 12.5px;
+  line-height: 1.45;
+  color: var(--modal-text);
+}
+
+body[data-app-theme] .lint-status--success {
+  background: hsla(160, 65%, 29%, 0.1);
+  border-color: hsla(160, 65%, 29%, 0.28);
+  color: hsl(160, 65%, 24%);
+}
+
+body[data-app-theme] .lint-status--error {
+  background: hsla(0, 84%, 60%, 0.1);
+  border-color: hsla(0, 84%, 60%, 0.32);
+  color: hsl(0, 70%, 35%);
+}
+
+body[data-app-theme] .lint-findings {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-height: 46vh;
+  overflow-y: auto;
+  padding-right: 2px;
+}
+
+body[data-app-theme] .lint-empty {
+  margin: 0;
+  padding: 20px 16px;
+  border: 1px dashed var(--modal-border);
+  border-radius: var(--cams-radius-lg);
+  background: var(--modal-bg-2);
+  color: var(--modal-muted);
+  font-family: var(--cams-font-sans);
+  font-size: 13px;
+  text-align: center;
+}
+
+body[data-app-theme] .lint-finding {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 11px 13px;
+  border: 1px solid var(--modal-border);
+  border-radius: var(--cams-radius-md);
+  background: var(--modal-bg);
+  cursor: pointer;
+  transition:
+    background 120ms ease,
+    border-color 120ms ease;
+}
+
+body[data-app-theme] .lint-finding:hover,
+body[data-app-theme] .lint-finding:focus-visible {
+  background: var(--modal-hover);
+  border-color: var(--modal-muted);
+}
+
+body[data-app-theme] .lint-finding-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+body[data-app-theme] .lint-rule {
+  font-family: var(--cams-font-sans);
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--modal-text);
+}
+
+body[data-app-theme] .lint-location {
+  margin-left: auto;
+  font-family: var(--cams-font-mono, monospace);
+  font-size: 11.5px;
+  color: var(--modal-muted);
+}
+
+body[data-app-theme] .lint-message {
+  margin: 0;
+  font-family: var(--cams-font-sans);
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--modal-muted);
+}
+
+body[data-app-theme] .lint-fix-btn {
+  align-self: flex-start;
+  min-height: 28px;
+  padding: 4px 10px;
+  font-size: 12px;
+}
+
+/* Tags + graph sidebar panels */
+.tags-panel .tags-filter {
+  margin-bottom: 10px;
+}
+
+.tags-panel .tags-filter-input {
+  width: 100%;
+  padding: 6px 8px;
+  border: 1px solid var(--border-color, #e3e3e3);
+  border-radius: 6px;
+  background: var(--bg-primary, #fff);
+  color: inherit;
+  font: inherit;
+  font-size: 12px;
+}
+
+.tags-panel .tags-list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.tags-panel .tags-item {
+  border: 1px solid var(--border-color, #e3e3e3);
+  border-radius: 6px;
+  padding: 4px 6px;
+}
+
+.tags-panel .tags-item-header {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.tags-panel .tags-tag-toggle {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  border: none;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+  padding: 3px 2px;
+  text-align: left;
+}
+
+.tags-panel .tags-tag-name {
+  font-weight: 600;
+}
+
+.tags-panel .tags-count {
+  color: var(--text-muted, #6b7280);
+  font-size: 11px;
+}
+
+.tags-panel .tags-file-list {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 4px 0 2px 6px;
+}
+
+.tags-panel .tags-file-item {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  border: none;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-size: 12px;
+  text-align: left;
+  padding: 3px 4px;
+  border-radius: 4px;
+  cursor: pointer;
+}
+
+.tags-panel .tags-file-item:hover {
+  background: var(--bg-tertiary, #f0f0f0);
+}
+
+.tags-panel .tags-file-path {
+  color: var(--text-muted, #6b7280);
+  font-size: 10.5px;
+  word-break: break-all;
+}
+
+.tags-panel .tags-current-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.tags-panel .tags-current-tag {
+  display: inline-flex;
+  padding: 2px 7px;
+  border: 1px solid var(--border-color, #e3e3e3);
+  border-radius: 999px;
+  font-size: 11px;
+  background: var(--bg-tertiary, #fafbfc);
+}
+
+.graph-panel .graph-svg {
+  display: block;
+  width: 100%;
+  height: auto;
+  border: 1px solid var(--border-color, #e3e3e3);
+  border-radius: 8px;
+  background: var(--bg-primary, #fff);
+}
+
+.graph-panel .graph-edge {
+  stroke: var(--border-color, #cbd5e1);
+  stroke-width: 1.2;
+}
+
+.graph-panel .graph-node {
+  fill: #e5461f;
+  cursor: pointer;
+  outline: none;
+}
+
+.graph-panel .graph-node:hover,
+.graph-panel .graph-node:focus-visible {
+  fill: #c93a18;
+}
+
+.graph-panel .graph-node-active {
+  fill: #0e9fd8;
+  stroke: #1c1917;
+  stroke-width: 1.5;
+}
+
+.graph-panel .graph-node-label {
+  font-size: 9px;
+  fill: #1c1917;
+  pointer-events: none;
+}
+
+.graph-panel .graph-node-list {
+  list-style: none;
+  margin: 8px 0 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  max-height: 140px;
+  overflow-y: auto;
+}
+
+.graph-panel .graph-node-link {
+  width: 100%;
+  text-align: left;
+  border: none;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-size: 12px;
+  padding: 3px 4px;
+  border-radius: 4px;
+  cursor: pointer;
+}
+
+.graph-panel .graph-node-link:hover {
+  background: var(--bg-tertiary, #f0f0f0);
+}
+
+.graph-panel .graph-unresolved-list {
+  margin: 4px 0 0;
+  padding-left: 16px;
+  font-size: 11px;
+  color: var(--text-muted, #6b7280);
+}
+
+/* Front Matter editor dialog */
+body[data-app-theme] .frontmatter-raw {
+  width: 100%;
+  min-height: 180px;
+  padding: 10px 12px;
+  border: 1px solid var(--modal-border);
+  border-radius: var(--cams-radius-md);
+  background: var(--modal-input);
+  color: var(--modal-text);
+  font-family: var(--cams-font-mono, monospace);
+  font-size: 12.5px;
+  line-height: 1.5;
+  resize: vertical;
+}
+
+body[data-app-theme] .frontmatter-status {
+  min-height: 18px;
+  margin: 6px 0;
+  font-family: var(--cams-font-sans);
+  font-size: 12px;
+  color: var(--modal-muted);
+  white-space: pre-line;
+}
+
+body[data-app-theme] .frontmatter-status--error {
+  color: hsl(0, 70%, 38%);
+}
+
+body[data-app-theme] .frontmatter-status--success {
+  color: hsl(160, 65%, 24%);
+}
+
+body[data-app-theme] .frontmatter-preview {
+  margin-top: 8px;
+  padding: 10px 12px;
+  border: 1px solid var(--modal-border);
+  border-radius: var(--cams-radius-md);
+  background: var(--modal-bg-2);
+  max-height: 180px;
+  overflow-y: auto;
+}
+
+body[data-app-theme] .frontmatter-preview-empty {
+  margin: 0;
+  font-size: 12px;
+  color: var(--modal-muted);
+}
+
+body[data-app-theme] .frontmatter-preview-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-family: var(--cams-font-sans);
+  font-size: 12px;
+}
+
+body[data-app-theme] .frontmatter-preview-table th,
+body[data-app-theme] .frontmatter-preview-table td {
+  padding: 4px 8px;
+  border-bottom: 1px solid var(--modal-border);
+  text-align: left;
+  vertical-align: top;
+  word-break: break-word;
+}
+
+body[data-app-theme] .frontmatter-preview-table th {
+  width: 32%;
+  font-weight: 600;
+  color: var(--modal-text);
+}
+
+body[data-app-theme] .frontmatter-preview-table td {
+  color: var(--modal-muted);
+  font-family: var(--cams-font-mono, monospace);
+}

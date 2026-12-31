@@ -133,6 +133,9 @@ class AiAssistantPlugin extends PluginAPI {
           getSelection: () => context.editor.getSelection() || '',
           statusInfo: this._statusInfo,
           onOpenSettings: () => this._openSettingsModal(),
+          loadConversations: () => this.context.settings.get('conversations'),
+          saveConversations: (conversations) =>
+            this.context.settings.set('conversations', conversations),
         });
       },
     });

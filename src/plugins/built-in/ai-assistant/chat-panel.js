@@ -1,13 +1,33 @@
 /**
  * AI Assistant chat sidebar panel.
  *
- * Renders a compact chat interface (message list, composer, status badge) and
- * wires it to the plugin's IPC-backed completion helper. All network work
- * happens in the main process; this file only manages conversation state
- * (history is kept in memory for the session, not persisted).
+ * Renders a compact chat interface (conversation switcher, message list,
+ * composer, status badge) and wires it to the plugin's IPC-backed completion
+ * helper. All network work happens in the main process; this file only manages
+ * conversation state.
+ *
+ * Conversations are kept in memory by default (a single in-session chat).
+ * When the host supplies `loadConversations` / `saveConversations` adapters the
+ * panel restores saved chats on mount and persists every change.
  *
  * @module AiChatPanel
  */
+
+const {
+  DEFAULT_TITLE,
+  createConversation,
+  deriveTitle,
+  normalizeConversations,
+  searchConversations,
+  upsertConversation,
+  deleteConversation,
+  renameConversation,
+  serializeConversations,
+} = require('./conversations');
+
+const NEW_CHAT_OPTION = '__new_chat__';
+const SETUP_NOTICE =
+  'Set up a provider first (OpenAI, Anthropic, or a local Ollama/LM Studio server) via the Setup button.';
 
 /** Simple HTML escape for all user/model text before insertion. */
 function esc(text) {
@@ -16,6 +36,21 @@ function esc(text) {
     .replace(/</g, '&lt;')
     .replace(/>/g, '&gt;')
     .replace(/"/g, '&quot;');
+}
+
+/** Project-convention display date (DD/MM/YYYY), or '' for invalid stamps. */
+function formatConversationDate(timestamp) {
+  if (typeof timestamp !== 'number' || !Number.isFinite(timestamp) || timestamp <= 0) return '';
+  const date = new Date(timestamp);
+  if (Number.isNaN(date.getTime())) return '';
+  return date.toLocaleDateString('en-GB');
+}
+
+/** Select-option label: title plus an optional DD/MM/YYYY date. */
+function conversationLabel(conversation) {
+  const title = conversation.title || deriveTitle(conversation.messages, DEFAULT_TITLE);
+  const date = formatConversationDate(conversation.updatedAt);
+  return date ? `${title} · ${date}` : title;
 }
 
 /**
@@ -28,6 +63,8 @@ function esc(text) {
  * @param {Function} deps.getSelection () => string — for "use selection"
  * @param {{provider:string, model:string, configured:boolean}} deps.statusInfo
  * @param {Function} deps.onOpenSettings () => void — jump to provider config
+ * @param {Function} [deps.loadConversations] () => Promise<Array>|Array
+ * @param {Function} [deps.saveConversations] (conversations) => Promise<void>|void
  */
 function renderChatPanel(container, deps) {
   container.replaceChildren();
@@ -39,6 +76,27 @@ function renderChatPanel(container, deps) {
       <div class="ai-chat-status">
         <span class="ai-chat-badge" data-role="badge"></span>
         <button class="ws-btn ws-btn-sm" data-role="settings" type="button">Setup…</button>
+      </div>
+      <div class="ai-chat-conversation-bar">
+        <div class="ai-chat-conversation-header"
+          style="display: flex; gap: 4px; align-items: center; margin-top: 8px;">
+          <select data-role="conversation-select" aria-label="Conversation"
+            style="flex: 1; min-width: 0;"></select>
+          <button class="ws-btn ws-btn-sm" data-role="new-chat" type="button">New</button>
+          <button class="ws-btn ws-btn-sm" data-role="rename-chat" type="button"
+            title="Rename conversation">Rename</button>
+          <button class="ws-btn ws-btn-sm" data-role="delete-chat" type="button"
+            title="Delete conversation">Delete</button>
+        </div>
+        <input data-role="conversation-search" type="search" placeholder="Search chats…"
+          aria-label="Search conversations"
+          style="width: 100%; box-sizing: border-box; margin-top: 6px;" />
+        <div class="ai-chat-rename-row hidden" data-role="rename-row" hidden
+          style="gap: 4px; align-items: center; margin-top: 4px;">
+          <input data-role="rename-input" type="text" aria-label="Conversation name" />
+          <button class="ws-btn ws-btn-sm" data-role="rename-save" type="button">Save</button>
+          <button class="ws-btn ws-btn-sm" data-role="rename-cancel" type="button">Cancel</button>
+        </div>
       </div>
       <div class="ai-chat-messages" data-role="messages" aria-live="polite"></div>
       <div class="ai-chat-composer">
@@ -67,12 +125,56 @@ function renderChatPanel(container, deps) {
   const useSelectionBtn = panel.querySelector('[data-role="use-selection"]');
   const clearBtn = panel.querySelector('[data-role="clear"]');
   const settingsBtn = panel.querySelector('[data-role="settings"]');
+  const conversationSelect = panel.querySelector('[data-role="conversation-select"]');
+  const newChatBtn = panel.querySelector('[data-role="new-chat"]');
+  const renameChatBtn = panel.querySelector('[data-role="rename-chat"]');
+  const deleteChatBtn = panel.querySelector('[data-role="delete-chat"]');
+  const searchInput = panel.querySelector('[data-role="conversation-search"]');
+  const renameRow = panel.querySelector('[data-role="rename-row"]');
+  const renameInput = panel.querySelector('[data-role="rename-input"]');
+  const renameSaveBtn = panel.querySelector('[data-role="rename-save"]');
+  const renameCancelBtn = panel.querySelector('[data-role="rename-cancel"]');
 
-  // --- Conversation state (session-scoped) ---------------------------------
-  const history = []; // {role: 'user'|'assistant', content}
-  let lastAssistantReply = '';
+  // --- Conversation state --------------------------------------------------
+  const initialConversation = createConversation();
+  let conversations = [initialConversation];
+  let activeId = initialConversation.id;
+  let searchQuery = '';
+  let stateVersion = 0;
   let busy = false;
+  let pendingConversationId = null;
+  let busyEl = null;
   let statusInfo = deps.statusInfo || { provider: '', model: '', configured: false };
+
+  function activeConversation() {
+    return conversations.find((conversation) => conversation.id === activeId) || null;
+  }
+
+  /** Mark a user-driven mutation (guards the async load against races). */
+  function touchState() {
+    stateVersion += 1;
+  }
+
+  /** Persist a normalized snapshot; failures never break the chat. */
+  function persist() {
+    if (typeof deps.saveConversations !== 'function') return;
+    try {
+      const result = deps.saveConversations(serializeConversations(conversations));
+      if (result && typeof result.catch === 'function') {
+        result.catch(() => {});
+      }
+    } catch {
+      // Persistence is best-effort: the chat stays usable in memory.
+    }
+  }
+
+  /** Bump updatedAt and derive a title while the conversation is still untitled. */
+  function syncConversationMeta(conversation) {
+    conversation.updatedAt = Date.now();
+    if (!conversation.title || conversation.title === DEFAULT_TITLE) {
+      conversation.title = deriveTitle(conversation.messages, DEFAULT_TITLE);
+    }
+  }
 
   function renderBadge() {
     const { provider, model, configured } = statusInfo;
@@ -87,6 +189,29 @@ function renderChatPanel(container, deps) {
     statusInfo =
       next && typeof next === 'object' ? next : { provider: '', model: '', configured: false };
     renderBadge();
+    renderMessages();
+  }
+
+  function renderConversationOptions() {
+    const active = activeConversation();
+    const listed = searchConversations(conversations, searchQuery);
+    // Keep the active chat visible even when it does not match the filter.
+    if (active && !listed.some((conversation) => conversation.id === active.id)) {
+      listed.unshift(active);
+    }
+
+    conversationSelect.replaceChildren();
+    const newOption = document.createElement('option');
+    newOption.value = NEW_CHAT_OPTION;
+    newOption.textContent = DEFAULT_TITLE;
+    conversationSelect.appendChild(newOption);
+    listed.forEach((conversation) => {
+      const option = document.createElement('option');
+      option.value = conversation.id;
+      option.textContent = conversationLabel(conversation);
+      conversationSelect.appendChild(option);
+    });
+    if (active) conversationSelect.value = active.id;
   }
 
   function appendMessage(role, text) {
@@ -108,22 +233,131 @@ function renderChatPanel(container, deps) {
     return item;
   }
 
+  function removeBusy() {
+    if (busyEl && busyEl.parentNode) busyEl.remove();
+    busyEl = null;
+  }
+
+  /** Repaint the active conversation; setup notices are display-only. */
+  function renderMessages() {
+    messagesEl.replaceChildren();
+    busyEl = null;
+    const conversation = activeConversation();
+    if (!conversation) return;
+    if (conversation.messages.length === 0) {
+      if (!statusInfo.configured) appendMessage('assistant', SETUP_NOTICE);
+    } else {
+      conversation.messages.forEach((message) => appendMessage(message.role, message.content));
+    }
+    if (busy && pendingConversationId === conversation.id) {
+      busyEl = appendBusy();
+    }
+  }
+
+  function closeRenameRow() {
+    renameRow.hidden = true;
+    renameRow.classList.add('hidden');
+  }
+
+  function openRenameRow() {
+    const conversation = activeConversation();
+    if (!conversation) return;
+    renameInput.value = conversation.title || DEFAULT_TITLE;
+    renameRow.hidden = false;
+    renameRow.classList.remove('hidden');
+    renameInput.focus();
+    if (typeof renameInput.select === 'function') renameInput.select();
+  }
+
+  function saveRename() {
+    const conversation = activeConversation();
+    if (!conversation) {
+      closeRenameRow();
+      return;
+    }
+    const title = renameInput.value.trim();
+    if (!title) {
+      closeRenameRow();
+      return;
+    }
+    conversations = renameConversation(conversations, conversation.id, title);
+    touchState();
+    persist();
+    closeRenameRow();
+    renderConversationOptions();
+  }
+
+  function createNewChat() {
+    const conversation = createConversation();
+    conversations = upsertConversation(conversations, conversation);
+    activeId = conversation.id;
+    closeRenameRow();
+    touchState();
+    persist();
+    renderConversationOptions();
+    renderMessages();
+    inputEl.focus();
+  }
+
+  function deleteActiveChat() {
+    if (!activeId) return;
+    conversations = deleteConversation(conversations, activeId);
+    if (conversations.length === 0) {
+      const fresh = createConversation();
+      conversations = [fresh];
+      activeId = fresh.id;
+    } else {
+      activeId = conversations[0].id;
+    }
+    closeRenameRow();
+    touchState();
+    persist();
+    renderConversationOptions();
+    renderMessages();
+  }
+
+  function switchConversation(id) {
+    if (!id || id === activeId) {
+      renderConversationOptions();
+      return;
+    }
+    if (!conversations.some((conversation) => conversation.id === id)) {
+      renderConversationOptions();
+      return;
+    }
+    // Conversation objects are the single source of truth: the outgoing chat's
+    // messages are already stored and persisted, so switching only repaints.
+    activeId = id;
+    closeRenameRow();
+    renderConversationOptions();
+    renderMessages();
+    inputEl.focus();
+  }
+
   async function send() {
     const text = inputEl.value.trim();
     if (!text || busy || !statusInfo.configured) return;
+    const conversation = activeConversation();
+    if (!conversation) return;
 
+    const convId = conversation.id;
     busy = true;
+    pendingConversationId = convId;
     renderBadge();
     inputEl.value = '';
-    appendMessage('user', text);
-    history.push({ role: 'user', content: text });
-    const busyEl = appendBusy();
+    conversation.messages.push({ role: 'user', content: text });
+    syncConversationMeta(conversation);
+    conversations = upsertConversation(conversations, conversation);
+    touchState();
+    persist();
+    renderConversationOptions();
+    renderMessages();
 
     try {
       // Keep a rolling window of the last 12 turns so long chats don't grow
       // request payloads unboundedly.
-      const window = history.slice(-12);
-      const result = await deps.complete({ messages: window });
+      const windowMessages = conversation.messages.slice(-12);
+      const result = await deps.complete({ messages: windowMessages });
       if (result && result.error) {
         throw new Error(result.error);
       }
@@ -131,14 +365,30 @@ function renderChatPanel(container, deps) {
       if (!content.trim()) {
         throw new Error('AI provider returned an empty response.');
       }
-      lastAssistantReply = content;
-      history.push({ role: 'assistant', content });
-      appendMessage('assistant', content);
+      const target = conversations.find((entry) => entry.id === convId);
+      if (target) {
+        target.messages.push({ role: 'assistant', content });
+        target.updatedAt = Date.now();
+        conversations = upsertConversation(conversations, target);
+        persist();
+        if (activeId === convId) {
+          removeBusy();
+          appendMessage('assistant', content);
+        }
+        renderConversationOptions();
+      } else if (activeId === convId) {
+        removeBusy();
+      }
     } catch (error) {
-      appendMessage('assistant', `Error: ${error.message || 'request failed'}`);
+      const target = conversations.find((entry) => entry.id === convId);
+      if (target && activeId === convId) {
+        removeBusy();
+        appendMessage('assistant', `Error: ${error.message || 'request failed'}`);
+      }
     } finally {
-      busyEl.remove();
       busy = false;
+      pendingConversationId = null;
+      removeBusy();
       renderBadge();
       inputEl.focus();
     }
@@ -158,24 +408,82 @@ function renderChatPanel(container, deps) {
     inputEl.focus();
   });
   insertLastBtn.addEventListener('click', () => {
-    if (lastAssistantReply) deps.insertAtCursor(lastAssistantReply);
+    const conversation = activeConversation();
+    if (!conversation) return;
+    const lastReply = [...conversation.messages]
+      .reverse()
+      .find((message) => message.role === 'assistant');
+    if (lastReply && lastReply.content) deps.insertAtCursor(lastReply.content);
   });
   clearBtn.addEventListener('click', () => {
-    history.length = 0;
-    lastAssistantReply = '';
-    messagesEl.replaceChildren();
+    const conversation = activeConversation();
+    if (!conversation) return;
+    conversation.messages = [];
+    conversation.title = DEFAULT_TITLE;
+    conversation.updatedAt = Date.now();
+    conversations = upsertConversation(conversations, conversation);
+    touchState();
+    persist();
+    closeRenameRow();
+    renderConversationOptions();
+    renderMessages();
   });
   settingsBtn.addEventListener('click', () => deps.onOpenSettings());
 
+  conversationSelect.addEventListener('change', () => {
+    const value = conversationSelect.value;
+    if (value === NEW_CHAT_OPTION) {
+      createNewChat();
+      return;
+    }
+    switchConversation(value);
+  });
+  newChatBtn.addEventListener('click', createNewChat);
+  renameChatBtn.addEventListener('click', openRenameRow);
+  deleteChatBtn.addEventListener('click', deleteActiveChat);
+  searchInput.addEventListener('input', () => {
+    searchQuery = searchInput.value || '';
+    renderConversationOptions();
+  });
+  renameSaveBtn.addEventListener('click', saveRename);
+  renameCancelBtn.addEventListener('click', closeRenameRow);
+  renameInput.addEventListener('keydown', (event) => {
+    if (event.key === 'Enter') {
+      event.preventDefault();
+      saveRename();
+    } else if (event.key === 'Escape') {
+      event.preventDefault();
+      closeRenameRow();
+    }
+  });
+
   renderBadge();
-  if (!statusInfo.configured) {
-    appendMessage(
-      'assistant',
-      'Set up a provider first (OpenAI, Anthropic, or a local Ollama/LM Studio server) via the Setup button.'
-    );
+  renderConversationOptions();
+  renderMessages();
+
+  if (typeof deps.loadConversations === 'function') {
+    const startVersion = stateVersion;
+    try {
+      Promise.resolve(deps.loadConversations())
+        .then((saved) => {
+          if (stateVersion !== startVersion) return;
+          const loaded = normalizeConversations(saved);
+          if (!loaded.length) return;
+          conversations = loaded;
+          activeId = conversations[0].id;
+          closeRenameRow();
+          renderConversationOptions();
+          renderMessages();
+        })
+        .catch(() => {
+          // Keep the fresh in-memory conversation when loading fails.
+        });
+    } catch {
+      // Keep the fresh in-memory conversation when loading throws synchronously.
+    }
   }
 
   return { updateStatus, renderBadge };
 }
 
-module.exports = { renderChatPanel };
+module.exports = { renderChatPanel, NEW_CHAT_OPTION };
