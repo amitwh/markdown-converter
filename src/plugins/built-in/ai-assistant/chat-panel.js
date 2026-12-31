@@ -72,13 +72,21 @@ function renderChatPanel(container, deps) {
   const history = []; // {role: 'user'|'assistant', content}
   let lastAssistantReply = '';
   let busy = false;
+  let statusInfo = deps.statusInfo || { provider: '', model: '', configured: false };
 
   function renderBadge() {
-    const { provider, model, configured } = deps.statusInfo;
+    const { provider, model, configured } = statusInfo;
     badge.textContent = configured ? `${provider} · ${model}` : 'Not configured';
     badge.classList.toggle('ai-chat-badge-ok', Boolean(configured));
     badge.classList.toggle('ai-chat-badge-off', !configured);
     sendBtn.disabled = !configured || busy;
+  }
+
+  /** Replace the cached provider status and repaint the badge/send gate. */
+  function updateStatus(next) {
+    statusInfo =
+      next && typeof next === 'object' ? next : { provider: '', model: '', configured: false };
+    renderBadge();
   }
 
   function appendMessage(role, text) {
@@ -102,7 +110,7 @@ function renderChatPanel(container, deps) {
 
   async function send() {
     const text = inputEl.value.trim();
-    if (!text || busy || !deps.statusInfo.configured) return;
+    if (!text || busy || !statusInfo.configured) return;
 
     busy = true;
     renderBadge();
@@ -115,7 +123,14 @@ function renderChatPanel(container, deps) {
       // Keep a rolling window of the last 12 turns so long chats don't grow
       // request payloads unboundedly.
       const window = history.slice(-12);
-      const { content } = await deps.complete({ messages: window });
+      const result = await deps.complete({ messages: window });
+      if (result && result.error) {
+        throw new Error(result.error);
+      }
+      const content = result && typeof result.content === 'string' ? result.content : '';
+      if (!content.trim()) {
+        throw new Error('AI provider returned an empty response.');
+      }
       lastAssistantReply = content;
       history.push({ role: 'assistant', content });
       appendMessage('assistant', content);
@@ -153,12 +168,14 @@ function renderChatPanel(container, deps) {
   settingsBtn.addEventListener('click', () => deps.onOpenSettings());
 
   renderBadge();
-  if (!deps.statusInfo.configured) {
+  if (!statusInfo.configured) {
     appendMessage(
       'assistant',
       'Set up a provider first (OpenAI, Anthropic, or a local Ollama/LM Studio server) via the Setup button.'
     );
   }
+
+  return { updateStatus, renderBadge };
 }
 
 module.exports = { renderChatPanel };

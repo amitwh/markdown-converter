@@ -106,11 +106,14 @@ async function renderHistoryPanel(container, deps) {
       </div>`;
 
     item.querySelector('[data-action="restore"]').addEventListener('click', async () => {
-      if (
-        !confirm(
-          'Replace the editor content with this version? (Your current text is snapped first.)'
-        )
-      ) {
+      const { showConfirmDialog } = require('../renderer/prompt-dialog');
+      const confirmed = await showConfirmDialog({
+        title: 'Restore this version?',
+        message:
+          'Replace the editor content with this version? (Your current text is snapped first.)',
+        confirmLabel: 'Restore',
+      });
+      if (!confirmed) {
         return;
       }
       // Guard rail: snapshot the live content before overwriting it

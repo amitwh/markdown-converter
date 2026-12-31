@@ -21,7 +21,7 @@
  */
 
 const { ipcRenderer } = require('electron');
-const { showPromptDialog } = require('./prompt-dialog');
+const { showPromptDialog, showConfirmDialog } = require('./prompt-dialog');
 
 // localStorage key of the pre-4.x renderer-only "export profiles" that the
 // preset system replaced; consumed once by importLegacyProfiles().
@@ -417,7 +417,16 @@ async function saveCurrentAsPreset() {
 async function deleteExportPreset(presetId) {
   const preset = currentPresets.find((candidate) => candidate.id === presetId);
   const label = preset ? preset.name : 'this preset';
-  if (!window.confirm(`Are you sure you want to delete the preset "${label}"?`)) return;
+  if (
+    !(await showConfirmDialog({
+      title: 'Delete export preset?',
+      message: `Are you sure you want to delete the preset "${label}"?`,
+      confirmLabel: 'Delete',
+      danger: true,
+    }))
+  ) {
+    return;
+  }
   try {
     const presets = await ipcRenderer.invoke('delete-export-preset', presetId);
     currentPresets = Array.isArray(presets) ? presets : currentPresets;

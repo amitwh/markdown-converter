@@ -33,10 +33,23 @@ describe('AiProviders', () => {
     it('does not require an API key for local providers', () => {
       expect(() => resolveSettings({ provider: 'lmstudio' })).not.toThrow();
       expect(() => resolveSettings({ provider: 'ollama' })).not.toThrow();
-      // Self-hosted Anthropic-compatible proxies may front their own auth
+      // Self-hosted *-compatible proxies may front their own auth
       expect(() =>
         resolveSettings({ provider: 'anthropic-compatible', baseUrl: 'http://localhost:4000' })
       ).not.toThrow();
+      expect(() =>
+        resolveSettings({
+          provider: 'openai-compatible',
+          baseUrl: 'http://localhost:4000',
+          model: 'llama3.1',
+        })
+      ).not.toThrow();
+    });
+
+    it('requires a model for openai-compatible when no default exists', () => {
+      expect(() =>
+        resolveSettings({ provider: 'openai-compatible', baseUrl: 'http://localhost:4000' })
+      ).toThrow(/model name/i);
     });
 
     it('requires an API key for remote providers', () => {
@@ -86,6 +99,38 @@ describe('AiProviders', () => {
       expect(init.headers.Authorization).toBe('Bearer sk-test');
       const body = JSON.parse(init.body);
       expect(body.messages[0].role).toBe('user');
+    });
+
+    it('appends /v1 once for bare openai-compatible base URLs and works keyless', async () => {
+      const fetchImpl = okFetch({ choices: [{ message: { content: 'local ok' } }] });
+      const result = await complete(
+        {
+          provider: 'openai-compatible',
+          baseUrl: 'http://localhost:4000',
+          model: 'llama3.1',
+          messages,
+        },
+        { fetchImpl }
+      );
+
+      expect(result.content).toBe('local ok');
+      const [url, init] = fetchImpl.mock.calls[0];
+      expect(url).toBe('http://localhost:4000/v1/chat/completions');
+      expect(init.headers.Authorization).toBeUndefined();
+    });
+
+    it('does not double /v1 when an openai-compatible base already ends with it', async () => {
+      const fetchImpl = okFetch({ choices: [{ message: { content: 'ok' } }] });
+      await complete(
+        {
+          provider: 'openai-compatible',
+          baseUrl: 'http://localhost:4000/v1/',
+          model: 'llama3.1',
+          messages,
+        },
+        { fetchImpl }
+      );
+      expect(fetchImpl.mock.calls[0][0]).toBe('http://localhost:4000/v1/chat/completions');
     });
 
     it('prepends the system prompt as a system message for OpenAI-style providers', async () => {

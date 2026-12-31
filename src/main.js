@@ -288,7 +288,10 @@ const store = {
     try {
       const data = fs.readFileSync(settingsPath, 'utf-8');
       const settings = JSON.parse(data);
-      return settings[key] || defaultValue;
+      // Preserve stored falsy values (false, 0, empty string) instead of
+      // treating them as "missing" — otherwise persisted toggles such as
+      // monospaceLigatures / stripMetadataOnExport / temperature never stick.
+      return settings[key] !== undefined ? settings[key] : defaultValue;
     } catch {
       return defaultValue;
     }
@@ -524,7 +527,7 @@ ipcMain.handle('set-monospace-settings', (_event, partial) => {
   }
   return {
     monospaceFont: store.get('monospaceFont', 'jetbrains-mono'),
-    monospaceLigatures: store.get('monospaceLigatures', true),
+    monospaceLigatures: store.get('monospaceLigatures', false) === true,
   };
 });
 

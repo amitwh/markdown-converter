@@ -25,6 +25,62 @@ const { PluginAPI } = require('../../../plugins/plugin-api');
 const { renderChatPanel } = require('./chat-panel');
 const { buildTaskPrompt, buildProofreadPrompt, parseProofreadIssues } = require('./prompts');
 
+// Mirrors src/main/AiProviders.js PROVIDER_DEFAULTS + UI hints. The modal uses
+// this to show provider-appropriate placeholders and validation; the main
+// process still resolves defaults at request time when fields are left blank.
+const PROVIDER_ORDER = [
+  'openai',
+  'anthropic',
+  'ollama',
+  'lmstudio',
+  'openai-compatible',
+  'anthropic-compatible',
+];
+const PROVIDER_META = {
+  openai: {
+    label: 'OpenAI',
+    defaultBaseUrl: 'https://api.openai.com/v1',
+    defaultModel: 'gpt-4o-mini',
+    requiresKey: true,
+    requiresBaseUrl: false,
+  },
+  anthropic: {
+    label: 'Anthropic',
+    defaultBaseUrl: 'https://api.anthropic.com',
+    defaultModel: 'claude-sonnet-5-6',
+    requiresKey: true,
+    requiresBaseUrl: false,
+  },
+  ollama: {
+    label: 'Ollama (local)',
+    defaultBaseUrl: 'http://localhost:11434/v1',
+    defaultModel: 'llama3.1',
+    requiresKey: false,
+    requiresBaseUrl: false,
+  },
+  lmstudio: {
+    label: 'LM Studio (local)',
+    defaultBaseUrl: 'http://localhost:1234/v1',
+    defaultModel: 'local-model',
+    requiresKey: false,
+    requiresBaseUrl: false,
+  },
+  'openai-compatible': {
+    label: 'OpenAI-compatible…',
+    defaultBaseUrl: 'http://localhost:4000/v1',
+    defaultModel: '',
+    requiresKey: false,
+    requiresBaseUrl: true,
+  },
+  'anthropic-compatible': {
+    label: 'Anthropic-compatible…',
+    defaultBaseUrl: 'http://localhost:4000',
+    defaultModel: 'claude-sonnet-5-6',
+    requiresKey: false,
+    requiresBaseUrl: true,
+  },
+};
+
 class AiAssistantPlugin extends PluginAPI {
   init(context) {
     this.context = context;
@@ -32,6 +88,7 @@ class AiAssistantPlugin extends PluginAPI {
     // Cached provider status; refreshed from main whenever settings change
     this._statusInfo = { provider: '', model: '', configured: false };
     this._settingsModalOpen = false;
+    this._chatPanel = null;
 
     this._refreshStatus();
 
@@ -52,6 +109,10 @@ class AiAssistantPlugin extends PluginAPI {
     } catch {
       this._statusInfo = { provider: '', model: '', configured: false };
     }
+    if (this._chatPanel && typeof this._chatPanel.updateStatus === 'function') {
+      this._chatPanel.updateStatus(this._statusInfo);
+    }
+    return this._statusInfo;
   }
 
   _registerSidebar(context) {
@@ -65,14 +126,15 @@ class AiAssistantPlugin extends PluginAPI {
         <path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9z"></path>
         <path d="M19 15l.9 2.1L22 18l-2.1.9L19 21l-.9-2.1L16 18l2.1-.9z"></path>
       </svg>`,
-      render: (container) =>
-        renderChatPanel(container, {
+      render: (container) => {
+        this._chatPanel = renderChatPanel(container, {
           complete: (request) => this._complete(request),
           insertAtCursor: (text) => context.editor.insertAtCursor(text),
           getSelection: () => context.editor.getSelection() || '',
           statusInfo: this._statusInfo,
           onOpenSettings: () => this._openSettingsModal(),
-        }),
+        });
+      },
     });
   }
 
@@ -262,7 +324,11 @@ class AiAssistantPlugin extends PluginAPI {
     if (!this._statusInfo.configured) {
       throw new Error('AI Assistant is not configured (see AI Chat → Setup)');
     }
-    return this.context.ipc.invoke('ai-assistant:complete', request);
+    const response = await this.context.ipc.invoke('ai-assistant:complete', request);
+    if (response && response.error) {
+      throw new Error(response.error);
+    }
+    return response;
   }
 
   /**
@@ -282,29 +348,24 @@ class AiAssistantPlugin extends PluginAPI {
     overlay.className = 'ai-settings-overlay';
     overlay.setAttribute('role', 'dialog');
     overlay.setAttribute('aria-modal', 'true');
+    overlay.setAttribute('aria-labelledby', 'ai-settings-title');
+    const optionsHtml = [
+      '<option value="" disabled>Choose a provider…</option>',
+      ...PROVIDER_ORDER.map((id) => `<option value="${id}">${PROVIDER_META[id].label}</option>`),
+    ].join('');
     overlay.innerHTML = `
       <div class="ai-settings-dialog">
-        <h3>AI Assistant Settings</h3>
+        <h3 id="ai-settings-title">AI Assistant Settings</h3>
         <label>Provider
-          <select data-role="provider">
-            <option value="ollama">Ollama (local)</option>
-            <option value="lmstudio">LM Studio (local)</option>
-            <option value="openai">OpenAI</option>
-            <option value="anthropic">Anthropic</option>
-            <option value="openai-compatible">OpenAI-compatible…</option>
-            <option value="anthropic-compatible">Anthropic-compatible…</option>
-          </select>
+          <select data-role="provider">${optionsHtml}</select>
         </label>
         <label>Model <input data-role="model" type="text" placeholder="e.g. llama3.1, gpt-4o-mini" /></label>
         <label>Base URL
-          <input
-            data-role="baseUrl"
-            type="text"
-            placeholder="Required for …-compatible providers, e.g. http://localhost:4000"
-          />
+          <input data-role="baseUrl" type="text" placeholder="Optional provider override" />
         </label>
-        <label>API Key <input data-role="apiKey" type="password" placeholder="(not needed for local providers)" /></label>
+        <label>API Key <input data-role="apiKey" type="password" placeholder="Not required for local providers" /></label>
         <label>Temperature <input data-role="temperature" type="number" min="0" max="2" step="0.1" /></label>
+        <p class="ai-settings-error hidden" data-role="error" role="alert"></p>
         <p class="ai-settings-note">Settings are stored locally in settings.json. API keys never leave this machine.</p>
         <div class="ai-settings-actions">
           <button data-role="cancel" type="button" class="btn btn-secondary">Cancel</button>
@@ -329,33 +390,155 @@ class AiAssistantPlugin extends PluginAPI {
     });
 
     const $ = (role) => overlay.querySelector(`[data-role="${role}"]`);
+    const providerSelect = $('provider');
+    const modelInput = $('model');
+    const baseUrlInput = $('baseUrl');
+    const apiKeyInput = $('apiKey');
+    const temperatureInput = $('temperature');
+    const errorEl = $('error');
+    const saveBtn = $('save');
+    const cancelBtn = $('cancel');
+    const fields = [providerSelect, modelInput, baseUrlInput, apiKeyInput, temperatureInput];
 
-    // Pre-fill from current settings
+    const showError = (message) => {
+      errorEl.textContent = message || '';
+      errorEl.classList.toggle('hidden', !message);
+    };
+    const clearError = () => showError('');
+
+    const updateProviderFields = ({ resetValues = false } = {}) => {
+      const meta = PROVIDER_META[providerSelect.value];
+      if (resetValues) {
+        modelInput.value = '';
+        baseUrlInput.value = '';
+        apiKeyInput.value = '';
+      }
+      if (!meta) {
+        modelInput.placeholder = 'e.g. llama3.1, gpt-4o-mini';
+        baseUrlInput.placeholder = 'Optional provider override';
+        apiKeyInput.placeholder = 'Not required for local providers';
+        return;
+      }
+      modelInput.placeholder = meta.defaultModel
+        ? `Default: ${meta.defaultModel}`
+        : 'Required, e.g. llama3.1';
+      baseUrlInput.placeholder = meta.requiresBaseUrl
+        ? `Required, e.g. ${meta.defaultBaseUrl}`
+        : `Optional override (default: ${meta.defaultBaseUrl})`;
+      apiKeyInput.placeholder = meta.requiresKey
+        ? 'Required for this provider'
+        : 'Not required for this provider';
+    };
+
+    providerSelect.addEventListener('change', () => {
+      clearError();
+      // Provider-specific values from a previous provider (e.g. LM Studio's
+      // localhost base URL or local model) must not carry over silently.
+      updateProviderFields({ resetValues: true });
+      providerSelect.focus();
+    });
+    fields.forEach((field) => field.addEventListener('input', clearError));
+
+    const collectSettings = () => {
+      const provider = providerSelect.value;
+      const meta = PROVIDER_META[provider];
+      if (!meta) return { error: 'Choose a provider.' };
+      const model = modelInput.value.trim();
+      const baseUrl = baseUrlInput.value.trim();
+      const apiKey = apiKeyInput.value.trim();
+      if (meta.requiresKey && !apiKey) {
+        return { error: `${meta.label} needs an API key.` };
+      }
+      if (meta.requiresBaseUrl && !baseUrl) {
+        return { error: `${meta.label} needs a base URL.` };
+      }
+      if (baseUrl && !/^https?:\/\//i.test(baseUrl)) {
+        return { error: 'Base URL must start with http:// or https://.' };
+      }
+      if (!model && !meta.defaultModel) {
+        return { error: `${meta.label} needs a model name.` };
+      }
+      let temperature = 0.7;
+      const rawTemp = temperatureInput.value.trim();
+      if (rawTemp !== '') {
+        const parsed = Number(rawTemp);
+        if (!Number.isFinite(parsed) || parsed < 0 || parsed > 2) {
+          return { error: 'Temperature must be between 0 and 2.' };
+        }
+        temperature = parsed;
+      }
+      return { values: { provider, model, baseUrl, apiKey, temperature } };
+    };
+
+    // Disable editing/saving until the async prefill finishes so a fast click
+    // cannot race the prefill and snap the provider back to the old value.
+    let loaded = false;
+    let saving = false;
+    fields.forEach((field) => {
+      field.disabled = true;
+    });
+    saveBtn.disabled = true;
+    updateProviderFields();
+
     Promise.all([
       this.context.settings.get('provider'),
       this.context.settings.get('model'),
       this.context.settings.get('baseUrl'),
       this.context.settings.get('apiKey'),
       this.context.settings.get('temperature'),
-    ]).then(([provider, model, baseUrl, apiKey, temperature]) => {
-      if (provider) $('provider').value = provider;
-      if (model) $('model').value = model;
-      if (baseUrl) $('baseUrl').value = baseUrl;
-      if (apiKey) $('apiKey').value = apiKey;
-      if (temperature !== undefined && temperature !== null) {
-        $('temperature').value = temperature;
-      }
-    });
+    ])
+      .then(([provider, model, baseUrl, apiKey, temperature]) => {
+        if (!overlay.isConnected) return;
+        if (provider && PROVIDER_META[provider]) {
+          providerSelect.value = provider;
+        }
+        if (model) modelInput.value = model;
+        if (baseUrl) baseUrlInput.value = baseUrl;
+        if (apiKey) apiKeyInput.value = apiKey;
+        if (temperature !== undefined && temperature !== null && temperature !== '') {
+          temperatureInput.value = temperature;
+        }
+        updateProviderFields();
+      })
+      .catch(() => {})
+      .finally(() => {
+        if (!overlay.isConnected) return;
+        loaded = true;
+        fields.forEach((field) => {
+          field.disabled = false;
+        });
+        saveBtn.disabled = false;
+        providerSelect.focus();
+      });
 
-    $('cancel').addEventListener('click', close);
-    $('save').addEventListener('click', async () => {
-      await this.context.settings.set('provider', $('provider').value);
-      await this.context.settings.set('model', $('model').value.trim());
-      await this.context.settings.set('baseUrl', $('baseUrl').value.trim());
-      await this.context.settings.set('apiKey', $('apiKey').value.trim());
-      await this.context.settings.set('temperature', parseFloat($('temperature').value) || 0.7);
-      await this._refreshStatus();
-      close();
+    cancelBtn.addEventListener('click', close);
+    saveBtn.addEventListener('click', async () => {
+      if (!loaded || saving) return;
+      const collected = collectSettings();
+      if (collected.error) {
+        showError(collected.error);
+        return;
+      }
+      saving = true;
+      saveBtn.disabled = true;
+      clearError();
+      try {
+        const { provider, model, baseUrl, apiKey, temperature } = collected.values;
+        // Sequential writes: the main store is a read-modify-write JSON file.
+        await this.context.settings.set('provider', provider);
+        await this.context.settings.set('model', model);
+        await this.context.settings.set('baseUrl', baseUrl);
+        await this.context.settings.set('apiKey', apiKey);
+        await this.context.settings.set('temperature', temperature);
+        await this._refreshStatus();
+        close();
+      } catch (error) {
+        saving = false;
+        saveBtn.disabled = false;
+        showError(
+          `Could not save settings: ${error && error.message ? error.message : 'unknown error'}`
+        );
+      }
     });
 
     document.body.appendChild(overlay);

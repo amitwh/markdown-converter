@@ -900,6 +900,23 @@ body[class*='dark'] .outline-footer {
   color: var(--text-muted, #9ca3af);
   margin: 0;
 }
+.ai-settings-error {
+  margin: 0;
+  padding: 7px 9px;
+  border-radius: 6px;
+  background: rgba(220, 38, 38, 0.1);
+  border: 1px solid rgba(220, 38, 38, 0.3);
+  color: #b91c1c;
+  font-size: 12px;
+}
+.ai-settings-error.hidden {
+  display: none;
+}
+.ai-settings-dialog input:disabled,
+.ai-settings-dialog select:disabled {
+  opacity: 0.55;
+  cursor: wait;
+}
 .ai-settings-actions {
   display: flex;
   justify-content: flex-end;

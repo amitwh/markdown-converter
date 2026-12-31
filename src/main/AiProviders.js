@@ -33,11 +33,11 @@ const DEFAULT_TIMEOUT_MS = 120000;
 // Sensible defaults per provider; every field is overridable via settings.
 const PROVIDER_DEFAULTS = {
   openai: { baseUrl: 'https://api.openai.com/v1', defaultModel: 'gpt-4o-mini' },
-  anthropic: { baseUrl: 'https://api.anthropic.com', defaultModel: 'claude-3-5-sonnet-latest' },
+  anthropic: { baseUrl: 'https://api.anthropic.com', defaultModel: 'claude-sonnet-5-6' },
   ollama: { baseUrl: 'http://localhost:11434/v1', defaultModel: 'llama3.1' },
   lmstudio: { baseUrl: 'http://localhost:1234/v1', defaultModel: 'local-model' },
   'openai-compatible': { baseUrl: '', defaultModel: '' },
-  'anthropic-compatible': { baseUrl: '', defaultModel: 'claude-3-5-sonnet-latest' },
+  'anthropic-compatible': { baseUrl: '', defaultModel: 'claude-sonnet-5-6' },
 };
 
 /** Provider ids that speak the OpenAI chat-completions schema. */
@@ -83,6 +83,7 @@ function resolveSettings({
     requireKey &&
     provider !== 'ollama' &&
     provider !== 'lmstudio' &&
+    provider !== 'openai-compatible' &&
     provider !== 'anthropic-compatible';
   if (needsKey && !apiKey) {
     throw new AiProviderError(
@@ -97,13 +98,32 @@ function resolveSettings({
     throw new AiProviderError(`Invalid API base URL for provider "${provider}".`, 'bad_base_url');
   }
 
+  const resolvedModel = model || defaults.defaultModel;
+  if (!resolvedModel) {
+    throw new AiProviderError(
+      `The "${provider}" provider needs a model name. Add one in AI Assistant settings.`,
+      'missing_model'
+    );
+  }
+
   return {
     provider,
     baseUrl: resolvedBase,
     apiKey: apiKey || '',
-    model: model || defaults.defaultModel,
+    model: resolvedModel,
     temperature: typeof temperature === 'number' ? Math.max(0, Math.min(2, temperature)) : 0.7,
   };
+}
+
+/**
+ * Build the OpenAI-compatible chat-completions URL. Bases that already end in
+ * `/v1` are used as-is; bare hosts (e.g. `http://localhost:4000`) get `/v1`
+ * appended so the common proxy convention works without extra config.
+ * @param {string} baseUrl normalized base URL without trailing slash
+ * @returns {string}
+ */
+function buildOpenAiChatUrl(baseUrl) {
+  return /\/v1$/i.test(baseUrl) ? `${baseUrl}/chat/completions` : `${baseUrl}/v1/chat/completions`;
 }
 
 /**
@@ -126,7 +146,7 @@ async function callOpenAiStyle(settings, { system, messages }, fetchImpl, timeou
     // Local servers accept (and ignore) bearer keys; harmless to send always
     if (settings.apiKey) headers.Authorization = `Bearer ${settings.apiKey}`;
 
-    const response = await fetchImpl(`${settings.baseUrl}/chat/completions`, {
+    const response = await fetchImpl(buildOpenAiChatUrl(settings.baseUrl), {
       method: 'POST',
       headers,
       body: JSON.stringify(body),
@@ -299,6 +319,27 @@ async function* completeStream(request, options = {}) {
   yield* streamAnthropic(settings, request, fetchImpl, timeoutMs, options.signal);
 }
 
+/**
+ * Detect whether a streaming response is a real SSE stream or a plain JSON
+ * response (some OpenAI-compatible servers ignore `stream: true`).
+ */
+function isEventStreamResponse(response) {
+  const canReadStream = Boolean(
+    response && response.body && typeof response.body.getReader === 'function'
+  );
+  let contentType = '';
+  try {
+    if (response && response.headers && typeof response.headers.get === 'function') {
+      contentType = String(response.headers.get('content-type') || '').toLowerCase();
+    }
+  } catch {
+    contentType = '';
+  }
+  if (!canReadStream) return false;
+  if (contentType && !contentType.includes('text/event-stream')) return false;
+  return true;
+}
+
 async function* streamOpenAiStyle(settings, request, fetchImpl, timeoutMs, callerSignal) {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
@@ -313,23 +354,17 @@ async function* streamOpenAiStyle(settings, request, fetchImpl, timeoutMs, calle
       temperature: settings.temperature,
       stream: true,
       messages: [
-        ...(settings ? [{ role: 'system', content: settings.system || request.system }] : []),
+        ...(request.system ? [{ role: 'system', content: request.system }] : []),
         ...request.messages.map((m) => ({ role: m.role, content: m.content })),
       ],
     };
     const headers = { 'Content-Type': 'application/json' };
     if (settings.apiKey) headers.Authorization = `Bearer ${settings.apiKey}`;
 
-    const response = await fetchImpl(`${settings.baseUrl}/chat/completions`, {
+    const response = await fetchImpl(buildOpenAiChatUrl(settings.baseUrl), {
       method: 'POST',
       headers,
-      body: JSON.stringify({
-        ...body,
-        messages: [
-          ...(request.system ? [{ role: 'system', content: request.system }] : []),
-          ...request.messages.map((m) => ({ role: m.role, content: m.content })),
-        ],
-      }),
+      body: JSON.stringify(body),
       signal: controller.signal,
     });
     if (!response.ok) {
@@ -337,6 +372,19 @@ async function* streamOpenAiStyle(settings, request, fetchImpl, timeoutMs, calle
         `AI request failed (HTTP ${response.status}). Check the model name, API key, and base URL.`,
         `http_${response.status}`
       );
+    }
+    if (!isEventStreamResponse(response)) {
+      // Endpoint ignored stream:true and returned one JSON completion.
+      const data = await response.json();
+      const text = data?.choices?.[0]?.message?.content;
+      if (typeof text !== 'string') {
+        throw new AiProviderError(
+          'AI provider returned an unexpected response shape.',
+          'bad_response'
+        );
+      }
+      if (text) yield text;
+      return;
     }
     yield* parseSseStream(response, (data) => {
       try {
@@ -392,6 +440,23 @@ async function* streamAnthropic(settings, request, fetchImpl, timeoutMs, callerS
         `AI request failed (HTTP ${response.status}). Check the model name, API key, and base URL.`,
         `http_${response.status}`
       );
+    }
+    if (!isEventStreamResponse(response)) {
+      const data = await response.json();
+      const text = Array.isArray(data?.content)
+        ? data.content
+            .filter((b) => b.type === 'text')
+            .map((b) => b.text)
+            .join('')
+        : '';
+      if (!text) {
+        throw new AiProviderError(
+          'AI provider returned an unexpected response shape.',
+          'bad_response'
+        );
+      }
+      yield text;
+      return;
     }
     // Anthropic SSE uses event: content_block_delta + data: {delta:{text}}
     yield* parseSseStream(response, (data) => {

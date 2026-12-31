@@ -102,6 +102,27 @@ function createInlineAiController(deps) {
     return true;
   }
 
+  /**
+   * Subscribe to a main-process stream channel. Uses the aiAssist namespace
+   * helpers when present (preload + main-window fallback), otherwise the
+   * generic `on` bridge. Normalises the callback payload so both
+   * `(payload)` wrappers and raw `(event, payload)` listeners work.
+   */
+  function subscribeStream(kind, channel, handler) {
+    const methodName = kind === 'chunk' ? 'onChunk' : kind === 'done' ? 'onDone' : 'onError';
+    const deliver = (first, second) => handler(second !== undefined ? second : first);
+    const ns = electronAPI.aiAssist;
+    if (ns && typeof ns[methodName] === 'function') {
+      const off = ns[methodName]((a, b) => deliver(a, b));
+      return typeof off === 'function' ? off : () => {};
+    }
+    if (typeof electronAPI.on === 'function') {
+      const off = electronAPI.on(channel, (a, b) => deliver(a, b));
+      return typeof off === 'function' ? off : () => {};
+    }
+    return () => {};
+  }
+
   async function runAssist(action, selectionText) {
     const view = getEditorView();
     if (!view) return;
@@ -117,13 +138,35 @@ function createInlineAiController(deps) {
     // First-use confirmation — only on the first action of the session,
     // and only when the renderer supplied a confirmFirstUse callback.
     if (!firstUseConfirmed && typeof confirmFirstUse === 'function') {
-      const providerLabel =
-        typeof getProviderLabel === 'function' ? getProviderLabel() : 'your configured AI provider';
-      const ok = confirmFirstUse({
-        providerLabel,
-        selectionLength: selectionText.length,
-        action,
-      });
+      let providerLabel = 'your configured AI provider';
+      if (typeof getProviderLabel === 'function') {
+        try {
+          const candidate = getProviderLabel();
+          const resolved =
+            candidate && typeof candidate.then === 'function' ? await candidate : candidate;
+          if (resolved) providerLabel = String(resolved);
+        } catch {
+          // keep the generic label
+        }
+      }
+      let confirmResult;
+      try {
+        confirmResult = confirmFirstUse({
+          providerLabel,
+          selectionLength: selectionText.length,
+          action,
+        });
+      } catch {
+        confirmResult = false;
+      }
+      let ok = confirmResult;
+      if (ok && typeof ok.then === 'function') {
+        try {
+          ok = await ok;
+        } catch {
+          ok = false;
+        }
+      }
       if (!ok) {
         ensurePopover().setState('error', {
           message: 'Cancelled — first-use confirmation declined.',
@@ -147,7 +190,7 @@ function createInlineAiController(deps) {
     activeRequestId = requestId;
     let accumulated = '';
 
-    const offChunk = electronAPI.on('ai-assist-stream:chunk', (_e, payload) => {
+    const offChunk = subscribeStream('chunk', 'ai-assist-stream:chunk', (payload) => {
       if (!payload || payload.requestId !== activeRequestId) return;
       accumulated += payload.chunk || '';
       view.dispatch({
@@ -155,20 +198,24 @@ function createInlineAiController(deps) {
         selection: { anchor: insertAt + accumulated.length },
       });
     });
-    const offDone = electronAPI.on('ai-assist-stream:done', (_e, payload) => {
+    const offDone = subscribeStream('done', 'ai-assist-stream:done', (payload) => {
       if (!payload || payload.requestId !== activeRequestId) return;
       finalizeSuccess(view, insertAt, accumulated, selectionText);
     });
-    const offError = electronAPI.on('ai-assist-stream:error', (_e, payload) => {
+    const offError = subscribeStream('error', 'ai-assist-stream:error', (payload) => {
       if (!payload || payload.requestId !== activeRequestId) return;
       finalizeError(view, insertAt, accumulated, selectionText, payload.message);
     });
     unsubscribers.push(offChunk, offDone, offError);
 
-    electronAPI.aiAssist.start(requestId, {
-      system: prompt.system,
-      messages: prompt.messages,
-    });
+    try {
+      electronAPI.aiAssist.start(requestId, {
+        system: prompt.system,
+        messages: prompt.messages,
+      });
+    } catch (err) {
+      finalizeError(view, insertAt, accumulated, selectionText, err && err.message);
+    }
   }
 
   function finalizeSuccess(view, insertAt, accumulated, selectionText) {
@@ -206,7 +253,11 @@ function createInlineAiController(deps) {
   }
 
   function cancelActive({ silent = false } = {}) {
-    if (activeRequestId) {
+    if (
+      activeRequestId &&
+      electronAPI.aiAssist &&
+      typeof electronAPI.aiAssist.cancel === 'function'
+    ) {
       electronAPI.aiAssist.cancel(activeRequestId);
     }
     cleanupListeners();

@@ -6,7 +6,11 @@
  */
 
 require('../src/utils/ModalManager'); // sets window.ModalManager
-const { showFormDialog, showPromptDialog } = require('../src/renderer/prompt-dialog');
+const {
+  showFormDialog,
+  showPromptDialog,
+  showConfirmDialog,
+} = require('../src/renderer/prompt-dialog');
 
 const flush = () => new Promise((resolve) => setTimeout(resolve, 0));
 
@@ -203,5 +207,47 @@ describe('showPromptDialog', () => {
     await flush();
     expect(results).toEqual(['once']);
     expect(currentModal()).toBeNull();
+  });
+});
+
+describe('showConfirmDialog', () => {
+  test('renders message and resolves true on confirm', async () => {
+    const promise = showConfirmDialog({
+      title: 'Delete preset?',
+      message: 'This cannot be undone.',
+      confirmLabel: 'Delete',
+      cancelLabel: 'Keep',
+      danger: true,
+    });
+    const modal = currentModal();
+    expect(modal.querySelector('.modal-header h3').textContent).toBe('Delete preset?');
+    expect(modal.querySelector('.confirm-dialog-message').textContent).toBe(
+      'This cannot be undone.'
+    );
+    expect(secondaryButton(modal).textContent).toBe('Keep');
+    const primary = primaryButton(modal);
+    expect(primary.textContent).toBe('Delete');
+    expect(primary.classList.contains('btn-danger')).toBe(true);
+
+    primary.click();
+    await expect(promise).resolves.toBe(true);
+    expect(currentModal()).toBeNull();
+  });
+
+  test('resolves false when cancelled', async () => {
+    const promise = showConfirmDialog({ title: 'Run?', message: 'Side effects' });
+    secondaryButton(currentModal()).click();
+    await expect(promise).resolves.toBe(false);
+    expect(currentModal()).toBeNull();
+  });
+
+  test('resolves false on Escape and backdrop click', async () => {
+    const first = showConfirmDialog({ title: 'One' });
+    dispatchKey(document, 'Escape');
+    await expect(first).resolves.toBe(false);
+
+    const second = showConfirmDialog({ title: 'Two' });
+    currentModal().querySelector('.modal-backdrop').click();
+    await expect(second).resolves.toBe(false);
   });
 });
