@@ -108,6 +108,7 @@
     "ws": "^8.23.4",
     "tar": "^8.2.3",
     "parse5": "^8.1.1",
+    "js-yaml": "^4.3.3",
     "minimatch": "^11.0.31",
     "glob": "^15.0.20",
     "@electron/asar": {
@@ -122,6 +123,9 @@
     },
     "rimraf": {
       "glob": "^7.2.3"
+    },
+    "@istanbuljs/load-nyc-config": {
+      "js-yaml": "^3.15.3"
     }
   },
   "allowScripts": {
