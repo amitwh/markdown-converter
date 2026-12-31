@@ -3099,6 +3099,23 @@ document.addEventListener('DOMContentLoaded', async () => {
           save: (docPath, content, label) =>
             ipcRenderer.invoke('version-history:save', { docPath, content, label }),
           delete: (docPath, id) => ipcRenderer.invoke('version-history:delete', { docPath, id }),
+          prune: (docPath, keep) =>
+            ipcRenderer.invoke('version-history:prune', { docPath, keep }),
+          usage: (docPath) => ipcRenderer.invoke('version-history:usage', { docPath }),
+          export: (docPath, id) => ipcRenderer.invoke('version-history:export', { docPath, id }),
+        },
+        exportSnapshotFile: async (filename, content) => {
+          const result = await ipcRenderer.invoke('save-text-file', {
+            content,
+            defaultName: filename,
+            title: 'Export Version Snapshot',
+            filters: [
+              { name: 'Markdown', extensions: ['md', 'markdown'] },
+              { name: 'All Files', extensions: ['*'] },
+            ],
+          });
+          if (result && result.canceled) return false;
+          return true;
         },
       }),
   });
@@ -3244,9 +3261,58 @@ document.addEventListener('DOMContentLoaded', async () => {
   window.renameActiveNote = renameActiveNote;
   ipcRenderer.on('show-rename-note-dialog', () => renameActiveNote());
 
+  const trashCurrentFile = async () => {
+    const tab = tabManager?.tabs.get(tabManager.activeTabId);
+    if (!tab || tab.type === 'pdf' || !tab.filePath) {
+      notifyUser('Open a saved Markdown document first.', 'warning');
+      return;
+    }
+    const pathUtil = require('path');
+    const { showConfirmDialog } = require('./renderer/prompt-dialog');
+    const confirmed = await showConfirmDialog({
+      title: 'Move file to Trash?',
+      message:
+        `Move "${pathUtil.basename(tab.filePath)}" to Trash? ` +
+        'You can restore it later from the Trash panel.',
+      confirmLabel: 'Move to Trash',
+    });
+    if (!confirmed) return;
+    try {
+      await ipcRenderer.invoke('trash:move', { path: tab.filePath });
+    } catch (error) {
+      notifyUser(
+        `Could not move file to Trash: ${error && error.message ? error.message : 'unknown error'}`,
+        'error'
+      );
+      return;
+    }
+    tab.isDirty = false;
+    await tabManager.closeTab(tab.id);
+    if (sidebarManager.panelContent?._refreshTrashPanel) {
+      sidebarManager.panelContent._refreshTrashPanel();
+    }
+    notifyUser(`Moved "${pathUtil.basename(tab.filePath)}" to Trash.`, 'success');
+  };
+  window.trashCurrentFile = trashCurrentFile;
+  ipcRenderer.on('trash-current-file', () => trashCurrentFile());
+
   const { renderTagsPanel } = require('./sidebar/tags-panel');
   const { renderGraphPanel } = require('./sidebar/graph-panel');
   const { renderInsightsPanel } = require('./sidebar/insights-panel');
+  const { renderTrashPanel } = require('./sidebar/trash-panel');
+  sidebarManager.registerPanel('trash', {
+    title: 'Trash',
+    icon: '<i data-lucide="trash-2"></i>',
+    render: (container) => {
+      renderTrashPanel(container, {
+        listTrash: () => ipcRenderer.invoke('trash:list'),
+        restoreTrash: (id) => ipcRenderer.invoke('trash:restore', { id }),
+        purgeTrash: (id) => ipcRenderer.invoke('trash:purge', { id }),
+        emptyTrash: () => ipcRenderer.invoke('trash:empty'),
+        notify: notifyUser,
+      });
+    },
+  });
   sidebarManager.registerPanel('insights', {
     title: 'Document Insights',
     icon: '<i data-lucide="file-search"></i>',
@@ -3532,6 +3598,49 @@ document.addEventListener('DOMContentLoaded', async () => {
   const loader = new PluginLoader([builtInDir]);
   const discovered = loader.discoverPlugins();
   discovered.forEach((p) => pluginRegistry.register(p));
+
+  const openPluginManagerDialog = () => {
+    const { showPluginManagerDialog } = require('./renderer/plugin-manager-dialog');
+    showPluginManagerDialog({
+      getPlugins: () =>
+        pluginRegistry.getAll().map((plugin) => ({
+          id: plugin.id,
+          name: plugin.name,
+          version: plugin.version,
+          description: plugin.description,
+          manifest: plugin.manifest,
+          active: true,
+        })),
+      getPluginSettings: async (pluginId) => {
+        const plugin = pluginRegistry.getPlugin(pluginId);
+        const defs =
+          plugin && plugin.manifest && Array.isArray(plugin.manifest.settings)
+            ? plugin.manifest.settings
+            : [];
+        const values = {};
+        for (const def of defs) {
+          if (!def || !def.key) continue;
+          try {
+            values[def.key] = await ipcRenderer.invoke(
+              'plugin-settings:get',
+              `plugins.${pluginId}.${def.key}`
+            );
+          } catch {
+            // ignore unreadable setting
+          }
+        }
+        return values;
+      },
+      savePluginSetting: (pluginId, key, value) =>
+        ipcRenderer.invoke('plugin-settings:set', {
+          key: `plugins.${pluginId}.${key}`,
+          value,
+        }),
+      notify: notifyUser,
+    });
+  };
+  window.openPluginManagerDialog = openPluginManagerDialog;
+  ipcRenderer.on('show-plugin-manager', () => openPluginManagerDialog());
 
   // Plugin panels request programmatic opening via the shared event bus
   // (e.g. the AI Chat command). Expand the named sidebar panel in response.
@@ -4329,6 +4438,9 @@ document.addEventListener('DOMContentLoaded', async () => {
   commandPalette.register('Toggle Document Insights Panel', '', () =>
     sidebarManager.togglePanel('insights')
   );
+  commandPalette.register('Toggle Trash Panel', '', () => sidebarManager.togglePanel('trash'));
+  commandPalette.register('Move Current File to Trash…', '', () => trashCurrentFile());
+  commandPalette.register('Plugin Manager…', '', () => openPluginManagerDialog());
   commandPalette.register('Load Custom Preview CSS', '', triggerLoadCustomCSS);
   commandPalette.register('Clear Custom Preview CSS', '', triggerClearCustomCSS);
 

@@ -136,6 +136,47 @@ class AiAssistantPlugin extends PluginAPI {
           loadConversations: () => this.context.settings.get('conversations'),
           saveConversations: (conversations) =>
             this.context.settings.set('conversations', conversations),
+          getDocuments: async () => {
+            const documents = [];
+            const pathUtil = require('path');
+            const activeContent = this.context.editor.getContent() || '';
+            const activePath = this.context.editor.getCurrentFilePath();
+            if (activeContent.trim()) {
+              documents.push({
+                path: activePath || 'current-document.md',
+                title: activePath ? pathUtil.basename(activePath) : 'Current Document',
+                text: activeContent,
+              });
+            }
+            if (activePath) {
+              try {
+                const listed = await this.context.ipc.invoke('quick-switcher:list-files', {
+                  dir: pathUtil.dirname(activePath),
+                  extensions: ['.md', '.markdown', '.txt'],
+                });
+                const entries = Array.isArray(listed) ? listed.slice(0, 80) : [];
+                for (const item of entries) {
+                  const filePath = typeof item === 'string' ? item : item && item.path;
+                  if (!filePath || filePath === activePath) continue;
+                  try {
+                    const text = await this.context.ipc.invoke('read-file', filePath);
+                    if (typeof text === 'string' && text.trim()) {
+                      documents.push({
+                        path: filePath,
+                        title: (item && item.name) || pathUtil.basename(filePath),
+                        text,
+                      });
+                    }
+                  } catch {
+                    // unreadable workspace file — skip
+                  }
+                }
+              } catch {
+                // workspace listing unavailable — active document only
+              }
+            }
+            return documents;
+          },
         });
       },
     });

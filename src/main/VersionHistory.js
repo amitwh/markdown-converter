@@ -44,6 +44,59 @@ function isValidVersionId(id) {
 }
 
 /**
+ * Clamp a keep count to a non-negative integer.
+ * Non-numeric values fall back to the default; negatives become 0.
+ */
+function clampKeep(keep, fallback = DEFAULT_MAX_KEEP) {
+  const n = Number(keep);
+  if (!Number.isFinite(n)) return fallback;
+  return Math.max(0, Math.floor(n));
+}
+
+/**
+ * Drop entries beyond `keep` (newest-first metadata) and unlink their blobs.
+ * Mutates `meta.versions` in place.
+ */
+function pruneEntries({ dir, meta, keep, fs, pathUtil }) {
+  const versions = Array.isArray(meta.versions) ? meta.versions : [];
+  const kept = versions.slice(0, keep);
+  const removedEntries = versions.slice(keep);
+  for (const entry of removedEntries) {
+    if (!entry || !isValidVersionId(entry.id)) continue;
+    try {
+      fs.unlinkSync(pathUtil.join(dir, `${entry.id}.md`));
+    } catch {
+      /* already gone */
+    }
+  }
+  meta.versions = kept;
+  return { removed: removedEntries.length, kept: kept.length };
+}
+
+/** Normalize a filename component; never yields a path separator. */
+function sanitizePart(value, fallback) {
+  const cleaned = String(value ?? '')
+    .trim()
+    .replace(/[^a-zA-Z0-9._-]+/g, '-')
+    .replace(/-+/g, '-')
+    .replace(/^[-.]+|[-.]+$/g, '');
+  return cleaned || fallback;
+}
+
+/** Basename without its extension, using the injected path utility when present. */
+function docBaseName(docPath, pathUtil) {
+  if (pathUtil && typeof pathUtil.basename === 'function') {
+    const base = pathUtil.basename(String(docPath));
+    const ext = typeof pathUtil.extname === 'function' ? pathUtil.extname(base) : '';
+    return ext ? base.slice(0, -ext.length) : base;
+  }
+  return String(docPath)
+    .split(/[\\/]/)
+    .pop()
+    .replace(/\.[^.]+$/, '');
+}
+
+/**
  * Snapshot one version of a document.
  *
  * @param {object} args
@@ -78,19 +131,11 @@ function saveVersion({ docPath, content, label = 'auto-save', maxKeep = DEFAULT_
 
   const entry = { id, createdAt, label, wordCount };
   meta.versions.unshift(entry);
-  // Prune oldest beyond maxKeep (entries are newest-first)
-  if (meta.versions.length > maxKeep) {
-    for (const removed of meta.versions.slice(maxKeep)) {
-      try {
-        fs.unlinkSync(pathUtil.join(dir, `${removed.id}.md`));
-      } catch {
-        /* already gone */
-      }
-    }
-    meta.versions = meta.versions.slice(0, maxKeep);
-  }
-
+  // Write the blob first so pruning with maxKeep=0 cannot leave an orphan.
   fs.writeFileSync(pathUtil.join(dir, `${id}.md`), String(content ?? ''), 'utf-8');
+  // Prune oldest beyond maxKeep (entries are newest-first)
+  pruneEntries({ dir, meta, keep: clampKeep(maxKeep, Infinity), fs, pathUtil });
+
   fs.writeFileSync(metaPath, JSON.stringify(meta, null, 2), 'utf-8');
   return entry;
 }
@@ -148,6 +193,95 @@ function deleteVersion({ docPath, id, io }) {
   return true;
 }
 
+/**
+ * Prune a document's history down to the newest `keep` versions.
+ * Deletes the older `.md` blobs and rewrites meta.json.
+ *
+ * @param {object} args
+ * @param {string} args.docPath Absolute path of the document
+ * @param {number} [args.keep=DEFAULT_MAX_KEEP] Versions to keep (clamped to >= 0 int)
+ * @param {object} args.io { rootDir, fs, pathUtil, crypto }
+ * @returns {{removed: number, kept: number, versions: Array<object>}}
+ */
+function pruneVersions({ docPath, keep = DEFAULT_MAX_KEEP, io } = {}) {
+  if (typeof docPath !== 'string' || !docPath || !io) {
+    return { removed: 0, kept: 0, versions: [] };
+  }
+  const { rootDir, fs, pathUtil, crypto = defaultCrypto() } = io;
+  const dir = pathUtil.join(rootDir, folderFor(docPath, pathUtil, crypto));
+  const metaPath = pathUtil.join(dir, 'meta.json');
+  let meta;
+  try {
+    meta = JSON.parse(fs.readFileSync(metaPath, 'utf-8'));
+  } catch {
+    return { removed: 0, kept: 0, versions: [] };
+  }
+  if (!Array.isArray(meta.versions)) meta.versions = [];
+
+  const { removed, kept } = pruneEntries({
+    dir,
+    meta,
+    keep: clampKeep(keep, DEFAULT_MAX_KEEP),
+    fs,
+    pathUtil,
+  });
+  if (removed > 0) {
+    fs.writeFileSync(metaPath, JSON.stringify(meta, null, 2), 'utf-8');
+  }
+  return { removed, kept, versions: meta.versions };
+}
+
+/**
+ * Report blob sizes for a document's versions.
+ *
+ * @param {object} args
+ * @param {string} args.docPath
+ * @param {object} args.io
+ * @returns {{count: number, totalBytes: number, versions: Array<{id: string, bytes: number}>}}
+ */
+function storageUsage({ docPath, io } = {}) {
+  if (typeof docPath !== 'string' || !docPath || !io) {
+    return { count: 0, totalBytes: 0, versions: [] };
+  }
+  const { rootDir, fs, pathUtil, crypto = defaultCrypto() } = io;
+  const dir = pathUtil.join(rootDir, folderFor(docPath, pathUtil, crypto));
+  const versions = listVersions({ docPath, io }).map((version) => {
+    let bytes = 0;
+    try {
+      const stat = fs.statSync(pathUtil.join(dir, `${version.id}.md`));
+      bytes = Number(stat?.size) || 0;
+    } catch {
+      /* missing blob counts as 0 bytes */
+    }
+    return { id: version.id, bytes };
+  });
+  const totalBytes = versions.reduce((sum, v) => sum + v.bytes, 0);
+  return { count: versions.length, totalBytes, versions };
+}
+
+/**
+ * Export one version as a standalone Markdown file payload.
+ * Filename shape: `<doc-base>--<label>--<id>.md` (sanitized).
+ *
+ * @param {object} args
+ * @param {string} args.docPath
+ * @param {string} args.id
+ * @param {object} args.io
+ * @returns {{id, filename, content, label, createdAt}}
+ */
+function exportVersion({ docPath, id, io } = {}) {
+  if (typeof docPath !== 'string' || !docPath) throw new Error('Invalid document path');
+  if (!isValidVersionId(id)) throw new Error('Invalid version id');
+  if (!io) throw new Error('Missing IO');
+  const meta = listVersions({ docPath, io }).find((v) => v.id === id);
+  if (!meta) throw new Error('Version not found');
+  const content = readVersion({ docPath, id, io });
+  const base = sanitizePart(docBaseName(docPath, io.pathUtil), 'document');
+  const label = meta.label ?? 'version';
+  const filename = `${base}--${sanitizePart(label, 'version')}--${id}.md`;
+  return { id, filename, content, label, createdAt: meta.createdAt ?? null };
+}
+
 module.exports = {
   DEFAULT_MAX_KEEP,
   saveVersion,
@@ -157,4 +291,7 @@ module.exports = {
   newVersionId,
   isValidVersionId,
   folderFor,
+  pruneVersions,
+  storageUsage,
+  exportVersion,
 };

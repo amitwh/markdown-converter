@@ -145,6 +145,11 @@ const ALLOWED_SEND_CHANNELS = [
   'read-file',
   'write-file',
   'delete-file',
+  'trash:list',
+  'trash:move',
+  'trash:restore',
+  'trash:purge',
+  'trash:empty',
   'ensure-directory',
   'path-exists',
   'is-directory',
@@ -225,6 +230,9 @@ const ALLOWED_SEND_CHANNELS = [
   'version-history:read',
   'version-history:save',
   'version-history:delete',
+  'version-history:prune',
+  'version-history:usage',
+  'version-history:export',
 
   // Autosave + crash-recovery buffer
   'autosave:write',
@@ -295,6 +303,8 @@ const ALLOWED_RECEIVE_CHANNELS = [
   'show-lint-dialog',
   'show-frontmatter-dialog',
   'show-rename-note-dialog',
+  'trash-current-file',
+  'show-plugin-manager',
 
   // Converter dialogs
   'show-image-converter',

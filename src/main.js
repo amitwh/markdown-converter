@@ -5,6 +5,7 @@ const os = require('os');
 const { execFile } = require('child_process');
 const { fileURLToPath } = require('url');
 const PathGuards = require('./main/PathGuards');
+const TrashStore = require('./main/TrashStore');
 const WordTemplateExporter = require('./wordTemplateExporter');
 const PDFOperations = require('./main/PDFOperations');
 const MetadataStripper = require('./main/MetadataStripper');
@@ -1354,6 +1355,10 @@ function createMenu() {
               label: 'Document Insights',
               click: () => mainWindow.webContents.send('toggle-sidebar-panel', 'insights'),
             },
+            {
+              label: 'Trash',
+              click: () => mainWindow.webContents.send('toggle-sidebar-panel', 'trash'),
+            },
           ],
         },
         {
@@ -1714,6 +1719,14 @@ function createMenu() {
         {
           label: 'Rename Note and Update Links…',
           click: () => mainWindow.webContents.send('show-rename-note-dialog'),
+        },
+        {
+          label: 'Move Current File to Trash…',
+          click: () => mainWindow.webContents.send('trash-current-file'),
+        },
+        {
+          label: 'Plugin Manager…',
+          click: () => mainWindow.webContents.send('show-plugin-manager'),
         },
         {
           label: 'Allow Remote PlantUML Rendering',
@@ -4357,6 +4370,31 @@ ipcMain.handle('version-history:delete', (_event, { docPath, id } = {}) => {
   const validation = typeof docPath === 'string' ? validatePath(docPath) : { valid: false };
   if (!validation.valid) return false;
   return VersionHistory.deleteVersion({ docPath, id, io: versionHistoryIo() });
+});
+
+ipcMain.handle('version-history:prune', (event, { docPath, keep } = {}) => {
+  if (!isMainWindowSender(event)) throw new Error('Unauthorized sender');
+  const validation = typeof docPath === 'string' ? validatePath(docPath) : { valid: false };
+  if (!validation.valid) throw new Error('Invalid document path');
+  return VersionHistory.pruneVersions({
+    docPath,
+    keep: Number.isInteger(keep) ? keep : VersionHistory.DEFAULT_MAX_KEEP,
+    io: versionHistoryIo(),
+  });
+});
+
+ipcMain.handle('version-history:usage', (event, { docPath } = {}) => {
+  if (!isMainWindowSender(event)) throw new Error('Unauthorized sender');
+  const validation = typeof docPath === 'string' ? validatePath(docPath) : { valid: false };
+  if (!validation.valid) return { count: 0, totalBytes: 0, versions: [] };
+  return VersionHistory.storageUsage({ docPath, io: versionHistoryIo() });
+});
+
+ipcMain.handle('version-history:export', (event, { docPath, id } = {}) => {
+  if (!isMainWindowSender(event)) throw new Error('Unauthorized sender');
+  const validation = typeof docPath === 'string' ? validatePath(docPath) : { valid: false };
+  if (!validation.valid) throw new Error('Invalid document path');
+  return VersionHistory.exportVersion({ docPath, id, io: versionHistoryIo() });
 });
 
 // ================================
@@ -7167,6 +7205,51 @@ ipcMain.handle('delete-file', async (event, filePath) => {
     force: false,
   });
   return true;
+});
+
+// Recycle bin ("Trash") — moves files/directories to <userData>/trash with a
+// manifest so deletes are reversible before purging. Paths are validated with
+// the same guards as delete-file; restored targets are re-checked for safety.
+function trashIo() {
+  return {
+    fs,
+    pathUtil: path,
+    trashDir: TrashStore.getTrashDir(app.getPath('userData'), path),
+  };
+}
+ipcMain.handle('trash:list', async (event) => {
+  if (!isMainWindowSender(event)) throw new Error('Unauthorized sender');
+  return TrashStore.list(trashIo());
+});
+ipcMain.handle('trash:move', async (event, { path: sourcePath } = {}) => {
+  if (!isMainWindowSender(event)) throw new Error('Unauthorized sender');
+  const validation = validatePath(sourcePath);
+  if (!validation.valid || !isPathAccessible(validation.resolved)) {
+    throw new Error(validation.error || 'Invalid file path');
+  }
+  const entry = TrashStore.moveToTrash(validation.resolved, trashIo());
+  if (currentFile && path.resolve(currentFile) === path.resolve(validation.resolved)) {
+    currentFile = null;
+  }
+  return entry;
+});
+ipcMain.handle('trash:restore', async (event, { id } = {}) => {
+  if (!isMainWindowSender(event)) throw new Error('Unauthorized sender');
+  const entries = TrashStore.list(trashIo());
+  const entry = entries.find((item) => item.id === id);
+  if (!entry) throw new Error('Trash entry not found');
+  if (!isPathAccessible(entry.originalPath)) {
+    throw new Error('Restore path is not accessible');
+  }
+  return TrashStore.restore(id, trashIo());
+});
+ipcMain.handle('trash:purge', async (event, { id } = {}) => {
+  if (!isMainWindowSender(event)) throw new Error('Unauthorized sender');
+  return TrashStore.purge(id, trashIo());
+});
+ipcMain.handle('trash:empty', async (event) => {
+  if (!isMainWindowSender(event)) throw new Error('Unauthorized sender');
+  return TrashStore.emptyTrash(trashIo());
 });
 ipcMain.handle('ensure-directory', async (event, dirPath) => {
   const validation = resolveWritablePath(dirPath);

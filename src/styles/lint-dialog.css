@@ -559,3 +559,215 @@ body[data-app-theme] .prompt-library-empty {
   color: var(--modal-muted);
   font-size: 12.5px;
 }
+
+/* Plugin Manager dialog */
+body[data-app-theme] .plugin-manager-status {
+  margin-bottom: 10px;
+  padding: 8px 12px;
+  border: 1px solid var(--modal-border);
+  border-radius: var(--cams-radius-md);
+  background: var(--modal-bg-2);
+  font-size: 12.5px;
+  color: var(--modal-text);
+}
+body[data-app-theme] .plugin-manager-status--error {
+  background: hsla(0, 84%, 60%, 0.1);
+  border-color: hsla(0, 84%, 60%, 0.32);
+  color: hsl(0, 70%, 35%);
+}
+body[data-app-theme] .plugin-manager-status--success {
+  background: hsla(160, 65%, 29%, 0.1);
+  border-color: hsla(160, 65%, 29%, 0.28);
+  color: hsl(160, 65%, 24%);
+}
+body[data-app-theme] .plugin-manager-controls {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  align-items: center;
+  margin-bottom: 10px;
+}
+body[data-app-theme] .plugin-manager-controls input {
+  flex: 1 1 200px;
+  padding: 6px 8px;
+  border: 1px solid var(--modal-border);
+  border-radius: var(--cams-radius-md);
+  background: var(--modal-input);
+  color: var(--modal-text);
+  font: inherit;
+  font-size: 12.5px;
+}
+body[data-app-theme] .plugin-manager-summary {
+  margin: 0 0 10px;
+  font-size: 12px;
+  color: var(--modal-muted);
+}
+body[data-app-theme] .plugin-manager-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-height: 46vh;
+  overflow-y: auto;
+  padding-right: 2px;
+}
+body[data-app-theme] .plugin-manager-card {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 11px 13px;
+  border: 1px solid var(--modal-border);
+  border-radius: var(--cams-radius-md);
+  background: var(--modal-bg);
+}
+body[data-app-theme] .plugin-manager-card-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+body[data-app-theme] .plugin-manager-card-title {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--modal-text);
+}
+body[data-app-theme] .plugin-manager-card-meta {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+body[data-app-theme] .plugin-manager-badge {
+  display: inline-flex;
+  padding: 2px 8px;
+  border: 1px solid var(--modal-border);
+  border-radius: 999px;
+  font-size: 11px;
+  color: var(--modal-muted);
+}
+body[data-app-theme] .plugin-manager-card-description {
+  margin: 0;
+  font-size: 12px;
+  color: var(--modal-muted);
+}
+body[data-app-theme] .plugin-manager-card-counts {
+  font-size: 11.5px;
+  color: var(--modal-muted);
+}
+body[data-app-theme] .plugin-manager-card-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+body[data-app-theme] .plugin-manager-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 12px;
+  color: var(--modal-muted);
+}
+body[data-app-theme] .plugin-manager-details {
+  border-top: 1px dashed var(--modal-border);
+  padding-top: 6px;
+  font-size: 12px;
+}
+body[data-app-theme] .plugin-manager-details summary {
+  cursor: pointer;
+  color: var(--modal-muted);
+  font-weight: 600;
+}
+body[data-app-theme] .plugin-manager-detail-list {
+  margin: 4px 0 0;
+  padding-left: 18px;
+  color: var(--modal-muted);
+  font-size: 11.5px;
+}
+body[data-app-theme] .plugin-manager-detail-heading {
+  margin-top: 6px;
+  font-weight: 600;
+  color: var(--modal-text);
+  font-size: 11.5px;
+}
+body[data-app-theme] .plugin-manager-settings {
+  margin-top: 8px;
+  padding: 10px;
+  border: 1px solid var(--modal-border);
+  border-radius: var(--cams-radius-md);
+  background: var(--modal-bg-2);
+}
+body[data-app-theme] .plugin-manager-setting {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  margin-bottom: 8px;
+  font-size: 12px;
+}
+body[data-app-theme] .plugin-manager-setting input[type='text'],
+body[data-app-theme] .plugin-manager-setting input[type='number'],
+body[data-app-theme] .plugin-manager-setting select {
+  padding: 5px 8px;
+  border: 1px solid var(--modal-border);
+  border-radius: var(--cams-radius-md);
+  background: var(--modal-input);
+  color: var(--modal-text);
+  font: inherit;
+  font-size: 12.5px;
+}
+body[data-app-theme] .plugin-manager-settings-actions {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: 4px;
+}
+body[data-app-theme] .plugin-manager-empty {
+  margin: 0;
+  padding: 18px;
+  border: 1px dashed var(--modal-border);
+  border-radius: var(--cams-radius-md);
+  text-align: center;
+  color: var(--modal-muted);
+  font-size: 12.5px;
+}
+
+/* Trash sidebar panel */
+.trash-panel .trash-actions {
+  display: flex;
+  gap: 6px;
+  margin-bottom: 8px;
+  flex-wrap: wrap;
+}
+.trash-panel .trash-summary {
+  margin: 0 0 8px;
+}
+.trash-panel .trash-status {
+  margin: 4px 0 8px;
+  font-size: 12px;
+  color: var(--text-muted, #6b7280);
+}
+.trash-panel .trash-status-error {
+  color: #b91c1c;
+}
+.trash-panel .trash-item-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+.trash-panel .trash-item-name {
+  font-weight: 600;
+  word-break: break-all;
+}
+.trash-panel .trash-item-kind {
+  font-size: 10.5px;
+  padding: 1px 6px;
+  border: 1px solid var(--border-color, #e3e3e3);
+  border-radius: 999px;
+  color: var(--text-muted, #6b7280);
+}
+.trash-panel .trash-item-path {
+  word-break: break-all;
+  font-size: 11px;
+}
+.trash-panel .trash-empty {
+  margin: 8px 0;
+}

@@ -24,6 +24,10 @@ const {
   renameConversation,
   serializeConversations,
 } = require('./conversations');
+const {
+  buildContext: defaultBuildContext,
+  formatContextBlocks,
+} = require('../../../ai-assist/context-builder');
 
 const NEW_CHAT_OPTION = '__new_chat__';
 const SETUP_NOTICE =
@@ -65,6 +69,8 @@ function conversationLabel(conversation) {
  * @param {Function} deps.onOpenSettings () => void — jump to provider config
  * @param {Function} [deps.loadConversations] () => Promise<Array>|Array
  * @param {Function} [deps.saveConversations] (conversations) => Promise<void>|void
+ * @param {Function} [deps.getDocuments] () => Promise<Array<{path,title?,text}>>|Array
+ * @param {Function} [deps.buildContext] (query, documents) => context result
  */
 function renderChatPanel(container, deps) {
   container.replaceChildren();
@@ -103,10 +109,14 @@ function renderChatPanel(container, deps) {
         <textarea data-role="input" rows="3" placeholder="Ask about your document…
 (Shift+Enter for newline)"></textarea>
         <div class="ai-chat-actions">
+          <label class="ai-chat-context-toggle hidden" data-role="context-toggle" hidden>
+            <input type="checkbox" data-role="use-context" /> Use document context
+          </label>
           <button class="ws-btn" data-role="use-selection" type="button"
             title="Insert the current editor selection into the composer">Use selection</button>
           <button class="ws-btn ws-btn-primary" data-role="send" type="button">Send</button>
         </div>
+        <div class="ai-chat-context-status" data-role="context-status" aria-live="polite"></div>
         <div class="ai-chat-footer">
           <button class="ws-btn ws-btn-sm" data-role="insert-last" type="button"
             title="Insert the last assistant reply at the cursor">Insert last reply</button>
@@ -123,6 +133,9 @@ function renderChatPanel(container, deps) {
   const sendBtn = panel.querySelector('[data-role="send"]');
   const insertLastBtn = panel.querySelector('[data-role="insert-last"]');
   const useSelectionBtn = panel.querySelector('[data-role="use-selection"]');
+  const contextToggle = panel.querySelector('[data-role="context-toggle"]');
+  const useContextCheckbox = panel.querySelector('[data-role="use-context"]');
+  const contextStatusEl = panel.querySelector('[data-role="context-status"]');
   const clearBtn = panel.querySelector('[data-role="clear"]');
   const settingsBtn = panel.querySelector('[data-role="settings"]');
   const conversationSelect = panel.querySelector('[data-role="conversation-select"]');
@@ -145,6 +158,21 @@ function renderChatPanel(container, deps) {
   let pendingConversationId = null;
   let busyEl = null;
   let statusInfo = deps.statusInfo || { provider: '', model: '', configured: false };
+
+  if (typeof deps.getDocuments === 'function') {
+    contextToggle.hidden = false;
+    contextToggle.classList.remove('hidden');
+  }
+
+  function clearContextStatus() {
+    contextStatusEl.textContent = '';
+    contextStatusEl.classList.remove('ai-chat-context-status-error');
+  }
+
+  function setContextStatus(message, isError) {
+    contextStatusEl.textContent = message;
+    contextStatusEl.classList.toggle('ai-chat-context-status-error', Boolean(isError));
+  }
 
   function activeConversation() {
     return conversations.find((conversation) => conversation.id === activeId) || null;
@@ -292,6 +320,7 @@ function renderChatPanel(container, deps) {
     conversations = upsertConversation(conversations, conversation);
     activeId = conversation.id;
     closeRenameRow();
+    clearContextStatus();
     touchState();
     persist();
     renderConversationOptions();
@@ -310,6 +339,7 @@ function renderChatPanel(container, deps) {
       activeId = conversations[0].id;
     }
     closeRenameRow();
+    clearContextStatus();
     touchState();
     persist();
     renderConversationOptions();
@@ -329,6 +359,7 @@ function renderChatPanel(container, deps) {
     // messages are already stored and persisted, so switching only repaints.
     activeId = id;
     closeRenameRow();
+    clearContextStatus();
     renderConversationOptions();
     renderMessages();
     inputEl.focus();
@@ -352,12 +383,66 @@ function renderChatPanel(container, deps) {
     persist();
     renderConversationOptions();
     renderMessages();
+    clearContextStatus();
+
+    // Keep a rolling window of the last 12 turns so long chats don't grow
+    // request payloads unboundedly.
+    const windowMessages = conversation.messages.slice(-12);
+
+    let systemPrompt = '';
+    const useContext =
+      Boolean(useContextCheckbox.checked) && typeof deps.getDocuments === 'function';
+    if (useContext) {
+      try {
+        const documents = await deps.getDocuments();
+        const builder =
+          typeof deps.buildContext === 'function' ? deps.buildContext : defaultBuildContext;
+        let contextResult = builder(text, documents);
+        if (contextResult && typeof contextResult.then === 'function') {
+          contextResult = await contextResult;
+        }
+        const blocks =
+          contextResult && Array.isArray(contextResult.blocks) ? contextResult.blocks : [];
+        let contextText =
+          contextResult && typeof contextResult.text === 'string' ? contextResult.text.trim() : '';
+        if (!contextText && blocks.length) contextText = formatContextBlocks(blocks).trim();
+
+        if (contextText) {
+          const blockCount = blocks.length || 1;
+          const docCount =
+            new Set(
+              blocks
+                .map((block) => (block && typeof block.path === 'string' ? block.path : ''))
+                .filter(Boolean)
+            ).size || 1;
+          const truncated = Boolean(contextResult && contextResult.truncated);
+          const truncationNote = truncated
+            ? '\n\n(Some document context was truncated to fit the context budget.)'
+            : '';
+          systemPrompt =
+            'Use the following document context when answering. ' +
+            'Cite sources like [path:line] when relevant.\n\n' +
+            `${contextText}${truncationNote}`;
+          if (activeId === convId) {
+            setContextStatus(
+              `Used ${blockCount} context block(s) from ${docCount} document(s)` +
+                (truncated ? ' (truncated)' : '')
+            );
+          }
+        } else if (activeId === convId) {
+          setContextStatus('No relevant document context found.');
+        }
+      } catch (error) {
+        if (activeId === convId) {
+          setContextStatus(`Context unavailable: ${(error && error.message) || 'failed'}`, true);
+        }
+      }
+    }
 
     try {
-      // Keep a rolling window of the last 12 turns so long chats don't grow
-      // request payloads unboundedly.
-      const windowMessages = conversation.messages.slice(-12);
-      const result = await deps.complete({ messages: windowMessages });
+      const request = { messages: windowMessages };
+      if (systemPrompt) request.system = systemPrompt;
+      const result = await deps.complete(request);
       if (result && result.error) {
         throw new Error(result.error);
       }
@@ -425,6 +510,7 @@ function renderChatPanel(container, deps) {
     touchState();
     persist();
     closeRenameRow();
+    clearContextStatus();
     renderConversationOptions();
     renderMessages();
   });
