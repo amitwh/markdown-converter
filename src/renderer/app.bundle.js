@@ -273622,7 +273622,6 @@ ${text7}
       var MAX_NAME_LENGTH = 100;
       var DEFAULT_FALLBACK_TITLE = "Image chat";
       var ALLOWED_IMAGE_MIMES = Object.freeze(["image/png", "image/jpeg", "image/webp", "image/gif"]);
-      var DATA_URL_PATTERN = /^data:(image\/(?:png|jpeg|webp|gif));base64,([A-Za-z0-9+/]+={0,2})$/;
       var idCounter = 0;
       function newAttachmentId(now = Date.now()) {
         idCounter += 1;
@@ -273637,12 +273636,38 @@ ${text7}
         const padding = base64.endsWith("==") ? 2 : base64.endsWith("=") ? 1 : 0;
         return Math.max(0, Math.floor(base64.length * 3 / 4) - padding);
       }
+      function isValidBase64Payload(value2) {
+        if (typeof value2 !== "string" || value2.length === 0) return false;
+        const len = value2.length;
+        let padding = 0;
+        for (let i2 = 0; i2 < len; i2++) {
+          const code3 = value2.charCodeAt(i2);
+          if (code3 === 61) {
+            if (padding >= 2 || i2 < len - 2) return false;
+            padding++;
+            continue;
+          }
+          if (padding > 0) return false;
+          const isUpper = code3 >= 65 && code3 <= 90;
+          const isLower = code3 >= 97 && code3 <= 122;
+          const isDigit4 = code3 >= 48 && code3 <= 57;
+          const isPlus = code3 === 43;
+          const isSlash = code3 === 47;
+          if (!(isUpper || isLower || isDigit4 || isPlus || isSlash)) return false;
+        }
+        return true;
+      }
       function parseImageDataUrl(dataUrl) {
         if (typeof dataUrl !== "string" || dataUrl.length > MAX_ATTACHMENT_BYTES * 2) return null;
-        const match = DATA_URL_PATTERN.exec(dataUrl);
-        if (!match) return null;
-        const mime = match[1].toLowerCase();
+        if (!dataUrl.startsWith("data:")) return null;
+        const comma2 = dataUrl.indexOf(",");
+        if (comma2 === -1) return null;
+        const meta = dataUrl.slice(5, comma2).toLowerCase();
+        if (!meta.endsWith(";base64")) return null;
+        const mime = meta.slice(0, meta.length - ";base64".length);
         if (!ALLOWED_IMAGE_MIMES.includes(mime)) return null;
+        const base64 = dataUrl.slice(comma2 + 1);
+        if (!isValidBase64Payload(base64)) return null;
         const bytes = estimateDataUrlBytes(dataUrl);
         if (bytes <= 0 || bytes > MAX_ATTACHMENT_BYTES) return null;
         return { mime, bytes };
