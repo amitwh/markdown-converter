@@ -37,6 +37,8 @@ A local-first Markdown studio, AI writing workspace, PDF toolkit and universal d
 
 ## Features
 
+For a complete, itemised inventory of capabilities, formats, limits, panels and shortcuts, see [FEATURELIST.md](FEATURELIST.md).
+
 ### Editor, navigation & appearance
 
 - **Multi-tab editing** — open several files, drag tabs to reorder, pin important tabs, and drag the splitter to resize editor and preview panes.
