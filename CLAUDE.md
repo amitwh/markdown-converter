@@ -7,7 +7,7 @@
 Electron desktop app for Markdown editing, PDF viewing/editing, and universal file conversion (Pandoc, FFmpeg, MarkItDown). Cross-platform (Win/macOS/Linux). Features: multi-tab CodeMirror 6 editor with live preview, 37 themes, PDF viewer/editor (merge/split/compress/rotate/delete/reorder/watermark/password/permissions), export to 20+ formats, batch conversion, Mermaid + visual flowchart generator, Git integration, quick switcher, inline AI assist, comments/wiki-links, version history, crash recovery, and a manifest-based plugin system.
 
 - **Brand:** ConcreteInfo PageWeaver · Product name: **PageWeaver** · **A ConcreteInfo product** · Tagline: **Write. Shape. Transform.** (Write = Markdown/rich text/AI writing; Shape = formatting, diagrams, tables, document design; Transform = conversion, PDF tools, AI processing). Renamed from MarkdownConverter; GitHub repo renamed `amitwh/markdown-converter` → `amitwh/pageweaver`.
-- **Version:** 5.1.3 · **License:** MIT · **App ID:** `com.concreteinfo.pageweaver`
+- **Version:** 5.1.4 · **License:** MIT · **App ID:** `com.concreteinfo.pageweaver`
 - **Stack:** Electron 45, Node 24 LTS, vanilla CommonJS JavaScript, **no renderer framework/bundler except the esbuild bundles (maxGraph flowchart + Lucide icons)**, CodeMirror 6, Jest 30 (jsdom). Key libraries: maxGraph 0.25, Lucide 1.98 (bundled icons), marked 18, Mermaid 13, pdfjs-dist 6, KaTeX 0.19, simple-git 4, ESLint 10, node-llama-cpp 3.22 (built-in local GGUF AI), mammoth 1.13 (DOCX preview).
 
 ## Branch Roles
