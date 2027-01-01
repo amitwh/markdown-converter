@@ -227,6 +227,14 @@ body[data-app-theme] .app-header {
   min-height: 52px;
   padding: 0 16px;
 }
+body[data-app-theme] .app-logo {
+  height: 34px;
+  width: 34px;
+  border-radius: 8px;
+  object-fit: contain;
+  flex: none;
+  box-shadow: 0 1px 3px rgba(13, 11, 9, 0.12);
+}
 body[data-app-theme] .app-brand {
   display: flex;
   flex-direction: column;

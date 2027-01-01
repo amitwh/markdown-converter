@@ -112769,7 +112769,7 @@ Please report this to https://github.com/markedjs/marked.`;
         return `
     <div class="welcome-container">
         <div class="welcome-hero">
-            <img src="../assets/pageweaver-assets/mark.svg" alt="" width="56" height="56" class="welcome-mark" />
+            <img src="../assets/icon.png" alt="" width="64" height="64" class="welcome-mark" />
             <h1 class="welcome-title">ConcreteInfo PageWeaver</h1>
             <p class="welcome-version">${appVersion ? `Version ${appVersion}` : ""}</p>
             <p class="welcome-subtitle"><strong>Write. Shape. Transform.</strong> \u2014 A ConcreteInfo product</p>

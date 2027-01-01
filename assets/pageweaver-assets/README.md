@@ -1,95 +1,42 @@
-# PageWeaver — Brand Assets
+# ConcreteInfo PageWeaver — Brand Assets
 
-Visual identity for [pageweaver](https://github.com/amitwh/pageweaver): a cross-platform Markdown editor & document converter powered by Pandoc.
+Visual identity for [PageWeaver](https://github.com/amitwh/pageweaver): a cross-platform Markdown studio, AI writing workspace, PDF toolkit and universal document converter — **Write. Shape. Transform.** — *A ConcreteInfo product*.
 
 ## Concept
 
-The mark is a stylized **M** whose right descender becomes a downward chevron — a literal "**M↓**" for **Markdown**, suggesting the source document flowing downward into rendered output (PDF, DOCX, PPTX, …).
+The mark is a bold **P** whose counter carries document lines (the "page") and whose right stroke weaves into a flowing orange-orange-to-red ribbon (the "weaver"), backed by layered gray page folds. It sits on a rounded white tile in the app icon and pairs with the ConcreteInfo® PageWeaver wordmark and **Write. Shape. Transform.** tagline in the horizontal logo.
 
-The palette is a vibrant orange-to-deep-orange gradient (`#FB923C → #C2410C`) on a white mark — warm, energetic, distinctive. The mark itself is **white** on light surfaces, and a luminous peach-to-orange gradient (`#FFEDD5 → #FB923C`) on dark surfaces.
+Palette: charcoal `#231F20` / gray folds, ConcreteInfo orange `#E5461F` → `#C93A18` (flame ribbon), white tile.
 
 ## Files
 
-### App icon (vector, primary)
-
-These are **true SVG app icons** — clean vector paths, no rasters. Drop them straight into a macOS/Windows/Linux app bundle, a PWA manifest, an iOS asset catalog, an Electron build, or any HTML page.
+### App icon
 
 | File | Use it for |
 | --- | --- |
-| `app-icon.svg` | **Primary app icon.** Emerald→teal vertical gradient, subtle white highlight upper-left, white M↓ mark. |
-| `app-icon-dark.svg` | **Dark-mode app icon.** Charcoal gradient background, soft teal radial glow upper-left, mint-to-emerald gradient on the M↓ mark. |
-| `app-icon-flat.svg` | **Flat solid variant.** Single emerald background, white M↓ mark. Use when you can't render gradients (print, stickers, single-color contexts). |
+| `app-icon.png` | **Master app icon** (rounded white tile with P/weave mark). `scripts/generate-icons.js` rasterizes it to all platform sizes. |
+| `../icon.png` (512), `../icon@2x.png` (1024), `../icon.ico`, `../favicon.ico`, `../favicon.png`, `../tray-icon.png`, `../icons/*` | Generated app/packaging icons used by Electron and electron-builder. |
 
 ### Logo (wordmark)
 
 | File | Use it for |
 | --- | --- |
-| `logo-horizontal.jpg` (2752×1536) | High-res raster master. README hero, press kit. |
-| `logo-horizontal-1600w.jpg` (1600×893) | Web-ready compressed version. |
-| `logo-horizontal.svg` | Vector wordmark. Use in HTML, CSS, anywhere that needs to scale. |
+| `logo-horizontal.png` | Primary horizontal logo: ConcreteInfo® PageWeaver + Write. Shape. Transform. (README hero, docs). |
+| `logo-horizontal.jpg` / `logo-horizontal-1600w.jpg` | Raster JPEG variants for web/press use. |
 
-### Vector mark (for code & inline use)
+### Favicons (rasterized from `app-icon.png`)
 
-| File | Use it for |
-| --- | --- |
-| `mark.svg` | Gradient SVG mark. Drop into HTML, use as a UI element, or rasterize at any size. |
-| `mark-mono.svg` | Monochrome SVG. Uses `currentColor` — style it from CSS (`color: white;`) for any single-color context. |
-| `mark-standalone.jpg` (2048×2048) | Raster M↓ on white, for places that need a PNG (GitHub avatar, doc thumbnails). |
-
-### Favicons (rasterized from `app-icon.svg`)
-
-In the `favicons/` directory:
-
-| File | Use it for |
-| --- | --- |
-| `favicon.ico` | Legacy `.ico` (16/32/48/64 embedded). Drop at the site root. |
-| `favicon-16x16.png`, `favicon-32x32.png`, `favicon-48x48.png` | Standard browser favicons. |
-| `apple-touch-icon.png` (180×180) | iOS home screen & "Add to Home Screen". |
-| `icon-192.png`, `icon-512.png` | Android home screen, PWA manifest, web app. |
+In the `favicons/` directory: `favicon.ico` (16/32/48/64 embedded), `favicon-16x16.png`, `favicon-32x32.png`, `favicon-48x48.png`, `favicon-64x64.png`, `apple-touch-icon.png` (180), `icon-192.png`, `icon-256.png`, `icon-512.png`, `icon-1024.png`.
 
 ### Social preview
 
 | File | Use it for |
 | --- | --- |
-| `og-social-preview-1200x630.jpg` | **GitHub social preview** — set as the repository's social card image (Settings → Social preview). Also works as Open Graph / Twitter Card. |
+| `og-social-preview-1200x630.jpg` | GitHub social preview and Open Graph/Twitter cards. |
 
 ## Usage in the repo
 
-Drop the vector icons + favicon set into the repo root or a `/brand` folder, then in `README.md`:
-
-```markdown
-<p align="left">
-  <img src="./brand/app-icon.svg" width="80" alt="PageWeaver">
-</p>
-```
-
-For the favicon, in `index.html` (or any HTML site):
-
-```html
-<link rel="icon" type="image/x-icon" href="/favicon.ico">
-<link rel="icon" type="image/png" sizes="32x32" href="/favicon-32x32.png">
-<link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png">
-```
-
-For an Electron app, point `build.icon` at the SVG (or a 512×512 PNG export):
-
-```json
-{
-  "build": {
-    "icon": "brand/icon-512.png"
-  }
-}
-```
-
-## Color tokens
-
-```
---mc-orange-400: #FB923C   /* gradient start (light) */
---mc-orange-700: #C2410C   /* gradient end   (light) */
---mc-orange-500: #F97316   /* flat / accent        */
---mc-peach-100:  #FFEDD5   /* dark-mode mark start */
---mc-orange-300: #FDBA74   /* dark-mode mark mid   */
---mc-ink-900:    #0F172A   /* primary text         */
---mc-ink-500:    #475569   /* secondary text       */
---mc-ink-400:    #94A3B8   /* tagline / muted      */
-```
+- App header, Welcome page and About dialog use the generated PageWeaver app icon (`assets/icon.png`), with the ConcreteInfo company logo (`assets/logo.png`) in the About "by ConcreteInfo" row.
+- README uses `logo-horizontal.png`.
+- `src/index.html` links the PageWeaver favicon set from `favicons/`.
+- Regenerate every icon after changing `app-icon.png` with `npm run generate-icons`.

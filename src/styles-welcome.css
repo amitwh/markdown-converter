@@ -124,4 +124,6 @@
 .welcome-mark {
   display: block;
   margin: 0 auto 10px;
+  border-radius: 14px;
+  box-shadow: 0 6px 18px rgba(13, 11, 9, 0.12);
 }

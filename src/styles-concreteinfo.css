@@ -247,8 +247,10 @@ body.theme-concreteinfo .status-bar {
 }
 
 .app-logo {
-  height: 22px;
-  width: auto;
+  height: 34px;
+  width: 34px;
+  border-radius: 8px;
+  object-fit: contain;
 }
 
 .app-title {
