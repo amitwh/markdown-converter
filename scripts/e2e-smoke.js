@@ -465,6 +465,43 @@ async function runChecks(pdfPath, batchFixture) {
     JSON.stringify(resizeCheck)
   );
 
+  // 1a4. Markdown toolbar icons: Lucide SVGs with per-function colours, no pills.
+  let toolbarCheck = null;
+  try {
+    toolbarCheck = await evaluate(`(() => {
+      const buttons = Array.from(document.querySelectorAll('.toolbar button'));
+      const withIcons = buttons.filter((btn) => btn.querySelector('svg.lucide'));
+      const colours = new Set(buttons.map((btn) => getComputedStyle(btn).color));
+      const noPills = buttons.every((btn) => {
+        const style = getComputedStyle(btn);
+        return (
+          style.backgroundColor === 'rgba(0, 0, 0, 0)' &&
+          (style.borderTopColor === 'rgba(0, 0, 0, 0)' || parseFloat(style.borderTopWidth) === 0)
+        );
+      });
+      return {
+        count: buttons.length,
+        lucide: withIcons.length,
+        distinctColours: colours.size,
+        noPills,
+      };
+    })()`);
+  } catch (error) {
+    toolbarCheck = { error: error.message };
+  }
+  record(
+    'Toolbar icons are borderless/pill-free Lucide SVGs with per-function colours',
+    Boolean(
+      toolbarCheck &&
+        !toolbarCheck.error &&
+        toolbarCheck.count >= 20 &&
+        toolbarCheck.lucide === toolbarCheck.count &&
+        toolbarCheck.distinctColours >= 10 &&
+        toolbarCheck.noPills
+    ),
+    JSON.stringify(toolbarCheck)
+  );
+
   // 1b. Keyboard skip link reaches the editor (screen-reader/keyboard path).
   await evaluate(`(() => {
     if (document.activeElement && typeof document.activeElement.blur === 'function') {

@@ -286,6 +286,123 @@ body[data-app-theme] .new-tab-button:hover {
   background: var(--cams-hover);
   color: var(--cams-text);
 }
+/* Toolbar icon accents: per-function colour strokes (no pills). */
+.toolbar button {
+  --toolbar-accent: var(--toolbar-accent-light, #475569);
+  color: var(--toolbar-accent);
+}
+.toolbar button#btn-bold {
+  --toolbar-accent-light: #1d4ed8;
+  --toolbar-accent-dark: #9bb8ff;
+}
+.toolbar button#btn-italic {
+  --toolbar-accent-light: #6d28d9;
+  --toolbar-accent-dark: #c4b5fd;
+}
+.toolbar button#btn-strikethrough {
+  --toolbar-accent-light: #b91c1c;
+  --toolbar-accent-dark: #fca5a5;
+}
+.toolbar button#btn-heading {
+  --toolbar-accent-light: #c2410c;
+  --toolbar-accent-dark: #fdba74;
+}
+.toolbar button#btn-list {
+  --toolbar-accent-light: #0f766e;
+  --toolbar-accent-dark: #5eead4;
+}
+.toolbar button#btn-quote {
+  --toolbar-accent-light: #92400e;
+  --toolbar-accent-dark: #fcd34d;
+}
+.toolbar button#btn-link {
+  --toolbar-accent-light: #0369a1;
+  --toolbar-accent-dark: #7dd3fc;
+}
+.toolbar button#btn-insert-image {
+  --toolbar-accent-light: #15803d;
+  --toolbar-accent-dark: #86efac;
+}
+.toolbar button#btn-code {
+  --toolbar-accent-light: #4338ca;
+  --toolbar-accent-dark: #a5b4fc;
+}
+.toolbar button#btn-code-block {
+  --toolbar-accent-light: #0e7490;
+  --toolbar-accent-dark: #67e8f9;
+}
+.toolbar button#btn-table {
+  --toolbar-accent-light: #047857;
+  --toolbar-accent-dark: #6ee7b7;
+}
+.toolbar button#btn-csv-table {
+  --toolbar-accent-light: #4d7c0f;
+  --toolbar-accent-dark: #bef264;
+}
+.toolbar button#btn-table-editor {
+  --toolbar-accent-light: #7e22ce;
+  --toolbar-accent-dark: #d8b4fe;
+}
+.toolbar button#btn-horizontal-rule {
+  --toolbar-accent-light: #475569;
+  --toolbar-accent-dark: #cbd5e1;
+}
+.toolbar button#btn-highlight {
+  --toolbar-accent-light: #b45309;
+  --toolbar-accent-dark: #fbbf24;
+}
+.toolbar button#btn-underline {
+  --toolbar-accent-light: #be123c;
+  --toolbar-accent-dark: #fda4af;
+}
+.toolbar button#btn-subscript {
+  --toolbar-accent-light: #155e75;
+  --toolbar-accent-dark: #67e8f9;
+}
+.toolbar button#btn-superscript {
+  --toolbar-accent-light: #4f46e5;
+  --toolbar-accent-dark: #a5b4fc;
+}
+.toolbar button#btn-kbd {
+  --toolbar-accent-light: #57534e;
+  --toolbar-accent-dark: #d6d3d1;
+}
+.toolbar button#btn-color {
+  --toolbar-accent-light: #a21caf;
+  --toolbar-accent-dark: #f0abfc;
+}
+.toolbar button#btn-emoji {
+  --toolbar-accent-light: #a16207;
+  --toolbar-accent-dark: #fde68a;
+}
+.toolbar button#btn-callout {
+  --toolbar-accent-light: #0f766e;
+  --toolbar-accent-dark: #5eead4;
+}
+.toolbar button#btn-task-list {
+  --toolbar-accent-light: #166534;
+  --toolbar-accent-dark: #86efac;
+}
+.toolbar button#btn-find {
+  --toolbar-accent-light: #0e7490;
+  --toolbar-accent-dark: #67e8f9;
+}
+.toolbar button#btn-line-numbers {
+  --toolbar-accent-light: #475569;
+  --toolbar-accent-dark: #cbd5e1;
+}
+.toolbar button#btn-preview-toggle {
+  --toolbar-accent-light: #7c3aed;
+  --toolbar-accent-dark: #c4b5fd;
+}
+body[data-app-theme='dark'] .toolbar button,
+body[class*='dark']:not([data-app-theme='light']) .toolbar button {
+  --toolbar-accent: var(--toolbar-accent-dark, #cbd5e1);
+}
+body[data-app-theme='light'] .toolbar button {
+  --toolbar-accent: var(--toolbar-accent-light, #475569);
+}
+
 body[data-app-theme] .toolbar {
   background: var(--cams-surface);
   border-bottom: 1px solid var(--cams-border);
@@ -299,16 +416,18 @@ body[data-app-theme] .toolbar button {
   border: 1px solid transparent;
   border-radius: 7px;
   background: transparent;
-  color: var(--text-secondary);
+  color: var(--toolbar-accent);
   transition:
     background 140ms ease,
     color 140ms ease,
-    border-color 140ms ease;
+    border-color 140ms ease,
+    filter 140ms ease;
 }
 body[data-app-theme] .toolbar button:hover {
   background: var(--cams-hover);
-  border-color: var(--cams-border);
-  color: var(--cams-text);
+  border-color: color-mix(in srgb, var(--toolbar-accent) 35%, var(--cams-border));
+  color: var(--toolbar-accent);
+  filter: brightness(1.08);
 }
 body[data-app-theme] .toolbar button:focus-visible {
   outline: 2px solid var(--cams-brand);
@@ -442,11 +561,12 @@ body[data-app-theme] .git-stage-btn:hover {
   border-color: var(--cams-border-strong);
 }
 body[data-app-theme='dark'] .toolbar button {
-  color: #e8e6e3;
+  color: var(--toolbar-accent);
 }
 body[data-app-theme='dark'] .toolbar button:hover {
   background: var(--cams-gray-700);
-  color: #ffffff;
+  color: var(--toolbar-accent);
+  filter: brightness(1.08);
 }
 body[data-app-theme='dark'] .sidebar-icon {
   color: var(--sidebar-accent);

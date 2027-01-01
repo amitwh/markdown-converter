@@ -38,7 +38,7 @@ A local-first Markdown studio, AI writing workspace, PDF toolkit and universal d
 - **Quick Switcher (Ctrl+P)** — fuzzy search across open tabs, recent files and (when a folder context is available) workspace Markdown files.
 - **Command Palette (Ctrl+Shift+P)** — run any registered command by name: editor actions, dialogs, tools, panel toggles and AI commands.
 - **37 editor themes** — light, dark and high-contrast themes; the app shell (header, toolbar, tabs, sidebar, dialogs, status bar) independently follows **View → Appearance → Light / Dark / Follow System** and persists the choice.
-- **Colour-coded Lucide sidebar icons** — every rail function (Explorer, Git, Snippets, Templates, Outline, Backlinks, History, Search & Ask, Daily Notes, AI Chat, Comments, Writing Studio and more) uses a colour-stroked Lucide icon with no border or pill background, a heavier stroke with a soft glow when active, an accessible name and a tooltip in both light and dark shells.
+- **Colour-coded Lucide toolbar & sidebar icons** — Markdown toolbar buttons use per-function colour strokes (formatting, structure, insert, rich text and view groups), and every rail function (Explorer, Git, Snippets, Templates, Outline, Backlinks, History, Search & Ask, Daily Notes, AI Chat, Comments, Writing Studio and more) uses a colour-stroked Lucide icon with no border or pill background, a heavier stroke with a soft glow when active, an accessible name and a tooltip in both light and dark shells.
 - **Per-tab accent colours** — each new tab gets a distinct faint background accent colour so open tabs are easy to tell apart, with readable contrast in light and dark appearances.
 - **Resizable sidebar** — drag the sidebar panel's right edge (or focus the handle and use Left/Right/Home/End) to widen or narrow it; especially useful for the AI chat. Double-click resets to 280 px; width persists across restarts and stays clamped so the editor keeps usable space.
 - **Preferences (Ctrl+,)** — app appearance, editor theme, monospace font (JetBrains Mono / Fira Code) and ligatures, interface language, Vim keybindings, scroll sync, spell check, writing goal, AI metadata cleaning on export, plus shortcuts and AI settings shortcuts.
@@ -222,8 +222,8 @@ Build output goes to `dist/`. Linux produces deb + AppImage + snap; Windows prod
 ## Development
 
 ```bash
-npm test                        # Jest — 194 suites, 4,048 tests (2 skipped)
-npm run test:e2e                # Electron E2E under Xvfb — 34 checks incl. axe-core, AX-tree, keyboard, Hindi, chat & sidebar resize
+npm test                        # Jest — 195 suites, 4,051 tests (2 skipped)
+npm run test:e2e                # Electron E2E under Xvfb — 35 checks incl. axe-core, AX-tree, keyboard, Hindi, chat, sidebar resize & toolbar icons
 npm run test:watch | test:coverage
 npm run lint                    # ESLint (flat config)
 npm run format                  # Prettier
@@ -259,7 +259,7 @@ Planned work lives in [`docs/plans/`](docs/plans/) so it can be reviewed before 
 
 ## Appearance
 
-The application shell — header, toolbar, tabs, sidebar, dialogs and status bar — follows the CAMS2 design system: brand `#e5461f`, warm ConcreteInfo gray scale, **Inter** UI type, 8–16 px radii and **Lucide** icons. Sidebar rail icons use distinct per-function icon colours with a subtle glow for the active state (no borders or pill backgrounds); dialogs keep a light, form-friendly surface in both app appearances while accents, shadows and backdrop follow the active theme.
+The application shell — header, toolbar, tabs, sidebar, dialogs and status bar — follows the CAMS2 design system: brand `#e5461f`, warm ConcreteInfo gray scale, **Inter** UI type, 8–16 px radii and **Lucide** icons. Toolbar and sidebar rail icons use distinct per-function icon colours with a subtle glow for the active state (no borders or pill backgrounds); dialogs keep a light, form-friendly surface in both app appearances while accents, shadows and backdrop follow the active theme.
 
 - **View → Appearance → Light / Dark / Follow System** switches the shell independently of the document theme; persisted as `appTheme`.
 - **View → Editor Theme** keeps the 37 CodeMirror/preview themes independent. When the shell is dark and the editor is on a light theme, the editor temporarily moves to One Dark and restores on return to light (unless the user has picked another theme meanwhile).

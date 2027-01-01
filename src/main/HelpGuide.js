@@ -408,7 +408,7 @@ const GUIDE_SECTIONS = [
       },
       {
         label: 'Reduced motion & contrast',
-        text: 'The shell honours prefers-reduced-motion and prefers-contrast, uses text/background pairs meeting WCAG AA, and marks every sidebar rail function with a distinct colour-coded Lucide icon plus a tooltip/accessible name.',
+        text: 'The shell honours prefers-reduced-motion and prefers-contrast, uses text/background pairs meeting WCAG AA, and marks every toolbar button and sidebar rail function with a distinct colour-coded Lucide icon plus a tooltip/accessible name.',
       },
     ],
   },
