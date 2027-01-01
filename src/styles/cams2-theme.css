@@ -335,26 +335,32 @@ body[data-app-theme] .sidebar-panel {
 body[data-app-theme] .sidebar-icon {
   width: 36px;
   height: 36px;
-  border-radius: 9px;
-  color: var(--text-secondary);
+  border-radius: 10px;
+  border: 1.5px solid var(--sidebar-outline);
+  background: var(--sidebar-tint);
+  color: var(--sidebar-accent);
   transition:
     background 140ms ease,
-    color 140ms ease;
+    color 140ms ease,
+    border-color 140ms ease,
+    box-shadow 140ms ease;
 }
 body[data-app-theme] .sidebar-icon:hover {
-  background: var(--cams-hover);
-  color: var(--cams-text);
+  background: color-mix(in srgb, var(--sidebar-accent) 18%, transparent);
+  border-color: var(--sidebar-accent);
+  color: var(--sidebar-accent);
+  box-shadow: 0 2px 8px color-mix(in srgb, var(--sidebar-accent) 26%, transparent);
 }
 body[data-app-theme] .sidebar-icon.active,
 body[data-app-theme] .sidebar-icon[aria-pressed='true'] {
-  background: rgba(229, 70, 31, 0.12);
-  color: var(--cams-brand);
-  border: 0;
-  box-shadow: none;
+  background: var(--sidebar-accent);
+  border-color: var(--sidebar-accent);
+  color: #ffffff;
+  box-shadow: 0 3px 10px color-mix(in srgb, var(--sidebar-accent) 40%, transparent);
 }
 body[data-app-theme] .sidebar-icon:focus-visible,
 body[data-app-theme] .sidebar-panel-close:focus-visible {
-  outline: 2px solid var(--cams-brand);
+  outline: 2px solid var(--sidebar-accent, var(--cams-brand));
   outline-offset: 2px;
 }
 
@@ -423,14 +429,26 @@ body[data-app-theme] .git-stage-btn:hover {
   background: var(--cams-hover);
   border-color: var(--cams-border-strong);
 }
-body[data-app-theme='dark'] .toolbar button,
-body[data-app-theme='dark'] .sidebar-icon {
+body[data-app-theme='dark'] .toolbar button {
   color: #e8e6e3;
 }
-body[data-app-theme='dark'] .toolbar button:hover,
-body[data-app-theme='dark'] .sidebar-icon:hover {
+body[data-app-theme='dark'] .toolbar button:hover {
   background: var(--cams-gray-700);
   color: #ffffff;
+}
+body[data-app-theme='dark'] .sidebar-icon {
+  color: var(--sidebar-accent);
+}
+body[data-app-theme='dark'] .sidebar-icon:hover {
+  background: color-mix(in srgb, var(--sidebar-accent) 26%, transparent);
+  border-color: var(--sidebar-accent);
+  color: var(--sidebar-accent);
+}
+body[data-app-theme='dark'] .sidebar-icon.active,
+body[data-app-theme='dark'] .sidebar-icon[aria-pressed='true'] {
+  background: var(--sidebar-accent);
+  border-color: var(--sidebar-accent);
+  color: #0d0b09;
 }
 body[data-app-theme] .sidebar-panel {
   background: var(--cams-surface);

@@ -158,6 +158,7 @@
   "Record shortcut for {label}": "{label} के लिए शॉर्टकट रिकॉर्ड करें",
   "Recording shortcut for {label}. Press Escape to cancel.": "{label} के लिए शॉर्टकट रिकॉर्ड हो रहा है। रद्द करने के लिए Escape दबाएँ।",
   "Rect: {rect}": "आयत: {rect}",
+  "Remove {name}": "{name} हटाएँ",
   "Rename failed: {message}": "नाम बदलना विफल: {message}",
   "Rename to \"{name}\" and update {links} wiki-link(s) in {files} file(s)?": "\"{name}\" नाम बदलें और {links} विकी-लिंक {files} फ़ाइलों में अपडेट करें?",
   "Renamed to \"{name}\" — updated {links} link(s).": "\"{name}\" नाम बदला गया — {links} लिंक अपडेट हुए।",

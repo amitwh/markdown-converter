@@ -28,6 +28,16 @@ const {
   buildContext: defaultBuildContext,
   formatContextBlocks,
 } = require('../../../ai-assist/context-builder');
+const {
+  MAX_ATTACHMENTS_PER_MESSAGE,
+  MAX_MESSAGE_ATTACHMENT_BYTES,
+  createAttachment,
+  normalizeAttachments,
+  attachmentTotalBytes,
+  validateImageFile,
+  formatAttachmentSize,
+  buildRequestMessages,
+} = require('./attachments');
 
 const NEW_CHAT_OPTION = '__new_chat__';
 const SETUP_NOTICE =
@@ -87,51 +97,218 @@ function renderChatPanel(container, deps) {
   const panel = document.createElement('div');
   panel.className = 'ws-panel ai-chat-panel';
   panel.innerHTML = `
-    <div class="ws-section">
-      <div class="ai-chat-status">
-        <span class="ai-chat-badge" data-role="badge"></span>
-        <button class="ws-btn ws-btn-sm" data-role="settings" type="button">Setup…</button>
+    <div class="ws-section ai-chat-shell">
+      <div class="ai-chat-hero">
+        <span class="ai-chat-hero-mark" aria-hidden="true"><i data-lucide="sparkles"></i></span>
+        <div class="ai-chat-status">
+          <span class="ai-chat-badge" data-role="badge"></span>
+          <button
+            class="ws-btn ws-btn-sm ai-chat-settings"
+            data-role="settings"
+            type="button"
+            title="AI provider settings"
+          >
+            <i data-lucide="settings" aria-hidden="true"></i><span>Setup…</span>
+          </button>
+        </div>
       </div>
       <div class="ai-chat-conversation-bar">
-        <div class="ai-chat-conversation-header"
-          style="display: flex; gap: 4px; align-items: center; margin-top: 8px;">
-          <select data-role="conversation-select" aria-label="Conversation"
-            style="flex: 1; min-width: 0;"></select>
-          <button class="ws-btn ws-btn-sm" data-role="new-chat" type="button">New</button>
-          <button class="ws-btn ws-btn-sm" data-role="rename-chat" type="button"
-            title="Rename conversation">Rename</button>
-          <button class="ws-btn ws-btn-sm" data-role="delete-chat" type="button"
-            title="Delete conversation">Delete</button>
+        <select data-role="conversation-select" aria-label="Conversation"></select>
+        <div class="ai-chat-conversation-actions">
+          <button
+            class="ws-btn ws-btn-sm"
+            data-role="new-chat"
+            type="button"
+            title="New chat"
+            aria-label="New chat"
+          >
+            <i data-lucide="plus" aria-hidden="true"></i><span>New</span>
+          </button>
+          <button
+            class="ws-btn ws-btn-sm"
+            data-role="rename-chat"
+            type="button"
+            title="Rename conversation"
+            aria-label="Rename conversation"
+          >
+            <i data-lucide="pencil" aria-hidden="true"></i><span>Rename</span>
+          </button>
+          <button
+            class="ws-btn ws-btn-sm ai-chat-delete-btn"
+            data-role="delete-chat"
+            type="button"
+            title="Delete conversation"
+            aria-label="Delete conversation"
+          >
+            <i data-lucide="trash-2" aria-hidden="true"></i><span>Delete</span>
+          </button>
         </div>
-        <input data-role="conversation-search" type="search" placeholder="Search chats…"
-          aria-label="Search conversations"
-          style="width: 100%; box-sizing: border-box; margin-top: 6px;" />
-        <div class="ai-chat-rename-row hidden" data-role="rename-row" hidden
-          style="gap: 4px; align-items: center; margin-top: 4px;">
+        <div class="ai-chat-search">
+          <i data-lucide="search" class="ai-chat-search-icon" aria-hidden="true"></i>
+          <input
+            data-role="conversation-search"
+            type="search"
+            placeholder="Search chats…"
+            aria-label="Search conversations"
+          />
+        </div>
+        <div class="ai-chat-rename-row hidden" data-role="rename-row" hidden>
           <input data-role="rename-input" type="text" aria-label="Conversation name" />
-          <button class="ws-btn ws-btn-sm" data-role="rename-save" type="button">Save</button>
+          <button class="ws-btn ws-btn-sm ws-btn-primary" data-role="rename-save" type="button">
+            Save
+          </button>
           <button class="ws-btn ws-btn-sm" data-role="rename-cancel" type="button">Cancel</button>
         </div>
       </div>
-      <div class="ai-chat-messages" data-role="messages" aria-live="polite"></div>
+      <div class="ai-chat-welcome hidden" data-role="welcome" hidden>
+        <div class="ai-chat-welcome-head">
+          <span class="ai-chat-welcome-icon" aria-hidden="true"><i data-lucide="sparkles"></i></span>
+          <p class="ai-chat-welcome-title">Start a conversation</p>
+        </div>
+        <p class="ai-chat-welcome-sub">Ask about your document or pick a quick prompt.</p>
+        <div class="ai-chat-suggestions">
+          <button
+            class="ai-chat-suggestion"
+            type="button"
+            data-role="suggestion"
+            data-prompt="Summarize this document"
+          >
+            Summarize this document
+          </button>
+          <button
+            class="ai-chat-suggestion"
+            type="button"
+            data-role="suggestion"
+            data-prompt="Improve the writing of this document"
+          >
+            Improve writing
+          </button>
+          <button
+            class="ai-chat-suggestion"
+            type="button"
+            data-role="suggestion"
+            data-prompt="Explain the selected text"
+          >
+            Explain selection
+          </button>
+          <button
+            class="ai-chat-suggestion"
+            type="button"
+            data-role="suggestion"
+            data-prompt="Brainstorm next steps for this document"
+          >
+            Brainstorm ideas
+          </button>
+        </div>
+      </div>
+      <div
+        class="ai-chat-messages"
+        data-role="messages"
+        role="log"
+        aria-label="Chat messages"
+        aria-live="polite"
+        tabindex="0"
+      ></div>
       <div class="ai-chat-composer">
-        <textarea data-role="input" rows="3" placeholder="Ask about your document…
-(Shift+Enter for newline)"></textarea>
-        <div class="ai-chat-actions">
+        <textarea
+          data-role="input"
+          rows="3"
+          aria-label="Message"
+          placeholder="Ask about your document…
+(Shift+Enter for newline)"
+        ></textarea>
+        <div class="ai-chat-attachments hidden" data-role="attachments" aria-live="polite" hidden></div>
+        <div class="ai-chat-context-row">
           <label class="ai-chat-context-toggle hidden" data-role="context-toggle" hidden>
             <input type="checkbox" data-role="use-context" /> Use document context
           </label>
-          <button class="ws-btn" data-role="use-selection" type="button"
-            title="Insert the current editor selection into the composer">Use selection</button>
-          <button class="ws-btn" data-role="stop" type="button"
-            aria-label="Stop generating" title="Stop generating" hidden>Stop</button>
-          <button class="ws-btn ws-btn-primary" data-role="send" type="button">Send</button>
+          <button
+            class="ws-btn ws-btn-sm ai-chat-folder-btn hidden"
+            data-role="attach-folder"
+            type="button"
+            title="Attach a folder for context"
+            aria-label="Add folder for context"
+            hidden
+          >
+            <i data-lucide="folder-open" aria-hidden="true"></i><span>Add folder</span>
+          </button>
+          <div class="ai-chat-folder-chip hidden" data-role="folder-chip" hidden>
+            <i data-lucide="folder-open" aria-hidden="true"></i>
+            <span class="ai-chat-folder-name" data-role="folder-name"></span>
+            <button
+              class="ai-chat-folder-remove"
+              data-role="clear-folder"
+              type="button"
+              title="Remove folder"
+              aria-label="Remove folder"
+            >
+              <i data-lucide="x" aria-hidden="true"></i>
+            </button>
+          </div>
+        </div>
+        <p class="ai-chat-vision-hint hidden" data-role="vision-hint" hidden>
+          Local GGUF is text-only — switch provider for image attachments.
+        </p>
+        <div class="ai-chat-actions">
+          <button
+            class="ws-btn ws-btn-sm ai-chat-attach-image"
+            data-role="attach-image"
+            type="button"
+            title="Attach image"
+            aria-label="Attach image"
+          >
+            <i data-lucide="image-plus" aria-hidden="true"></i><span>Image</span>
+          </button>
+          <input
+            class="ai-chat-file-input"
+            data-role="image-input"
+            type="file"
+            accept="image/png,image/jpeg,image/webp,image/gif"
+            multiple
+            hidden
+          />
+          <div class="ai-chat-action-group">
+            <button
+              class="ws-btn ws-btn-sm"
+              data-role="use-selection"
+              type="button"
+              title="Insert the current editor selection into the composer"
+            >
+              <i data-lucide="clipboard-paste" aria-hidden="true"></i><span>Use selection</span>
+            </button>
+            <button
+              class="ws-btn ws-btn-sm ai-chat-stop"
+              data-role="stop"
+              type="button"
+              aria-label="Stop generating"
+              title="Stop generating"
+              hidden
+            >
+              <i data-lucide="square" aria-hidden="true"></i><span>Stop</span>
+            </button>
+            <button
+              class="ws-btn ws-btn-primary ai-chat-send"
+              data-role="send"
+              type="button"
+            >
+              <i data-lucide="send" aria-hidden="true"></i><span>Send</span>
+            </button>
+          </div>
         </div>
         <div class="ai-chat-context-status" data-role="context-status" aria-live="polite"></div>
         <div class="ai-chat-footer">
-          <button class="ws-btn ws-btn-sm" data-role="insert-last" type="button"
-            title="Insert the last assistant reply at the cursor">Insert last reply</button>
-          <button class="ws-btn ws-btn-sm" data-role="clear" type="button">Clear chat</button>
+          <button
+            class="ws-btn ws-btn-sm"
+            data-role="insert-last"
+            type="button"
+            title="Insert the last assistant reply at the cursor"
+          >
+            <i data-lucide="arrow-down-to-line" aria-hidden="true"></i
+            ><span>Insert last reply</span>
+          </button>
+          <button class="ws-btn ws-btn-sm" data-role="clear" type="button">
+            <i data-lucide="eraser" aria-hidden="true"></i><span>Clear chat</span>
+          </button>
         </div>
         <div class="ai-chat-chat-status" data-role="chat-status" aria-live="polite"></div>
       </div>
@@ -161,6 +338,16 @@ function renderChatPanel(container, deps) {
   const renameInput = panel.querySelector('[data-role="rename-input"]');
   const renameSaveBtn = panel.querySelector('[data-role="rename-save"]');
   const renameCancelBtn = panel.querySelector('[data-role="rename-cancel"]');
+  const welcomeEl = panel.querySelector('[data-role="welcome"]');
+  const suggestionButtons = Array.from(panel.querySelectorAll('[data-role="suggestion"]'));
+  const attachmentsEl = panel.querySelector('[data-role="attachments"]');
+  const imageInput = panel.querySelector('[data-role="image-input"]');
+  const attachImageBtn = panel.querySelector('[data-role="attach-image"]');
+  const attachFolderBtn = panel.querySelector('[data-role="attach-folder"]');
+  const folderChip = panel.querySelector('[data-role="folder-chip"]');
+  const folderNameEl = panel.querySelector('[data-role="folder-name"]');
+  const clearFolderBtn = panel.querySelector('[data-role="clear-folder"]');
+  const visionHint = panel.querySelector('[data-role="vision-hint"]');
 
   // --- Conversation state --------------------------------------------------
   const initialConversation = createConversation();
@@ -177,10 +364,15 @@ function renderChatPanel(container, deps) {
   let activeRequestSeq = 0;
   let activeStream = null;
   let statusInfo = deps.statusInfo || { provider: '', model: '', configured: false };
+  let pendingAttachments = [];
 
   if (typeof deps.getDocuments === 'function') {
     contextToggle.hidden = false;
     contextToggle.classList.remove('hidden');
+  }
+  if (typeof deps.pickFolder === 'function') {
+    attachFolderBtn.hidden = false;
+    attachFolderBtn.classList.remove('hidden');
   }
 
   function clearContextStatus() {
@@ -238,13 +430,273 @@ function renderChatPanel(container, deps) {
     }
   }
 
+  /** Create a Lucide placeholder icon for dynamically built controls. */
+  function createIcon(name) {
+    const icon = document.createElement('i');
+    icon.setAttribute('data-lucide', name);
+    icon.setAttribute('aria-hidden', 'true');
+    return icon;
+  }
+
+  /** Build a role header (avatar icon + You/AI label) for a message bubble. */
+  function buildRoleHeader(role) {
+    const roleEl = document.createElement('div');
+    roleEl.className = 'ai-chat-msg-role';
+    const avatar = document.createElement('span');
+    avatar.className = 'ai-chat-msg-avatar';
+    avatar.setAttribute('aria-hidden', 'true');
+    avatar.appendChild(createIcon(role === 'user' ? 'user' : 'sparkles'));
+    const label = document.createElement('span');
+    label.className = 'ai-chat-msg-role-label';
+    label.textContent = role === 'user' ? 'You' : 'AI';
+    roleEl.appendChild(avatar);
+    roleEl.appendChild(label);
+    return roleEl;
+  }
+
+  /** Show the quick-start card only for a configured, empty conversation. */
+  function updateWelcome() {
+    if (!welcomeEl) return;
+    const conversation = activeConversation();
+    const show = Boolean(
+      conversation && conversation.messages.length === 0 && statusInfo.configured && !busy
+    );
+    welcomeEl.hidden = !show;
+    welcomeEl.classList.toggle('hidden', !show);
+  }
+
+  function isVisionSupported() {
+    return statusInfo.provider !== 'local-gguf';
+  }
+
+  /** Update attach controls, the text-only hint and the send gate. */
+  function updateAttachmentControls() {
+    const textOnly = statusInfo.provider === 'local-gguf';
+    visionHint.hidden = !textOnly;
+    visionHint.classList.toggle('hidden', !textOnly);
+    attachImageBtn.disabled = textOnly;
+    const imageTitle = textOnly
+      ? 'Local GGUF is text-only — switch provider for image attachments'
+      : 'Attach image';
+    attachImageBtn.title = imageTitle;
+    attachImageBtn.setAttribute('aria-label', imageTitle);
+    sendBtn.disabled =
+      !statusInfo.configured ||
+      busy ||
+      (pendingAttachments.length > 0 && !isVisionSupported());
+  }
+
+  function folderBasename(folder) {
+    const normalized = String(folder || '').replace(/\\/g, '/').replace(/\/+$/, '');
+    const parts = normalized.split('/').filter(Boolean);
+    return parts.length ? parts[parts.length - 1] : normalized;
+  }
+
+  function renderFolderChip() {
+    const conversation = activeConversation();
+    const folder = conversation && typeof conversation.folder === 'string' ? conversation.folder : '';
+    if (!folder) {
+      folderChip.hidden = true;
+      folderChip.classList.add('hidden');
+      folderNameEl.textContent = '';
+      folderChip.removeAttribute('title');
+      return;
+    }
+    folderNameEl.textContent = folderBasename(folder);
+    folderChip.title = folder;
+    folderChip.hidden = false;
+    folderChip.classList.remove('hidden');
+  }
+
+  /** Render the pending-attachment tray (thumbnails + remove buttons). */
+  function renderPendingAttachments() {
+    attachmentsEl.replaceChildren();
+    if (!pendingAttachments.length) {
+      attachmentsEl.hidden = true;
+      attachmentsEl.classList.add('hidden');
+      updateAttachmentControls();
+      return;
+    }
+    attachmentsEl.hidden = false;
+    attachmentsEl.classList.remove('hidden');
+    attachmentsEl.setAttribute('aria-label', 'Attached images');
+    for (const attachment of pendingAttachments) {
+      const chip = document.createElement('figure');
+      chip.className = 'ai-chat-pending-item';
+      chip.dataset.attachmentId = attachment.id;
+      const img = document.createElement('img');
+      img.src = attachment.dataUrl;
+      img.alt = attachment.name;
+      img.className = 'ai-chat-pending-thumb';
+      img.loading = 'lazy';
+      const meta = document.createElement('figcaption');
+      meta.className = 'ai-chat-pending-name';
+      meta.textContent = attachment.name;
+      meta.title = `${attachment.name} · ${formatAttachmentSize(attachment.size)}`;
+      const remove = document.createElement('button');
+      remove.type = 'button';
+      remove.className = 'ai-chat-pending-remove';
+      remove.dataset.role = 'remove-attachment';
+      remove.dataset.attachmentId = attachment.id;
+      remove.title = `Remove ${attachment.name}`;
+      remove.setAttribute('aria-label', `Remove ${attachment.name}`);
+      remove.appendChild(createIcon('x'));
+      chip.appendChild(img);
+      chip.appendChild(meta);
+      chip.appendChild(remove);
+      attachmentsEl.appendChild(chip);
+    }
+    updateAttachmentControls();
+  }
+
+  /** Read a browser File as a data URL (overridable for tests/hosts). */
+  function readFileAsDataUrl(file) {
+    if (typeof deps.readFileAsDataUrl === 'function') {
+      return Promise.resolve(deps.readFileAsDataUrl(file));
+    }
+    return new Promise((resolve, reject) => {
+      if (typeof FileReader === 'undefined') {
+        reject(new Error('FileReader unavailable'));
+        return;
+      }
+      const reader = new FileReader();
+      reader.onload = () => resolve(String(reader.result || ''));
+      reader.onerror = () => reject(new Error('File read failed'));
+      reader.readAsDataURL(file);
+    });
+  }
+
+  /** Optionally downscale/recompress large photos in the browser (canvas). */
+  function optimizeImageDataUrl(dataUrl, mime) {
+    if (mime === 'image/gif') return Promise.resolve(dataUrl);
+    if (
+      typeof window === 'undefined' ||
+      typeof window.createImageBitmap !== 'function' ||
+      typeof document === 'undefined' ||
+      typeof Image === 'undefined'
+    ) {
+      return Promise.resolve(dataUrl);
+    }
+    return new Promise((resolve) => {
+      const img = new Image();
+      let settled = false;
+      const finish = (value) => {
+        if (settled) return;
+        settled = true;
+        resolve(value);
+      };
+      img.onload = () => {
+        try {
+          const width = img.naturalWidth || img.width || 0;
+          const height = img.naturalHeight || img.height || 0;
+          if (!width || !height) {
+            finish(dataUrl);
+            return;
+          }
+          const scale = Math.min(1, 1600 / Math.max(width, height));
+          const needsResize = scale < 1;
+          const needsRecompress = dataUrl.length > 1.5 * 1024 * 1024;
+          if (!needsResize && !needsRecompress) {
+            finish(dataUrl);
+            return;
+          }
+          const canvas = document.createElement('canvas');
+          canvas.width = Math.max(1, Math.round(width * scale));
+          canvas.height = Math.max(1, Math.round(height * scale));
+          const ctx = typeof canvas.getContext === 'function' ? canvas.getContext('2d') : null;
+          if (!ctx) {
+            finish(dataUrl);
+            return;
+          }
+          ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+          let optimized = '';
+          try {
+            optimized = canvas.toDataURL('image/webp', 0.85);
+          } catch {
+            optimized = '';
+          }
+          if (!/^data:image\/webp;base64,/.test(optimized || '')) {
+            try {
+              optimized = canvas.toDataURL('image/jpeg', 0.85);
+            } catch {
+              optimized = '';
+            }
+          }
+          finish(optimized && optimized.length < dataUrl.length ? optimized : dataUrl);
+        } catch {
+          finish(dataUrl);
+        }
+      };
+      img.onerror = () => finish(dataUrl);
+      img.src = dataUrl;
+    });
+  }
+
+  async function addAttachmentFromFile(file) {
+    const check = validateImageFile(file);
+    if (!check.ok) {
+      setChatStatus(check.message, true);
+      return null;
+    }
+    if (pendingAttachments.length >= MAX_ATTACHMENTS_PER_MESSAGE) {
+      setChatStatus(`Too many images (maximum ${MAX_ATTACHMENTS_PER_MESSAGE} per message).`, true);
+      return null;
+    }
+    if (attachmentTotalBytes(pendingAttachments) + file.size > MAX_MESSAGE_ATTACHMENT_BYTES) {
+      setChatStatus('Images in this message exceed the 12 MB total limit.', true);
+      return null;
+    }
+    let dataUrl;
+    try {
+      dataUrl = await readFileAsDataUrl(file);
+    } catch {
+      setChatStatus('Could not read image file.', true);
+      return null;
+    }
+    const optimized = await optimizeImageDataUrl(dataUrl, file.type);
+    const attachment = createAttachment({ name: file.name, dataUrl: optimized });
+    if (!attachment) {
+      setChatStatus('Image attachment is invalid or too large (maximum 5 MB).', true);
+      return null;
+    }
+    pendingAttachments.push(attachment);
+    renderPendingAttachments();
+    clearChatStatus();
+    return attachment;
+  }
+
+  /** Add one or more image files to the composer tray. */
+  async function addImageFiles(files) {
+    if (!isVisionSupported()) {
+      setChatStatus(
+        'Local GGUF is text-only — switch provider for image attachments.',
+        true
+      );
+      return [];
+    }
+    const list = Array.isArray(files) ? files : Array.from(files || []);
+    const added = [];
+    for (const file of list) {
+      const attachment = await addAttachmentFromFile(file);
+      if (attachment) added.push(attachment);
+    }
+    return added;
+  }
+
+  function clearPendingAttachments() {
+    if (!pendingAttachments.length) return;
+    pendingAttachments = [];
+    renderPendingAttachments();
+  }
+
   function renderBadge() {
     const { provider, model, configured } = statusInfo;
     badge.textContent = configured ? `${provider} · ${model}` : 'Not configured';
     badge.classList.toggle('ai-chat-badge-ok', Boolean(configured));
     badge.classList.toggle('ai-chat-badge-off', !configured);
-    sendBtn.disabled = !configured || busy;
+    updateAttachmentControls();
     updateStopButton();
+    updateWelcome();
   }
 
   /** Show/enable the Stop control only while a stream is active. */
@@ -292,7 +744,11 @@ function renderChatPanel(container, deps) {
     button.type = 'button';
     button.className = 'ws-btn ws-btn-sm ai-chat-msg-action';
     button.dataset.action = action;
-    button.textContent = label;
+    const iconName = action === 'copy' ? 'copy' : action === 'regenerate' ? 'refresh-cw' : 'pencil';
+    button.appendChild(createIcon(iconName));
+    const text = document.createElement('span');
+    text.textContent = label;
+    button.appendChild(text);
     return button;
   }
 
@@ -300,7 +756,7 @@ function renderChatPanel(container, deps) {
    * Append one chat message. Conversation messages carry their index and
    * action buttons; setup/error notices omit `index` and stay read-only.
    */
-  function appendMessage(role, text, index) {
+  function appendMessage(role, text, index, attachments) {
     const item = document.createElement('div');
     item.className = `ai-chat-msg ai-chat-msg-${role}`;
     const isConversationMessage = Number.isInteger(index);
@@ -308,14 +764,29 @@ function renderChatPanel(container, deps) {
       item.dataset.role = 'message';
       item.dataset.index = String(index);
     }
-    const roleEl = document.createElement('div');
-    roleEl.className = 'ai-chat-msg-role';
-    roleEl.textContent = role === 'user' ? 'You' : 'AI';
+    const roleEl = buildRoleHeader(role);
     const bodyEl = document.createElement('div');
     bodyEl.className = 'ai-chat-msg-body';
     bodyEl.textContent = text;
     item.appendChild(roleEl);
     item.appendChild(bodyEl);
+    const images = normalizeAttachments(attachments);
+    if (images.length) {
+      const gallery = document.createElement('div');
+      gallery.className = 'ai-chat-msg-attachments';
+      gallery.setAttribute('role', 'group');
+      gallery.setAttribute('aria-label', 'Attached images');
+      for (const attachment of images) {
+        const img = document.createElement('img');
+        img.src = attachment.dataUrl;
+        img.alt = attachment.name;
+        img.title = `${attachment.name} · ${formatAttachmentSize(attachment.size)}`;
+        img.loading = 'lazy';
+        img.className = 'ai-chat-msg-image';
+        gallery.appendChild(img);
+      }
+      item.appendChild(gallery);
+    }
     if (isConversationMessage) {
       const actions = document.createElement('div');
       actions.className = 'ai-chat-msg-actions';
@@ -335,6 +806,7 @@ function renderChatPanel(container, deps) {
     const item = document.createElement('div');
     item.className = 'ai-chat-msg ai-chat-msg-assistant ai-chat-msg-busy';
     item.dataset.role = 'busy';
+    item.setAttribute('aria-busy', 'true');
     item.textContent = label;
     messagesEl.appendChild(item);
     messagesEl.scrollTop = messagesEl.scrollHeight;
@@ -383,9 +855,7 @@ function renderChatPanel(container, deps) {
     item.dataset.role = 'streaming';
     item.dataset.state = 'generating';
     item.setAttribute('aria-busy', 'true');
-    const roleEl = document.createElement('div');
-    roleEl.className = 'ai-chat-msg-role';
-    roleEl.textContent = 'AI';
+    const roleEl = buildRoleHeader('assistant');
     const bodyEl = document.createElement('div');
     bodyEl.className = 'ai-chat-msg-body';
     bodyEl.textContent = stream.content || GENERATING_PLACEHOLDER;
@@ -684,12 +1154,15 @@ function renderChatPanel(container, deps) {
     messagesEl.replaceChildren();
     busyEl = null;
     const conversation = activeConversation();
-    if (!conversation) return;
+    if (!conversation) {
+      updateWelcome();
+      return;
+    }
     if (conversation.messages.length === 0) {
       if (!statusInfo.configured) appendMessage('assistant', SETUP_NOTICE);
     } else {
       conversation.messages.forEach((message, index) =>
-        appendMessage(message.role, message.content, index)
+        appendMessage(message.role, message.content, index, message.attachments)
       );
     }
     if (busy && pendingConversationId === conversation.id) {
@@ -700,6 +1173,7 @@ function renderChatPanel(container, deps) {
         busyEl = appendBusy();
       }
     }
+    updateWelcome();
   }
 
   function closeRenameRow() {
@@ -744,10 +1218,12 @@ function renderChatPanel(container, deps) {
     closeRenameRow();
     clearContextStatus();
     clearChatStatus();
+    clearPendingAttachments();
     touchState();
     persist();
     renderConversationOptions();
     renderMessages();
+    renderFolderChip();
     inputEl.focus();
   }
 
@@ -766,10 +1242,12 @@ function renderChatPanel(container, deps) {
     closeRenameRow();
     clearContextStatus();
     clearChatStatus();
+    clearPendingAttachments();
     touchState();
     persist();
     renderConversationOptions();
     renderMessages();
+    renderFolderChip();
   }
 
   function switchConversation(id) {
@@ -789,8 +1267,10 @@ function renderChatPanel(container, deps) {
     closeRenameRow();
     clearContextStatus();
     clearChatStatus();
+    clearPendingAttachments();
     renderConversationOptions();
     renderMessages();
+    renderFolderChip();
     inputEl.focus();
   }
 
@@ -802,7 +1282,10 @@ function renderChatPanel(container, deps) {
   async function buildContextSystem(convId, query) {
     if (!isContextEnabled()) return '';
     try {
-      const documents = await deps.getDocuments();
+      const conversation = activeConversation();
+      const folder =
+        conversation && typeof conversation.folder === 'string' ? conversation.folder.trim() : '';
+      const documents = folder ? await deps.getDocuments({ folder }) : await deps.getDocuments();
       const builder =
         typeof deps.buildContext === 'function' ? deps.buildContext : defaultBuildContext;
       let contextResult = builder(query, documents);
@@ -850,7 +1333,11 @@ function renderChatPanel(container, deps) {
 
   async function send() {
     const text = inputEl.value.trim();
-    if (!text || busy || !statusInfo.configured) return;
+    if ((!text && pendingAttachments.length === 0) || busy || !statusInfo.configured) return;
+    if (pendingAttachments.length > 0 && !isVisionSupported()) {
+      setChatStatus('Local GGUF is text-only — switch provider for image attachments.', true);
+      return;
+    }
     const conversation = activeConversation();
     if (!conversation) return;
 
@@ -862,7 +1349,12 @@ function renderChatPanel(container, deps) {
     busyLabel = 'Thinking…';
     renderBadge();
     inputEl.value = '';
-    conversation.messages.push({ role: 'user', content: text });
+    const sentAttachments = pendingAttachments.slice();
+    pendingAttachments = [];
+    renderPendingAttachments();
+    const userMessage = { role: 'user', content: text };
+    if (sentAttachments.length) userMessage.attachments = sentAttachments;
+    conversation.messages.push(userMessage);
     syncConversationMeta(conversation);
     conversations = upsertConversation(conversations, conversation);
     touchState();
@@ -872,9 +1364,9 @@ function renderChatPanel(container, deps) {
     clearContextStatus();
     clearChatStatus();
 
-    // Keep a rolling window of the last 12 turns so long chats don't grow
-    // request payloads unboundedly.
-    const windowMessages = conversation.messages.slice(-12);
+    // Keep a rolling window of the last 12 turns and budget image attachments
+    // so long chats don't grow request payloads unboundedly.
+    const windowMessages = buildRequestMessages(conversation.messages);
     let systemPrompt = '';
     if (isContextEnabled()) {
       systemPrompt = await buildContextSystem(convId, text);
@@ -931,6 +1423,8 @@ function renderChatPanel(container, deps) {
     const message = conversation && conversation.messages[index];
     if (!message || message.role !== 'user') return;
     inputEl.value = message.content;
+    pendingAttachments = normalizeAttachments(message.attachments);
+    renderPendingAttachments();
     conversation.messages = conversation.messages.slice(0, index);
     syncConversationMeta(conversation);
     conversations = upsertConversation(conversations, conversation);
@@ -965,7 +1459,7 @@ function renderChatPanel(container, deps) {
     const mySeq = ++requestSeq;
     activeRequestSeq = mySeq;
     const history = conversation.messages.slice(0, index);
-    const windowMessages = history.slice(-12);
+    const windowMessages = buildRequestMessages(history);
 
     conversation.messages = history;
     syncConversationMeta(conversation);
@@ -1011,8 +1505,124 @@ function renderChatPanel(container, deps) {
     }
   }
 
+  /** Attach a folder to the active conversation for context retrieval. */
+  async function attachFolder() {
+    if (typeof deps.pickFolder !== 'function') return;
+    let picked;
+    try {
+      picked = await deps.pickFolder();
+    } catch {
+      setChatStatus('Could not open folder picker.', true);
+      return;
+    }
+    const folder =
+      typeof picked === 'string'
+        ? picked.trim()
+        : picked && typeof picked.path === 'string'
+          ? picked.path.trim()
+          : '';
+    if (!folder) return;
+    const conversation = activeConversation();
+    if (!conversation) return;
+    conversation.folder = folder;
+    syncConversationMeta(conversation);
+    conversations = upsertConversation(conversations, conversation);
+    touchState();
+    persist();
+    renderConversationOptions();
+    renderFolderChip();
+    if (typeof deps.getDocuments === 'function') {
+      useContextCheckbox.checked = true;
+      clearContextStatus();
+      setContextStatus('Folder attached — document context is on.');
+    }
+  }
+
+  function detachFolder() {
+    const conversation = activeConversation();
+    if (!conversation || !conversation.folder) return;
+    delete conversation.folder;
+    touchState();
+    persist();
+    renderFolderChip();
+    clearContextStatus();
+  }
+
   // --- Wire events ----------------------------------------------------------
   sendBtn.addEventListener('click', send);
+  attachFolderBtn.addEventListener('click', () => {
+    attachFolder();
+  });
+  clearFolderBtn.addEventListener('click', () => {
+    detachFolder();
+  });
+  attachImageBtn.addEventListener('click', () => {
+    if (!isVisionSupported()) {
+      setChatStatus('Local GGUF is text-only — switch provider for image attachments.', true);
+      return;
+    }
+    if (typeof imageInput.click === 'function') imageInput.click();
+  });
+  imageInput.addEventListener('change', async () => {
+    const files = imageInput.files ? Array.from(imageInput.files) : [];
+    try {
+      await addImageFiles(files);
+    } finally {
+      imageInput.value = '';
+    }
+  });
+  attachmentsEl.addEventListener('click', (event) => {
+    const button =
+      event.target && event.target.closest
+        ? event.target.closest('[data-role="remove-attachment"]')
+        : null;
+    if (!button) return;
+    const id = button.dataset.attachmentId;
+    pendingAttachments = pendingAttachments.filter((attachment) => attachment.id !== id);
+    renderPendingAttachments();
+  });
+  inputEl.addEventListener('paste', (event) => {
+    const items =
+      event.clipboardData && event.clipboardData.items
+        ? Array.from(event.clipboardData.items)
+        : [];
+    const files = [];
+    for (const item of items) {
+      if (
+        item &&
+        item.kind === 'file' &&
+        typeof item.type === 'string' &&
+        item.type.startsWith('image/')
+      ) {
+        const file = typeof item.getAsFile === 'function' ? item.getAsFile() : null;
+        if (file) files.push(file);
+      }
+    }
+    if (files.length) {
+      event.preventDefault();
+      addImageFiles(files);
+    }
+  });
+  inputEl.addEventListener('dragover', (event) => {
+    const types =
+      event.dataTransfer && event.dataTransfer.types
+        ? Array.from(event.dataTransfer.types)
+        : [];
+    if (types.includes('Files')) event.preventDefault();
+  });
+  inputEl.addEventListener('drop', (event) => {
+    const files =
+      event.dataTransfer && event.dataTransfer.files
+        ? Array.from(event.dataTransfer.files)
+        : [];
+    const images = files.filter(
+      (file) => file && typeof file.type === 'string' && file.type.startsWith('image/')
+    );
+    if (images.length) {
+      event.preventDefault();
+      addImageFiles(images);
+    }
+  });
   stopBtn.addEventListener('click', () => {
     stopGenerating();
   });
@@ -1070,6 +1680,7 @@ function renderChatPanel(container, deps) {
     closeRenameRow();
     clearContextStatus();
     clearChatStatus();
+    clearPendingAttachments();
     renderConversationOptions();
     renderMessages();
   });
@@ -1101,10 +1712,21 @@ function renderChatPanel(container, deps) {
       closeRenameRow();
     }
   });
+  suggestionButtons.forEach((button) => {
+    button.addEventListener('click', () => {
+      const prompt = button.dataset.prompt || button.textContent.trim();
+      if (!prompt) return;
+      const current = inputEl.value.trim();
+      inputEl.value = current ? `${current} ${prompt}` : prompt;
+      inputEl.focus();
+    });
+  });
 
   renderBadge();
   renderConversationOptions();
   renderMessages();
+  renderFolderChip();
+  renderPendingAttachments();
 
   if (typeof deps.loadConversations === 'function') {
     const startVersion = stateVersion;
@@ -1119,6 +1741,7 @@ function renderChatPanel(container, deps) {
           closeRenameRow();
           renderConversationOptions();
           renderMessages();
+          renderFolderChip();
         })
         .catch(() => {
           // Keep the fresh in-memory conversation when loading fails.
@@ -1158,7 +1781,13 @@ function renderChatPanel(container, deps) {
     if (panel.parentNode) panel.remove();
   }
 
-  return { updateStatus, renderBadge, destroy };
+  return {
+    updateStatus,
+    renderBadge,
+    destroy,
+    addImageFiles,
+    getPendingAttachments: () => pendingAttachments.slice(),
+  };
 }
 
 module.exports = { renderChatPanel, NEW_CHAT_OPTION };

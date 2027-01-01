@@ -25,6 +25,8 @@
 
 /* global AbortController */
 
+const AiAttachments = require('./AiAttachments');
+
 // Hard caps shared by every provider: a runaway selection (or a hostile
 // plugin caller) must not be able to push a 50MB "prompt" at an API.
 const MAX_PROMPT_CHARS = 200 * 1024;
@@ -295,7 +297,7 @@ async function callOpenAiStyle(settings, { system, messages }, fetchImpl, timeou
       temperature: settings.temperature,
       messages: [
         ...(system ? [{ role: 'system', content: system }] : []),
-        ...messages.map((m) => ({ role: m.role, content: m.content })),
+        ...AiAttachments.toOpenAiMessages(messages),
       ],
     };
     const headers = { 'Content-Type': 'application/json' };
@@ -339,7 +341,7 @@ async function callAnthropic(settings, { system, messages }, fetchImpl, timeoutM
       max_tokens: 4096,
       temperature: settings.temperature,
       system: system || undefined,
-      messages: messages.map((m) => ({ role: m.role, content: m.content })),
+      messages: AiAttachments.toAnthropicMessages(messages),
     };
     const headers = {
       'Content-Type': 'application/json',
@@ -398,12 +400,17 @@ async function complete(request, options = {}) {
   }
   const timeoutMs = options.timeoutMs || DEFAULT_TIMEOUT_MS;
 
-  if (!Array.isArray(request?.messages) || request.messages.length === 0) {
-    throw new AiProviderError('No messages provided.', 'no_messages');
+  const inspection = AiAttachments.inspectRequest(request?.messages);
+  if (!inspection.ok) {
+    throw new AiProviderError(inspection.error, inspection.code);
   }
+  const sanitizedMessages = inspection.messages;
   const totalChars =
     (request.system?.length || 0) +
-    request.messages.reduce((n, m) => n + (m?.content?.length || 0), 0);
+    sanitizedMessages.reduce(
+      (n, m) => n + (typeof m?.content === 'string' ? m.content.length : 0),
+      0
+    );
   if (totalChars > MAX_PROMPT_CHARS) {
     throw new AiProviderError(
       'Prompt is too large (over 200KB). Try a smaller selection.',
@@ -411,18 +418,31 @@ async function complete(request, options = {}) {
     );
   }
 
+  if (request?.provider === 'local-gguf' && inspection.attachmentCount > 0) {
+    throw new AiProviderError(
+      'The built-in Local GGUF engine is text-only. Choose a vision-capable provider for image attachments.',
+      'vision_unsupported'
+    );
+  }
   const settings = resolveSettings(request);
   if (settings.provider === 'local-gguf') {
+    if (inspection.attachmentCount > 0) {
+      throw new AiProviderError(
+        'The built-in Local GGUF engine is text-only. Choose a vision-capable provider for image attachments.',
+        'vision_unsupported'
+      );
+    }
     throw new AiProviderError(
       'Local GGUF requests are handled by the built-in local engine.',
       'local_engine_required'
     );
   }
+  const providerRequest = { ...request, messages: sanitizedMessages };
   if (OPENAI_STYLE.has(settings.provider)) {
-    const content = await callOpenAiStyle(settings, request, fetchImpl, timeoutMs);
+    const content = await callOpenAiStyle(settings, providerRequest, fetchImpl, timeoutMs);
     return { content };
   }
-  const content = await callAnthropic(settings, request, fetchImpl, timeoutMs);
+  const content = await callAnthropic(settings, providerRequest, fetchImpl, timeoutMs);
   return { content };
 }
 
@@ -449,12 +469,17 @@ async function* completeStream(request, options = {}) {
   }
   const timeoutMs = options.timeoutMs || DEFAULT_TIMEOUT_MS;
 
-  if (!Array.isArray(request?.messages) || request.messages.length === 0) {
-    throw new AiProviderError('No messages provided.', 'no_messages');
+  const inspection = AiAttachments.inspectRequest(request?.messages);
+  if (!inspection.ok) {
+    throw new AiProviderError(inspection.error, inspection.code);
   }
+  const sanitizedMessages = inspection.messages;
   const totalChars =
     (request.system?.length || 0) +
-    request.messages.reduce((n, m) => n + (m?.content?.length || 0), 0);
+    sanitizedMessages.reduce(
+      (n, m) => n + (typeof m?.content === 'string' ? m.content.length : 0),
+      0
+    );
   if (totalChars > MAX_PROMPT_CHARS) {
     throw new AiProviderError(
       'Prompt is too large (over 200KB). Try a smaller selection.',
@@ -462,18 +487,31 @@ async function* completeStream(request, options = {}) {
     );
   }
 
+  if (request?.provider === 'local-gguf' && inspection.attachmentCount > 0) {
+    throw new AiProviderError(
+      'The built-in Local GGUF engine is text-only. Choose a vision-capable provider for image attachments.',
+      'vision_unsupported'
+    );
+  }
   const settings = resolveSettings(request);
   if (settings.provider === 'local-gguf') {
+    if (inspection.attachmentCount > 0) {
+      throw new AiProviderError(
+        'The built-in Local GGUF engine is text-only. Choose a vision-capable provider for image attachments.',
+        'vision_unsupported'
+      );
+    }
     throw new AiProviderError(
       'Local GGUF requests are handled by the built-in local engine.',
       'local_engine_required'
     );
   }
+  const providerRequest = { ...request, messages: sanitizedMessages };
   if (OPENAI_STYLE.has(settings.provider)) {
-    yield* streamOpenAiStyle(settings, request, fetchImpl, timeoutMs, options.signal);
+    yield* streamOpenAiStyle(settings, providerRequest, fetchImpl, timeoutMs, options.signal);
     return;
   }
-  yield* streamAnthropic(settings, request, fetchImpl, timeoutMs, options.signal);
+  yield* streamAnthropic(settings, providerRequest, fetchImpl, timeoutMs, options.signal);
 }
 
 /**
@@ -512,7 +550,7 @@ async function* streamOpenAiStyle(settings, request, fetchImpl, timeoutMs, calle
       stream: true,
       messages: [
         ...(request.system ? [{ role: 'system', content: request.system }] : []),
-        ...request.messages.map((m) => ({ role: m.role, content: m.content })),
+        ...AiAttachments.toOpenAiMessages(request.messages),
       ],
     };
     const headers = { 'Content-Type': 'application/json' };
@@ -569,7 +607,7 @@ async function* streamAnthropic(settings, request, fetchImpl, timeoutMs, callerS
       temperature: settings.temperature,
       stream: true,
       system: request.system || undefined,
-      messages: request.messages.map((m) => ({ role: m.role, content: m.content })),
+      messages: AiAttachments.toAnthropicMessages(request.messages),
     };
     const headers = {
       'Content-Type': 'application/json',

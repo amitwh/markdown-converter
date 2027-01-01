@@ -3371,7 +3371,7 @@ document.addEventListener('DOMContentLoaded', async () => {
   // the user can override the input.
   sidebarManager.registerPanel('search', {
     title: 'Search',
-    icon: '<svg viewBox="0 0 24 24" width="16" height="16"><path fill="currentColor" d="M10 2a8 8 0 1 1-5.3 14L1 19.7 2.3 21l3.7-3.7A8 8 0 0 1 10 2zm0 2a6 6 0 1 0 0 12A6 6 0 0 0 10 4z"/></svg>',
+    icon: '<i data-lucide="search" aria-hidden="true"></i>',
     render: (container) =>
       require('./sidebar/search-panel').renderSearchPanel(container, {
         search: ({ query, dir, limit }) =>
@@ -3395,7 +3395,7 @@ document.addEventListener('DOMContentLoaded', async () => {
   // file-opened IPC path, which already handles any daily-notes path).
   sidebarManager.registerPanel('daily-notes', {
     title: 'Daily Notes',
-    icon: '<svg viewBox="0 0 24 24" width="16" height="16"><path fill="currentColor" d="M19 4h-1V2h-2v2H8V2H6v2H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6a2 2 0 0 0-2-2zm0 16H5V10h14v10zm0-12H5V6h14v2z"/></svg>',
+    icon: '<i data-lucide="calendar" aria-hidden="true"></i>',
     render: (container) =>
       require('./sidebar/daily-notes-panel').renderDailyNotesPanel(container, {
         openToday: ({ date } = {}) => ipcRenderer.invoke('daily-notes:open-today', { date }),
@@ -3409,7 +3409,7 @@ document.addEventListener('DOMContentLoaded', async () => {
   // note via daily-templates:apply.
   sidebarManager.registerPanel('daily-templates', {
     title: 'Daily Templates',
-    icon: '<svg viewBox="0 0 24 24" width="16" height="16"><path fill="currentColor" d="M3 5a2 2 0 0 1 2-2h11l-2 2H5v12h14V9l2-2v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5zm5 0h2v2H8V5zm0 4h2v2H8V9zm0 4h2v2H8v-2z"/></svg>',
+    icon: '<i data-lucide="calendar-days" aria-hidden="true"></i>',
     render: (container) =>
       require('./sidebar/daily-templates-panel').renderDailyTemplatesPanel(container, {
         listTemplates: () => ipcRenderer.invoke('daily-templates:list'),
@@ -3755,7 +3755,7 @@ document.addEventListener('DOMContentLoaded', async () => {
   const { renderTrashPanel } = require('./sidebar/trash-panel');
   sidebarManager.registerPanel('trash', {
     title: 'Trash',
-    icon: '<i data-lucide="trash-2"></i>',
+    icon: '<i data-lucide="trash-2" aria-hidden="true"></i>',
     render: (container) => {
       renderTrashPanel(container, {
         listTrash: () => ipcRenderer.invoke('trash:list'),
@@ -3768,7 +3768,7 @@ document.addEventListener('DOMContentLoaded', async () => {
   });
   sidebarManager.registerPanel('insights', {
     title: 'Document Insights',
-    icon: '<i data-lucide="file-search"></i>',
+    icon: '<i data-lucide="file-search" aria-hidden="true"></i>',
     render: (container) => {
       renderInsightsPanel(container, {
         getActiveMarkdown: () => tabManager.getCurrentContent() || '',
@@ -3792,7 +3792,7 @@ document.addEventListener('DOMContentLoaded', async () => {
   });
   sidebarManager.registerPanel('tags', {
     title: 'Tags',
-    icon: '<i data-lucide="tag"></i>',
+    icon: '<i data-lucide="tag" aria-hidden="true"></i>',
     render: (container) => {
       renderTagsPanel(container, {
         listWorkspaceFiles: loadKnowledgeWorkspaceFiles,
@@ -3804,7 +3804,7 @@ document.addEventListener('DOMContentLoaded', async () => {
   });
   sidebarManager.registerPanel('graph', {
     title: 'Link Graph',
-    icon: '<i data-lucide="share-2"></i>',
+    icon: '<i data-lucide="share-2" aria-hidden="true"></i>',
     render: (container) => {
       renderGraphPanel(container, {
         listWorkspaceFiles: loadKnowledgeWorkspaceFiles,
@@ -4122,9 +4122,6 @@ document.addEventListener('DOMContentLoaded', async () => {
     const {
       renderProofreadPanel,
     } = require('./plugins/built-in/writing-studio/panels/proofread-panel');
-    const studioIcon = (paths) =>
-      `<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor"
-        stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${paths}</svg>`;
     // Panels take {engines, settings, editor, events} — engines is the
     // writing-studio plugin's engine map (sprint/goals/snapshots/projects).
     const engines = studioPlugin.instance.getEngines ? studioPlugin.instance.getEngines() : {};
@@ -4132,30 +4129,22 @@ document.addEventListener('DOMContentLoaded', async () => {
 
     ctx.sidebar.registerPanel('manuscript', {
       title: 'Manuscript',
-      icon: studioIcon(
-        '<path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"></path><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"></path>'
-      ),
+      icon: '<i data-lucide="book-open" aria-hidden="true"></i>',
       render: (container) => renderManuscriptPanel(container, panelDeps),
     });
     ctx.sidebar.registerPanel('goals', {
       title: 'Goals',
-      icon: studioIcon(
-        '<circle cx="12" cy="12" r="10"></circle><circle cx="12" cy="12" r="6"></circle><circle cx="12" cy="12" r="2"></circle>'
-      ),
+      icon: '<i data-lucide="target" aria-hidden="true"></i>',
       render: (container) => renderGoalsPanel(container, panelDeps),
     });
     ctx.sidebar.registerPanel('snapshots', {
       title: 'Snapshots',
-      icon: studioIcon(
-        '<path d="M8 3H5a2 2 0 0 0-2 2v3m18 0V5a2 2 0 0 0-2-2h-3m0 18h3a2 2 0 0 0 2-2v-3M3 16v3a2 2 0 0 0 2 2h3"></path>'
-      ),
+      icon: '<i data-lucide="camera" aria-hidden="true"></i>',
       render: (container) => renderSnapshotsPanel(container, panelDeps),
     });
     ctx.sidebar.registerPanel('proofread', {
       title: 'Proofread',
-      icon: studioIcon(
-        '<path d="M9 11l3 3L22 4"></path><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"></path>'
-      ),
+      icon: '<i data-lucide="check-circle-2" aria-hidden="true"></i>',
       render: (container) => renderProofreadPanel(container, panelDeps),
     });
   }

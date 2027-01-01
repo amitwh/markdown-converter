@@ -25,6 +25,11 @@ const LINKS = [
     href: 'https://concreteinfo.online',
   },
   {
+    label: 'User guide',
+    text: 'README & feature guide',
+    href: 'https://github.com/amitwh/markdown-converter#readme',
+  },
+  {
     label: 'GitHub repository',
     text: 'amitwh/markdown-converter',
     href: 'https://github.com/amitwh/markdown-converter',
@@ -65,17 +70,20 @@ const PROJECTS = [
 ];
 
 const FEATURES = [
-  'Markdown editing with live preview, syntax highlighting and rich-text formatting (highlight, text colours, sub/sup, underline, inline kbd, emoji)',
-  'Toolbar Table Editor, callout picker, interactive task lists and wiki-links',
-  'Insert Image dialog with resize/compression (sharp), WebP output, width/caption syntax and lightbox preview',
-  'Universal file converter for documents, images, audio and video via Pandoc, FFmpeg and MarkItDown',
-  'PDF viewer and editor: merge, split, compress, rotate, delete, reorder, watermark, password and permissions',
-  'Export to 20+ formats — PDF, DOCX, ODT/ODP, PPTX, EPUB, LaTeX, HTML, markup and data formats',
-  '37 editor themes, including ConcreteInfo light/dark/warm',
-  'Visio-style flowchart editor (maxGraph) with Mermaid import and SVG/PNG/VSDX export',
-  'ASCII Art Studio with ~349 FIGlet fonts, box frames and diagram templates',
-  'Quick switcher (Ctrl+P), inline AI assist, daily notes, Git panel, version history and crash recovery',
-  'Comments, backlinks, batch conversion and auto-update',
+  'Markdown editing with live preview, syntax highlighting, rich-text formatting (highlight, text colours, sub/sup, underline, inline kbd, emoji), callouts and interactive task lists',
+  'Visual Table Editor, Insert Image dialog (resize, WebP, width/caption), smart paste, wiki-links with backlinks, tags, link graph and document insights',
+  'AI Assistant with OpenAI/Anthropic/Ollama/LM Studio/compatible endpoints and a built-in local GGUF engine with GPU acceleration (Metal/Vulkan/CPU), streaming replies with Stop cancel, persistent conversations, document context, inline Ctrl+K assist and a prompt library',
+  'AI Slop Checker offline rules with optional AI rewrite, lossless AI metadata stripping, PDF watermark/cover tools and paraphrase mitigation',
+  'PDF viewer and editor: merge, split, compress, rotate, delete, reorder, watermark, password and permissions, annotations, signatures, redaction, forms, OCR and PDF→Markdown',
+  'Office preview for DOCX/PPTX/XLSX/ODT/ODP/ODS without LibreOffice, native ODP export and DOCX→PDF fallback',
+  'Export to 20+ formats with ConcreteInfo brand templates (ci-md/pdf/html/docx/xlsx/pptx), Word template theming, embedded monospace fonts, headers/footers and export presets',
+  'Universal converter, persistent Batch Jobs queue, and self-contained Publish bundles or GitHub Gist publishing',
+  'Flowchart editor (maxGraph) with connector tool, Mermaid interop, SVG/PNG/JPG/VSDX export and multi-page Visio VSDX import with a page chooser',
+  'ASCII Art Studio with ~349 FIGlet fonts, box frames, diagram templates and custom font import; Document Compare, Table Generator and Image/Audio/Video tools',
+  'Git panel with hunk staging and conflict resolution, comments, daily notes/templates, version history, crash recovery, Trash, Template & Snippet managers with JSON import/export',
+  'Sandboxed hardened windows with strict CSP, Preferences and remappable shortcuts, Diagnostics, English/Hindi interface and automated accessibility (axe-core + keyboard/AX-tree checks)',
+  '37 editor themes including ConcreteInfo light/dark/warm, plus Light/Dark/Follow System app shell',
+  'Quick switcher (Ctrl+P), command palette, quick note (Ctrl+Alt+Q), auto-update and color-coded Lucide sidebar icons',
 ];
 
 function escapeHtml(value) {

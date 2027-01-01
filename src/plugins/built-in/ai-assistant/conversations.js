@@ -18,6 +18,12 @@
  * @module AiConversations
  */
 
+const {
+  normalizeAttachments,
+  MAX_ATTACHMENTS_PER_MESSAGE,
+  DEFAULT_FALLBACK_TITLE,
+} = require('./attachments');
+
 const DEFAULT_TITLE = 'New chat';
 const MAX_MESSAGES_PER_CONVERSATION = 200;
 const MAX_CONVERSATIONS = 100;
@@ -67,10 +73,21 @@ function normalizeMessages(value) {
     if (!raw || typeof raw !== 'object') continue;
     const role = normalizeRole(raw.role);
     const content = typeof raw.content === 'string' ? raw.content : '';
-    if (!role || !content.trim()) continue;
-    messages.push({ role, content });
+    const attachments = normalizeAttachments(raw.attachments);
+    if (!role || (!content.trim() && attachments.length === 0)) continue;
+    const message = { role, content };
+    if (attachments.length) {
+      message.attachments = attachments.slice(0, MAX_ATTACHMENTS_PER_MESSAGE);
+    }
+    messages.push(message);
   }
   return messages.slice(-MAX_MESSAGES_PER_CONVERSATION);
+}
+
+function normalizeFolder(value) {
+  if (typeof value !== 'string') return '';
+  const cleaned = value.replace(/[\u0000-\u001F\u007F]/g, '').trim();
+  return cleaned.length > 1000 ? cleaned.slice(0, 1000) : cleaned;
 }
 
 /** Newest-updated first; deterministic tie-breaks on createdAt then id. */
@@ -94,13 +111,16 @@ function normalizeConversation(raw) {
   const messages = normalizeMessages(raw.messages);
   const createdAtRaw = toTimestamp(raw.createdAt, 0);
   const updatedAtRaw = toTimestamp(raw.updatedAt, 0);
-  return {
+  const conversation = {
     id,
     title: normalizeTitle(raw.title) || deriveTitle(messages),
     messages,
     createdAt: createdAtRaw || updatedAtRaw,
     updatedAt: updatedAtRaw || createdAtRaw,
   };
+  const folder = normalizeFolder(raw.folder);
+  if (folder) conversation.folder = folder;
+  return conversation;
 }
 
 /**
@@ -113,18 +133,21 @@ function normalizeConversation(raw) {
  * @param {number|string} [options.now] Deterministic timestamp for tests
  * @returns {{id:string,title:string,messages:Array,createdAt:number,updatedAt:number}}
  */
-function createConversation({ id, title, messages = [], now } = {}) {
+function createConversation({ id, title, messages = [], folder, now } = {}) {
   const timestamp = toTimestamp(now, 0) || Date.now();
   const normalizedMessages = normalizeMessages(messages);
   const normalizedId =
     typeof id === 'string' && id.trim() ? id.trim() : newConversationId(timestamp);
-  return {
+  const conversation = {
     id: normalizedId,
     title: normalizeTitle(title) || deriveTitle(normalizedMessages),
     messages: normalizedMessages,
     createdAt: timestamp,
     updatedAt: timestamp,
   };
+  const normalizedFolder = normalizeFolder(folder);
+  if (normalizedFolder) conversation.folder = normalizedFolder;
+  return conversation;
 }
 
 /**
@@ -145,7 +168,26 @@ function deriveTitle(messages, fallback = DEFAULT_TITLE) {
       typeof message.content === 'string' &&
       message.content.trim()
   );
-  if (!first) return safeFallback;
+  if (!first) {
+    const imageMessage = Array.isArray(messages)
+      ? messages.find(
+          (message) =>
+            message &&
+            message.role === 'user' &&
+            Array.isArray(message.attachments) &&
+            message.attachments.length > 0
+        )
+      : null;
+    if (!imageMessage) return safeFallback;
+    const firstName =
+      imageMessage.attachments[0] && typeof imageMessage.attachments[0].name === 'string'
+        ? imageMessage.attachments[0].name.trim()
+        : '';
+    const titleSource = firstName ? `Image: ${firstName}` : DEFAULT_FALLBACK_TITLE;
+    return titleSource.length <= MAX_TITLE_LENGTH
+      ? titleSource
+      : `${titleSource.slice(0, MAX_TITLE_LENGTH - 1).trimEnd()}…`;
+  }
   const singleLine = first.content.replace(/\s+/g, ' ').trim();
   if (!singleLine) return safeFallback;
   if (singleLine.length <= MAX_TITLE_LENGTH) return singleLine;
@@ -191,12 +233,19 @@ function searchConversations(conversations, query) {
     const title = typeof conversation.title === 'string' ? conversation.title : '';
     if (title.toLowerCase().includes(needle)) return true;
     if (!Array.isArray(conversation.messages)) return false;
-    return conversation.messages.some(
-      (message) =>
-        message &&
-        typeof message.content === 'string' &&
-        message.content.toLowerCase().includes(needle)
-    );
+    return conversation.messages.some((message) => {
+      if (!message) return false;
+      if (typeof message.content === 'string' && message.content.toLowerCase().includes(needle)) {
+        return true;
+      }
+      if (!Array.isArray(message.attachments)) return false;
+      return message.attachments.some(
+        (attachment) =>
+          attachment &&
+          typeof attachment.name === 'string' &&
+          attachment.name.toLowerCase().includes(needle)
+      );
+    });
   });
   return matches.slice().sort(compareConversations);
 }
@@ -270,16 +319,26 @@ function renameConversation(conversations, id, title) {
  * @returns {Array<object>}
  */
 function serializeConversations(conversations) {
-  return normalizeConversations(conversations).map((conversation) => ({
-    id: conversation.id,
-    title: conversation.title,
-    messages: conversation.messages.map((message) => ({
-      role: message.role,
-      content: message.content,
-    })),
-    createdAt: conversation.createdAt,
-    updatedAt: conversation.updatedAt,
-  }));
+  return normalizeConversations(conversations).map((conversation) => {
+    const snapshot = {
+      id: conversation.id,
+      title: conversation.title,
+      messages: conversation.messages.map((message) => {
+        const persisted = {
+          role: message.role,
+          content: message.content,
+        };
+        if (Array.isArray(message.attachments) && message.attachments.length) {
+          persisted.attachments = message.attachments.map((attachment) => ({ ...attachment }));
+        }
+        return persisted;
+      }),
+      createdAt: conversation.createdAt,
+      updatedAt: conversation.updatedAt,
+    };
+    if (conversation.folder) snapshot.folder = conversation.folder;
+    return snapshot;
+  });
 }
 
 /**

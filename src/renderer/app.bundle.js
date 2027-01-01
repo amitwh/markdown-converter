@@ -174,6 +174,7 @@
         "90\xB0 Clockwise": "90\xB0 \u0926\u0915\u094D\u0937\u093F\u0923\u093E\u0935\u0930\u094D\u0924",
         "<1 min read": "<1 \u092E\u093F\u0928\u091F \u092A\u0920\u0928",
         "A gist filename is required.": "gist \u092B\u093C\u093E\u0907\u0932 \u0928\u093E\u092E \u0906\u0935\u0936\u094D\u092F\u0915 \u0939\u0948\u0964",
+        AI: "\u090F\u0906\u0908",
         "AI Assistant": "AI \u0938\u0939\u093E\u092F\u0915",
         "AI Assistant Settings": "AI \u0938\u0939\u093E\u092F\u0915 \u0938\u0947\u091F\u093F\u0902\u0917\u094D\u0938",
         "AI Assistant Settings\u2026": "AI \u0938\u0939\u093E\u092F\u0915 \u0938\u0947\u091F\u093F\u0902\u0917\u094D\u0938\u2026",
@@ -187,6 +188,7 @@
         "AI Slop Checker": "AI \u0938\u094D\u0932\u0949\u092A \u091C\u093E\u0901\u091A\u0915\u0930\u094D\u0924\u093E",
         "AI provider": "AI \u092A\u094D\u0930\u0926\u093E\u0924\u093E",
         "AI provider returned an empty response.": "AI \u092A\u094D\u0930\u0926\u093E\u0924\u093E \u0928\u0947 \u0916\u093E\u0932\u0940 \u0909\u0924\u094D\u0924\u0930 \u0926\u093F\u092F\u093E\u0964",
+        "AI provider settings": "AI \u092A\u094D\u0930\u0926\u093E\u0924\u093E \u0938\u0947\u091F\u093F\u0902\u0917\u094D\u0938",
         "AI request failed.": "AI \u0905\u0928\u0941\u0930\u094B\u0927 \u0935\u093F\u092B\u0932\u0964",
         "AI response inserted at cursor.": "AI \u0909\u0924\u094D\u0924\u0930 \u0915\u0930\u094D\u0938\u0930 \u092A\u0930 \u0921\u093E\u0932\u093E \u0917\u092F\u093E\u0964",
         "AI returned an empty response.": "AI \u0928\u0947 \u0916\u093E\u0932\u0940 \u0909\u0924\u094D\u0924\u0930 \u0926\u093F\u092F\u093E\u0964",
@@ -210,6 +212,8 @@
         "Add Snippet": "\u0938\u094D\u0928\u093F\u092A\u0947\u091F \u091C\u094B\u0921\u093C\u0947\u0902",
         "Add Watermark": "\u0935\u0949\u091F\u0930\u092E\u093E\u0930\u094D\u0915 \u091C\u094B\u0921\u093C\u0947\u0902",
         "Add at least 2 PDF files to merge first.": "\u0935\u093F\u0932\u092F \u0915\u0930\u0928\u0947 \u0915\u0947 \u0932\u093F\u090F \u092A\u0939\u0932\u0947 \u0915\u092E \u0938\u0947 \u0915\u092E 2 PDF \u092B\u093C\u093E\u0907\u0932\u0947\u0902 \u091C\u094B\u0921\u093C\u0947\u0902\u0964",
+        "Add folder": "\u092B\u093C\u094B\u0932\u094D\u0921\u0930 \u091C\u094B\u0921\u093C\u0947\u0902",
+        "Add folder for context": "\u0938\u0902\u0926\u0930\u094D\u092D \u0915\u0947 \u0932\u093F\u090F \u092B\u093C\u094B\u0932\u094D\u0921\u0930 \u091C\u094B\u0921\u093C\u0947\u0902",
         "Add highlight": "\u0939\u093E\u0907\u0932\u093E\u0907\u091F \u091C\u094B\u0921\u093C\u0947\u0902",
         "Add note": "\u0928\u094B\u091F \u091C\u094B\u0921\u093C\u0947\u0902",
         "Add signature": "\u0939\u0938\u094D\u0924\u093E\u0915\u094D\u0937\u0930 \u091C\u094B\u0921\u093C\u0947\u0902",
@@ -250,7 +254,12 @@
         "Article with frontmatter": "\u092B\u094D\u0930\u0902\u091F\u092E\u0948\u091F\u0930 \u0935\u093E\u0932\u093E \u0932\u0947\u0916",
         Ask: "\u092A\u0942\u091B\u0947\u0902",
         "Ask a question \u2014 try: what did I write about rust async": "\u092A\u094D\u0930\u0936\u094D\u0928 \u092A\u0942\u091B\u0947\u0902 \u2014 \u0906\u091C\u093C\u092E\u093E\u090F\u0901: what did I write about rust async",
+        "Ask about your document or pick a quick prompt.": "\u0905\u092A\u0928\u0947 \u0926\u0938\u094D\u0924\u093E\u0935\u0947\u091C\u093C \u0915\u0947 \u092C\u093E\u0930\u0947 \u092E\u0947\u0902 \u092A\u0942\u091B\u0947\u0902 \u092F\u093E \u0915\u094B\u0908 \u0924\u094D\u0935\u0930\u093F\u0924 \u092A\u094D\u0930\u0949\u092E\u094D\u092A\u094D\u091F \u091A\u0941\u0928\u0947\u0902\u0964",
+        "Ask about your document\u2026\n(Shift+Enter for newline)": "\u0905\u092A\u0928\u0947 \u0926\u0938\u094D\u0924\u093E\u0935\u0947\u091C\u093C \u0915\u0947 \u092C\u093E\u0930\u0947 \u092E\u0947\u0902 \u092A\u0942\u091B\u0947\u0902\u2026\n(\u0928\u0908 \u092A\u0902\u0915\u094D\u0924\u093F \u0915\u0947 \u0932\u093F\u090F Shift+Enter)",
         "Ask about your document\u2026 (Shift+Enter for newline)": "\u0905\u092A\u0928\u0947 \u0926\u0938\u094D\u0924\u093E\u0935\u0947\u091C\u093C \u0915\u0947 \u092C\u093E\u0930\u0947 \u092E\u0947\u0902 \u092A\u0942\u091B\u0947\u0902\u2026 (\u0928\u0908 \u092A\u0902\u0915\u094D\u0924\u093F \u0915\u0947 \u0932\u093F\u090F Shift+Enter)",
+        "Attach a folder for context": "\u0938\u0902\u0926\u0930\u094D\u092D \u0915\u0947 \u0932\u093F\u090F \u092B\u093C\u094B\u0932\u094D\u0921\u0930 \u0938\u0902\u0932\u0917\u094D\u0928 \u0915\u0930\u0947\u0902",
+        "Attach image": "\u091B\u0935\u093F \u0938\u0902\u0932\u0917\u094D\u0928 \u0915\u0930\u0947\u0902",
+        "Attached images": "\u0938\u0902\u0932\u0917\u094D\u0928 \u091B\u0935\u093F\u092F\u093E\u0901",
         "Audio Codec:": "\u0911\u0921\u093F\u092F\u094B \u0915\u094B\u0921\u0947\u0915:",
         "Audio Tools": "\u0911\u0921\u093F\u092F\u094B \u0909\u092A\u0915\u0930\u0923",
         Author: "\u0932\u0947\u0916\u0915",
@@ -285,6 +294,7 @@
         "Bottom Right": "\u0928\u0940\u091A\u0947 \u0926\u093E\u090F\u0901",
         "Bottom:": "\u0928\u0940\u091A\u0947:",
         Box: "\u092C\u0949\u0915\u094D\u0938",
+        "Brainstorm ideas": "\u0935\u093F\u091A\u093E\u0930 \u092E\u0902\u0925\u0928 \u0915\u0930\u0947\u0902",
         Branches: "\u0936\u093E\u0916\u093E\u090F\u0901",
         "Broken link": "\u091F\u0942\u091F\u093E \u0932\u093F\u0902\u0915",
         Browse: "\u092C\u094D\u0930\u093E\u0909\u091C\u093C \u0915\u0930\u0947\u0902",
@@ -322,6 +332,7 @@
         Changes: "\u092C\u0926\u0932\u093E\u0935",
         Characters: "\u0905\u0915\u094D\u0937\u0930",
         "Chars:": "\u0905\u0915\u094D\u0937\u0930:",
+        "Chat messages": "\u091A\u0948\u091F \u0938\u0902\u0926\u0947\u0936",
         "Check Document": "\u0926\u0938\u094D\u0924\u093E\u0935\u0947\u091C\u093C \u091C\u093E\u0901\u091A\u0947\u0902",
         "Checking AI rewrite availability (offline analysis ready)\u2026": "AI \u092A\u0941\u0928\u0930\u094D\u0932\u0947\u0916\u0928 \u0909\u092A\u0932\u092C\u094D\u0927\u0924\u093E \u091C\u093E\u0901\u091A\u0940 \u091C\u093E \u0930\u0939\u0940 \u0939\u0948 (\u0911\u092B\u093C\u0932\u093E\u0907\u0928 \u0935\u093F\u0936\u094D\u0932\u0947\u0937\u0923 \u0924\u0948\u092F\u093E\u0930)\u2026",
         "Checking built-in engine\u2026": "\u0905\u0902\u0924\u0930\u094D\u0928\u093F\u0939\u093F\u0924 \u0907\u0902\u091C\u0928 \u091C\u093E\u0901\u091A\u093E \u091C\u093E \u0930\u0939\u093E \u0939\u0948\u2026",
@@ -336,6 +347,7 @@
         "Choose a valid GPU backend.": "\u092E\u093E\u0928\u094D\u092F GPU \u092C\u0948\u0915\u090F\u0902\u0921 \u091A\u0941\u0928\u0947\u0902\u0964",
         "Choose an Office file to preview.": "\u092A\u0942\u0930\u094D\u0935\u093E\u0935\u0932\u094B\u0915\u0928 \u0915\u0947 \u0932\u093F\u090F Office \u092B\u093C\u093E\u0907\u0932 \u091A\u0941\u0928\u0947\u0902\u0964",
         "Choose an image file or enter an image URL.": "\u091B\u0935\u093F \u092B\u093C\u093E\u0907\u0932 \u091A\u0941\u0928\u0947\u0902 \u092F\u093E \u091B\u0935\u093F URL \u0926\u0930\u094D\u091C \u0915\u0930\u0947\u0902\u0964",
+        "Choose an image file to attach.": "\u0938\u0902\u0932\u0917\u094D\u0928 \u0915\u0930\u0928\u0947 \u0915\u0947 \u0932\u093F\u090F \u091B\u0935\u093F \u092B\u093C\u093E\u0907\u0932 \u091A\u0941\u0928\u0947\u0902\u0964",
         "Choose an image file\u2026": "\u090F\u0915 \u091B\u0935\u093F \u092B\u093C\u093E\u0907\u0932 \u091A\u0941\u0928\u0947\u0902\u2026",
         "Choose an input PDF file.": "\u0907\u0928\u092A\u0941\u091F PDF \u092B\u093C\u093E\u0907\u0932 \u091A\u0941\u0928\u0947\u0902\u0964",
         'Choose an output PDF path or tick "Overwrite original (in place)".': '\u0906\u0909\u091F\u092A\u0941\u091F PDF \u092A\u0925 \u091A\u0941\u0928\u0947\u0902 \u092F\u093E "Overwrite original (in place)" \u091F\u093F\u0915 \u0915\u0930\u0947\u0902\u0964',
@@ -485,6 +497,7 @@
         "Could not load templates.": "\u091F\u0947\u092E\u094D\u092A\u0932\u0947\u091F \u0932\u094B\u0921 \u0928\u0939\u0940\u0902 \u0939\u094B \u0938\u0915\u0947\u0964",
         "Could not load the font list. Built-in fonts only.": "\u092B\u093C\u0949\u0928\u094D\u091F \u0938\u0942\u091A\u0940 \u0932\u094B\u0921 \u0928\u0939\u0940\u0902 \u0939\u094B \u0938\u0915\u0940\u0964 \u0915\u0947\u0935\u0932 \u0905\u0902\u0924\u0930\u094D\u0928\u093F\u0939\u093F\u0924 \u092B\u093C\u0949\u0928\u094D\u091F \u0909\u092A\u0932\u092C\u094D\u0927 \u0939\u0948\u0902\u0964",
         "Could not load the local model.": "\u0938\u094D\u0925\u093E\u0928\u0940\u092F \u092E\u0949\u0921\u0932 \u0932\u094B\u0921 \u0928\u0939\u0940\u0902 \u0939\u094B \u0938\u0915\u093E\u0964",
+        "Could not open folder picker.": "\u092B\u093C\u094B\u0932\u094D\u0921\u0930 \u091A\u092F\u0928\u0915\u0930\u094D\u0924\u093E \u0928\u0939\u0940\u0902 \u0916\u0941\u0932 \u0938\u0915\u093E\u0964",
         "Could not open image": "\u091B\u0935\u093F \u0928\u0939\u0940\u0902 \u0916\u0941\u0932 \u0938\u0915\u0940",
         "Could not open the Gist in the browser.": "\u092C\u094D\u0930\u093E\u0909\u091C\u093C\u0930 \u092E\u0947\u0902 Gist \u0916\u094B\u0932\u093E \u0928\u0939\u0940\u0902 \u091C\u093E \u0938\u0915\u093E\u0964",
         "Could not open the file picker.": "\u092B\u093C\u093E\u0907\u0932 \u092A\u093F\u0915\u0930 \u0928\u0939\u0940\u0902 \u0916\u0941\u0932\u093E\u0964",
@@ -492,6 +505,7 @@
         "Could not open the model picker.": "\u092E\u0949\u0921\u0932 \u092A\u093F\u0915\u0930 \u0928\u0939\u0940\u0902 \u0916\u0941\u0932\u093E\u0964",
         "Could not preview this Office document.": "\u0907\u0938 Office \u0926\u0938\u094D\u0924\u093E\u0935\u0947\u091C\u093C \u0915\u093E \u092A\u0942\u0930\u094D\u0935\u093E\u0935\u0932\u094B\u0915\u0928 \u0928\u0939\u0940\u0902 \u0939\u094B \u0938\u0915\u093E\u0964",
         "Could not publish the Gist.": "Gist \u092A\u094D\u0930\u0915\u093E\u0936\u093F\u0924 \u0928\u0939\u0940\u0902 \u0939\u094B \u0938\u0915\u093E\u0964",
+        "Could not read image file.": "\u091B\u0935\u093F \u092B\u093C\u093E\u0907\u0932 \u092A\u0922\u093C\u0940 \u0928\u0939\u0940\u0902 \u091C\u093E \u0938\u0915\u0940\u0964",
         "Could not read the current document.": "\u0935\u0930\u094D\u0924\u092E\u093E\u0928 \u0926\u0938\u094D\u0924\u093E\u0935\u0947\u091C\u093C \u092A\u0922\u093C\u093E \u0928\u0939\u0940\u0902 \u091C\u093E \u0938\u0915\u093E\u0964",
         "Could not read the selected file.": "\u091A\u092F\u0928\u093F\u0924 \u092B\u093C\u093E\u0907\u0932 \u092A\u0922\u093C\u0940 \u0928\u0939\u0940\u0902 \u091C\u093E \u0938\u0915\u0940\u0964",
         "Could not reload plugins.": "\u092A\u094D\u0932\u0917\u0907\u0928 \u092A\u0941\u0928\u0903 \u0932\u094B\u0921 \u0928\u0939\u0940\u0902 \u0939\u094B \u0938\u0915\u0947\u0964",
@@ -695,6 +709,7 @@
         "Executive Summary": "\u0915\u093E\u0930\u094D\u092F\u0915\u093E\u0930\u0940 \u0938\u093E\u0930\u093E\u0902\u0936",
         Expand: "\u0935\u093F\u0938\u094D\u0924\u0943\u0924 \u0915\u0930\u0947\u0902",
         "Expand selection with AI?": "AI \u0938\u0947 \u091A\u092F\u0928 \u0935\u093F\u0938\u094D\u0924\u0943\u0924 \u0915\u0930\u0947\u0902?",
+        "Explain selection": "\u091A\u092F\u0928 \u0938\u092E\u091D\u093E\u090F\u0901",
         Explorer: "\u090F\u0915\u094D\u0938\u092A\u094D\u0932\u094B\u0930\u0930",
         Export: "\u0928\u093F\u0930\u094D\u092F\u093E\u0924",
         "Export Bookmarks (PDF only)": "\u092C\u0941\u0915\u092E\u093E\u0930\u094D\u0915 \u0928\u093F\u0930\u094D\u092F\u093E\u0924 \u0915\u0930\u0947\u0902 (\u0915\u0947\u0935\u0932 PDF)",
@@ -793,6 +808,7 @@
         Folder: "\u092B\u093C\u094B\u0932\u094D\u0921\u0930",
         "Folder (defaults to current)": "\u092B\u093C\u094B\u0932\u094D\u0921\u0930 (\u0921\u093F\u092B\u093C\u0949\u0932\u094D\u091F: \u0935\u0930\u094D\u0924\u092E\u093E\u0928)",
         "Folder (none \u2014 open one in Explorer first)": "\u092B\u093C\u094B\u0932\u094D\u0921\u0930 (\u0915\u094B\u0908 \u0928\u0939\u0940\u0902 \u2014 \u092A\u0939\u0932\u0947 Explorer \u092E\u0947\u0902 \u090F\u0915 \u0916\u094B\u0932\u0947\u0902)",
+        "Folder attached \u2014 document context is on.": "\u092B\u093C\u094B\u0932\u094D\u0921\u0930 \u0938\u0902\u0932\u0917\u094D\u0928 \u2014 \u0926\u0938\u094D\u0924\u093E\u0935\u0947\u091C\u093C \u0938\u0902\u0926\u0930\u094D\u092D \u091A\u093E\u0932\u0942 \u0939\u0948\u0964",
         "Follow System": "\u0938\u093F\u0938\u094D\u091F\u092E \u0915\u093E \u092A\u093E\u0932\u0928 \u0915\u0930\u0947\u0902",
         "Font Size": "\u092B\u093C\u0949\u0928\u094D\u091F \u0906\u0915\u093E\u0930",
         "Font Size:": "\u092B\u093C\u0949\u0928\u094D\u091F \u0906\u0915\u093E\u0930:",
@@ -851,15 +867,20 @@
         "History cleared": "\u0907\u0924\u093F\u0939\u093E\u0938 \u0938\u093E\u092B\u093C \u0939\u0941\u0906",
         "Horizontal Rule": "\u0915\u094D\u0937\u0948\u0924\u093F\u091C \u0930\u0947\u0916\u093E",
         "IPC bridge is unavailable": "IPC \u092C\u094D\u0930\u093F\u091C \u0909\u092A\u0932\u092C\u094D\u0927 \u0928\u0939\u0940\u0902 \u0939\u0948",
+        Image: "\u091B\u0935\u093F",
         "Image Tools": "\u091B\u0935\u093F \u0909\u092A\u0915\u0930\u0923",
         "Image URL (instead of a file):": "\u091B\u0935\u093F URL (\u092B\u093C\u093E\u0907\u0932 \u0915\u0947 \u092C\u091C\u093E\u092F):",
+        "Image attachment is invalid or too large (maximum 5 MB).": "\u091B\u0935\u093F \u0938\u0902\u0932\u0917\u094D\u0928\u0915 \u0905\u092E\u093E\u0928\u094D\u092F \u092F\u093E \u092C\u0939\u0941\u0924 \u092C\u0921\u093C\u093E \u0939\u0948 (\u0905\u0927\u093F\u0915\u0924\u092E 5 MB)\u0964",
+        "Image file is empty.": "\u091B\u0935\u093F \u092B\u093C\u093E\u0907\u0932 \u0916\u093E\u0932\u0940 \u0939\u0948\u0964",
         "Image file:": "\u091B\u0935\u093F \u092B\u093C\u093E\u0907\u0932:",
         "Image format conversions - JPG, PNG, GIF, TIFF, WebP, SVG, and more": "\u091B\u0935\u093F \u092A\u094D\u0930\u093E\u0930\u0942\u092A \u0930\u0942\u092A\u093E\u0902\u0924\u0930\u0923 - JPG, PNG, GIF, TIFF, WebP, SVG \u0914\u0930 \u0905\u0927\u093F\u0915",
         "Image import failed": "\u091B\u0935\u093F \u0906\u092F\u093E\u0924 \u0935\u093F\u092B\u0932",
+        "Image is too large (maximum 5 MB).": "\u091B\u0935\u093F \u092C\u0939\u0941\u0924 \u092C\u0921\u093C\u0940 \u0939\u0948 (\u0905\u0927\u093F\u0915\u0924\u092E 5 MB)\u0964",
         "Image preview": "\u091B\u0935\u093F \u092A\u0942\u0930\u094D\u0935\u093E\u0935\u0932\u094B\u0915\u0928",
         "ImageMagick (Images)": "ImageMagick (\u091B\u0935\u093F\u092F\u093E\u0901)",
         Images: "\u091B\u0935\u093F\u092F\u093E\u0901",
         "Images are resized down to the max width and never upscaled.": "\u091B\u0935\u093F\u092F\u093E\u0901 \u0905\u0927\u093F\u0915\u0924\u092E \u091A\u094C\u0921\u093C\u093E\u0908 \u0924\u0915 \u0939\u0940 \u091B\u094B\u091F\u0940 \u0915\u0940 \u091C\u093E\u0924\u0940 \u0939\u0948\u0902, \u092C\u0921\u093C\u0940 \u0928\u0939\u0940\u0902 \u0915\u0940 \u091C\u093E\u0924\u0940\u0902\u0964",
+        "Images in this message exceed the 12 MB total limit.": "\u0907\u0938 \u0938\u0902\u0926\u0947\u0936 \u0915\u0940 \u091B\u0935\u093F\u092F\u093E\u0901 12 MB \u0915\u0940 \u0915\u0941\u0932 \u0938\u0940\u092E\u093E \u0938\u0947 \u0905\u0927\u093F\u0915 \u0939\u0948\u0902\u0964",
         Import: "\u0906\u092F\u093E\u0924",
         "Import Export Presets": "\u0928\u093F\u0930\u094D\u092F\u093E\u0924 \u092A\u094D\u0930\u0940\u0938\u0947\u091F \u0906\u092F\u093E\u0924 \u0915\u0930\u0947\u0902",
         "Import JSON\u2026": "JSON \u0906\u092F\u093E\u0924 \u0915\u0930\u0947\u0902\u2026",
@@ -874,6 +895,7 @@
         "Import failed: the selected file is not valid JSON.": "\u0906\u092F\u093E\u0924 \u0935\u093F\u092B\u0932: \u091A\u092F\u0928\u093F\u0924 \u092B\u093C\u093E\u0907\u0932 \u092E\u093E\u0928\u094D\u092F JSON \u0928\u0939\u0940\u0902 \u0939\u0948\u0964",
         "Importing templates is not available.": "\u091F\u0947\u092E\u094D\u092A\u0932\u0947\u091F \u0906\u092F\u093E\u0924 \u0915\u0930\u0928\u093E \u0909\u092A\u0932\u092C\u094D\u0927 \u0928\u0939\u0940\u0902 \u0939\u0948\u0964",
         "Improve Writing": "\u0932\u0947\u0916\u0928 \u0938\u0941\u0927\u093E\u0930\u0947\u0902",
+        "Improve writing": "\u0932\u0947\u0916\u0928 \u0938\u0941\u0927\u093E\u0930\u0947\u0902",
         "Include Table of Contents": "\u0935\u093F\u0937\u092F-\u0938\u0942\u091A\u0940 \u0936\u093E\u092E\u093F\u0932 \u0915\u0930\u0947\u0902",
         "Include subfolders": "\u0909\u092A\u092B\u093C\u094B\u0932\u094D\u0921\u0930 \u0936\u093E\u092E\u093F\u0932 \u0915\u0930\u0947\u0902",
         "Include subfolders (recursive)": "\u0909\u092A\u092B\u093C\u094B\u0932\u094D\u0921\u0930 \u0936\u093E\u092E\u093F\u0932 \u0915\u0930\u0947\u0902 (\u092A\u0941\u0928\u0930\u093E\u0935\u0930\u094D\u0924\u0940)",
@@ -999,6 +1021,7 @@
         "Local GGUF & local servers\u2026": "\u0938\u094D\u0925\u093E\u0928\u0940\u092F GGUF \u0914\u0930 \u0938\u094D\u0925\u093E\u0928\u0940\u092F \u0938\u0930\u094D\u0935\u0930\u2026",
         "Local GGUF (built-in, GPU accelerated)": "\u0938\u094D\u0925\u093E\u0928\u0940\u092F GGUF (\u0905\u0902\u0924\u0930\u094D\u0928\u093F\u0939\u093F\u0924, GPU \u0924\u094D\u0935\u0930\u093F\u0924)",
         "Local GGUF Models\u2026": "\u0938\u094D\u0925\u093E\u0928\u0940\u092F GGUF \u092E\u0949\u0921\u0932\u2026",
+        "Local GGUF is text-only \u2014 switch provider for image attachments.": "Local GGUF \u0915\u0947\u0935\u0932 \u091F\u0947\u0915\u094D\u0938\u094D\u091F \u0939\u0948 \u2014 \u091B\u0935\u093F \u0938\u0902\u0932\u0917\u094D\u0928\u0915\u094B\u0902 \u0915\u0947 \u0932\u093F\u090F \u092A\u094D\u0930\u0926\u093E\u0924\u093E \u092C\u0926\u0932\u0947\u0902\u0964",
         "Local Models (GGUF)": "\u0938\u094D\u0925\u093E\u0928\u0940\u092F \u092E\u0949\u0921\u0932 (GGUF)",
         "Local error capture": "\u0938\u094D\u0925\u093E\u0928\u0940\u092F \u0924\u094D\u0930\u0941\u091F\u093F \u0915\u0948\u092A\u094D\u091A\u0930",
         "Local model IPC is unavailable.": "\u0938\u094D\u0925\u093E\u0928\u0940\u092F \u092E\u0949\u0921\u0932 IPC \u0909\u092A\u0932\u092C\u094D\u0927 \u0928\u0939\u0940\u0902 \u0939\u0948\u0964",
@@ -1027,6 +1050,7 @@
         "Meeting Notes": "\u092C\u0948\u0920\u0915 \u0928\u094B\u091F\u094D\u0938",
         Merge: "\u0935\u093F\u0932\u092F \u0915\u0930\u0947\u0902",
         "Merge PDFs": "PDF \u0935\u093F\u0932\u092F \u0915\u0930\u0947\u0902",
+        Message: "\u0938\u0902\u0926\u0947\u0936",
         Metadata: "\u092E\u0947\u091F\u093E\u0921\u0947\u091F\u093E",
         "Metadata:": "\u092E\u0947\u091F\u093E\u0921\u0947\u091F\u093E:",
         "Missing heading": "\u0936\u0940\u0930\u094D\u0937\u0932\u0947\u0916 \u0917\u0941\u092E",
@@ -1360,6 +1384,7 @@
         "Remove Duplicates": "\u0921\u0941\u092A\u094D\u0932\u093F\u0915\u0947\u091F \u0939\u091F\u093E\u090F\u0901",
         "Remove Password": "\u092A\u093E\u0938\u0935\u0930\u094D\u0921 \u0939\u091F\u093E\u090F\u0901",
         "Remove Watermark Annotations": "\u0935\u0949\u091F\u0930\u092E\u093E\u0930\u094D\u0915 \u090F\u0928\u094B\u091F\u0947\u0936\u0928 \u0939\u091F\u093E\u090F\u0901",
+        "Remove folder": "\u092B\u093C\u094B\u0932\u094D\u0921\u0930 \u0939\u091F\u093E\u090F\u0901",
         "Removed from history": "\u0907\u0924\u093F\u0939\u093E\u0938 \u0938\u0947 \u0939\u091F\u093E\u092F\u093E \u0917\u092F\u093E",
         "Removes watermark annotations stored as separate PDF objects. Marks drawn into page content are not removable this way \u2014 use Cover Area instead.": "\u0905\u0932\u0917 PDF \u0911\u092C\u094D\u091C\u0947\u0915\u094D\u091F \u0915\u0947 \u0930\u0942\u092A \u092E\u0947\u0902 \u0938\u0902\u0917\u094D\u0930\u0939\u093F\u0924 \u0935\u0949\u091F\u0930\u092E\u093E\u0930\u094D\u0915 \u090F\u0928\u094B\u091F\u0947\u0936\u0928 \u0939\u091F\u093E\u0924\u093E \u0939\u0948\u0964 \u092A\u0943\u0937\u094D\u0920 \u0938\u093E\u092E\u0917\u094D\u0930\u0940 \u092E\u0947\u0902 \u092C\u0928\u0947 \u091A\u093F\u0939\u094D\u0928 \u0907\u0938 \u0924\u0930\u0939 \u0928\u0939\u0940\u0902 \u0939\u091F\u0924\u0947 \u2014 \u0907\u0938\u0915\u0947 \u092C\u091C\u093E\u092F \u0915\u0935\u0930 \u0915\u094D\u0937\u0947\u0924\u094D\u0930 \u0915\u093E \u0909\u092A\u092F\u094B\u0917 \u0915\u0930\u0947\u0902\u0964",
         "Removing job\u2026": "\u091C\u0949\u092C \u0939\u091F\u093E\u0908 \u091C\u093E \u0930\u0939\u0940 \u0939\u0948\u2026",
@@ -1572,6 +1597,7 @@
         "Start Number": "\u092A\u094D\u0930\u093E\u0930\u0902\u092D \u0938\u0902\u0916\u094D\u092F\u093E",
         "Start Number:": "\u092A\u094D\u0930\u093E\u0930\u0902\u092D \u0938\u0902\u0916\u094D\u092F\u093E:",
         "Start Time (seconds)": "\u092A\u094D\u0930\u093E\u0930\u0902\u092D \u0938\u092E\u092F (\u0938\u0947\u0915\u0902\u0921)",
+        "Start a conversation": "\u092C\u093E\u0924\u091A\u0940\u0924 \u0936\u0941\u0930\u0942 \u0915\u0930\u0947\u0902",
         "Start fresh": "\u0928\u0908 \u0936\u0941\u0930\u0941\u0906\u0924 \u0915\u0930\u0947\u0902",
         Started: "\u0936\u0941\u0930\u0942",
         "Starting job\u2026": "\u091C\u0949\u092C \u0936\u0941\u0930\u0942 \u0939\u094B \u0930\u0939\u0940 \u0939\u0948\u2026",
@@ -1590,6 +1616,7 @@
         Subscript: "\u0938\u092C\u0938\u094D\u0915\u094D\u0930\u093F\u092A\u094D\u091F",
         "Subscript (~text~)": "\u0938\u092C\u0938\u094D\u0915\u094D\u0930\u093F\u092A\u094D\u091F (~text~)",
         Summarize: "\u0938\u093E\u0930\u093E\u0902\u0936 \u0926\u0947\u0902",
+        "Summarize this document": "\u0907\u0938 \u0926\u0938\u094D\u0924\u093E\u0935\u0947\u091C\u093C \u0915\u093E \u0938\u093E\u0930\u093E\u0902\u0936 \u0926\u0947\u0902",
         Superscript: "\u0938\u0941\u092A\u0930\u0938\u094D\u0915\u094D\u0930\u093F\u092A\u094D\u091F",
         "Superscript (^text^)": "\u0938\u0941\u092A\u0930\u0938\u094D\u0915\u094D\u0930\u093F\u092A\u094D\u091F (^text^)",
         "Supported formats: DOCX, PPTX, XLSX, ODT, ODP and ODS. Files are read locally and nothing is uploaded.": "\u0938\u092E\u0930\u094D\u0925\u093F\u0924 \u092B\u093C\u0949\u0930\u094D\u092E\u0947\u091F: DOCX, PPTX, XLSX, ODT, ODP \u0914\u0930 ODS\u0964 \u092B\u093C\u093E\u0907\u0932\u0947\u0902 \u0938\u094D\u0925\u093E\u0928\u0940\u092F \u0930\u0942\u092A \u0938\u0947 \u092A\u0922\u093C\u0940 \u091C\u093E\u0924\u0940 \u0939\u0948\u0902 \u0914\u0930 \u0915\u0941\u091B \u092D\u0940 \u0905\u092A\u0932\u094B\u0921 \u0928\u0939\u0940\u0902 \u0939\u094B\u0924\u093E\u0964",
@@ -1673,6 +1700,7 @@
         "Toggle Trash Panel": "\u091F\u094D\u0930\u0948\u0936 \u092A\u0948\u0928\u0932 \u091F\u0949\u0917\u0932 \u0915\u0930\u0947\u0902",
         "Toggle Zen Mode": "\u091C\u093C\u0947\u0928 \u092E\u094B\u0921 \u091F\u0949\u0917\u0932 \u0915\u0930\u0947\u0902",
         "Toggle panel": "\u092A\u0948\u0928\u0932 \u091F\u0949\u0917\u0932 \u0915\u0930\u0947\u0902",
+        "Too many images (maximum 4 per message).": "\u092C\u0939\u0941\u0924 \u0905\u0927\u093F\u0915 \u091B\u0935\u093F\u092F\u093E\u0901 (\u092A\u094D\u0930\u0924\u093F \u0938\u0902\u0926\u0947\u0936 \u0905\u0927\u093F\u0915\u0924\u092E 4)\u0964",
         "Tool-specific quality, compression, and conversion settings": "\u0909\u092A\u0915\u0930\u0923-\u0935\u093F\u0936\u093F\u0937\u094D\u091F \u0917\u0941\u0923\u0935\u0924\u094D\u0924\u093E, \u0938\u0902\u092A\u0940\u0921\u093C\u0928 \u0914\u0930 \u0930\u0942\u092A\u093E\u0902\u0924\u0930\u0923 \u0938\u0947\u091F\u093F\u0902\u0917\u094D\u0938",
         Tools: "\u0909\u092A\u0915\u0930\u0923",
         "Top (px)": "\u090A\u092A\u0930 (px)",
@@ -1714,6 +1742,7 @@
         "Unpin tab": "\u091F\u0948\u092C \u0905\u0928\u092A\u093F\u0928 \u0915\u0930\u0947\u0902",
         "Unrecognised shortcut combination.": "\u0905\u092A\u0930\u093F\u091A\u093F\u0924 \u0936\u0949\u0930\u094D\u091F\u0915\u091F \u0938\u0902\u092F\u094B\u091C\u0928\u0964",
         "Unresolved links": "\u0905\u0928\u0938\u0941\u0932\u091D\u0947 \u0932\u093F\u0902\u0915",
+        "Unsupported image type. Use PNG, JPEG, WebP or GIF.": "\u0905\u0938\u092E\u0930\u094D\u0925\u093F\u0924 \u091B\u0935\u093F \u092A\u094D\u0930\u0915\u093E\u0930\u0964 PNG, JPEG, WebP \u092F\u093E GIF \u0915\u093E \u0909\u092A\u092F\u094B\u0917 \u0915\u0930\u0947\u0902\u0964",
         Untitled: "\u0936\u0940\u0930\u094D\u0937\u0915\u0939\u0940\u0928",
         "Update grid": "\u0917\u094D\u0930\u093F\u0921 \u0905\u092A\u0921\u0947\u091F \u0915\u0930\u0947\u0902",
         Use: "\u0909\u092A\u092F\u094B\u0917 \u0915\u0930\u0947\u0902",
@@ -1993,6 +2022,7 @@
         "Record shortcut for {label}": "{label} \u0915\u0947 \u0932\u093F\u090F \u0936\u0949\u0930\u094D\u091F\u0915\u091F \u0930\u093F\u0915\u0949\u0930\u094D\u0921 \u0915\u0930\u0947\u0902",
         "Recording shortcut for {label}. Press Escape to cancel.": "{label} \u0915\u0947 \u0932\u093F\u090F \u0936\u0949\u0930\u094D\u091F\u0915\u091F \u0930\u093F\u0915\u0949\u0930\u094D\u0921 \u0939\u094B \u0930\u0939\u093E \u0939\u0948\u0964 \u0930\u0926\u094D\u0926 \u0915\u0930\u0928\u0947 \u0915\u0947 \u0932\u093F\u090F Escape \u0926\u092C\u093E\u090F\u0901\u0964",
         "Rect: {rect}": "\u0906\u092F\u0924: {rect}",
+        "Remove {name}": "{name} \u0939\u091F\u093E\u090F\u0901",
         "Rename failed: {message}": "\u0928\u093E\u092E \u092C\u0926\u0932\u0928\u093E \u0935\u093F\u092B\u0932: {message}",
         'Rename to "{name}" and update {links} wiki-link(s) in {files} file(s)?': '"{name}" \u0928\u093E\u092E \u092C\u0926\u0932\u0947\u0902 \u0914\u0930 {links} \u0935\u093F\u0915\u0940-\u0932\u093F\u0902\u0915 {files} \u092B\u093C\u093E\u0907\u0932\u094B\u0902 \u092E\u0947\u0902 \u0905\u092A\u0921\u0947\u091F \u0915\u0930\u0947\u0902?',
         'Renamed to "{name}" \u2014 updated {links} link(s).': '"{name}" \u0928\u093E\u092E \u092C\u0926\u0932\u093E \u0917\u092F\u093E \u2014 {links} \u0932\u093F\u0902\u0915 \u0905\u092A\u0921\u0947\u091F \u0939\u0941\u090F\u0964',
@@ -110522,6 +110552,7 @@ Please report this to https://github.com/markedjs/marked.`;
         setupEventListeners() {
           document.querySelectorAll(".sidebar-icon").forEach((btn) => {
             btn.addEventListener("click", () => this.togglePanel(btn.dataset.panel));
+            btn.setAttribute("aria-pressed", btn.classList.contains("active") ? "true" : "false");
           });
           document.querySelector(".sidebar-panel-close")?.addEventListener("click", () => this.collapse());
         }
@@ -110550,9 +110581,13 @@ Please report this to https://github.com/markedjs/marked.`;
           btn.dataset.panel = name;
           btn.title = title || name;
           btn.setAttribute("aria-label", title || name);
+          btn.setAttribute("aria-pressed", "false");
           btn.innerHTML = icon;
           btn.addEventListener("click", () => this.togglePanel(name));
           this.sidebar?.querySelector(".sidebar-icons")?.appendChild(btn) || this.sidebar?.appendChild(btn);
+          if (typeof window !== "undefined" && window.Lucide && typeof window.Lucide.refresh === "function") {
+            window.Lucide.refresh(btn);
+          }
         }
         togglePanel(name) {
           if (this.activePanel === name) {
@@ -110569,14 +110604,21 @@ Please report this to https://github.com/markedjs/marked.`;
           this.panelContent.innerHTML = "";
           panel.render(this.panelContent);
           this.activePanel = name;
+          this.sidebar.dataset.activePanel = name;
           document.querySelectorAll(".sidebar-icon").forEach((btn) => {
-            btn.classList.toggle("active", btn.dataset.panel === name);
+            const isActive = btn.dataset.panel === name;
+            btn.classList.toggle("active", isActive);
+            btn.setAttribute("aria-pressed", isActive ? "true" : "false");
           });
         }
         collapse() {
           this.sidebar.classList.add("collapsed");
           this.activePanel = null;
-          document.querySelectorAll(".sidebar-icon").forEach((btn) => btn.classList.remove("active"));
+          delete this.sidebar.dataset.activePanel;
+          document.querySelectorAll(".sidebar-icon").forEach((btn) => {
+            btn.classList.remove("active");
+            btn.setAttribute("aria-pressed", "false");
+          });
         }
       };
       module.exports = { SidebarManager };
@@ -272819,9 +272861,179 @@ ${text7}
     }
   });
 
+  // src/plugins/built-in/ai-assistant/attachments.js
+  var require_attachments = __commonJS({
+    "src/plugins/built-in/ai-assistant/attachments.js"(exports, module) {
+      var MAX_ATTACHMENTS_PER_MESSAGE = 4;
+      var MAX_ATTACHMENT_BYTES = 5 * 1024 * 1024;
+      var MAX_MESSAGE_ATTACHMENT_BYTES = 12 * 1024 * 1024;
+      var MAX_REQUEST_ATTACHMENT_BYTES = 16 * 1024 * 1024;
+      var MAX_REQUEST_ATTACHMENTS = 12;
+      var MAX_MESSAGE_WINDOW = 12;
+      var MAX_NAME_LENGTH = 100;
+      var DEFAULT_FALLBACK_TITLE = "Image chat";
+      var ALLOWED_IMAGE_MIMES = Object.freeze(["image/png", "image/jpeg", "image/webp", "image/gif"]);
+      var DATA_URL_PATTERN = /^data:(image\/(?:png|jpeg|webp|gif));base64,([A-Za-z0-9+/]+={0,2})$/;
+      var idCounter = 0;
+      function newAttachmentId(now = Date.now()) {
+        idCounter += 1;
+        return `att_${Math.max(0, Math.floor(Number(now) || 0)).toString(36)}_${idCounter.toString(36)}`;
+      }
+      function estimateDataUrlBytes(dataUrl) {
+        if (typeof dataUrl !== "string") return 0;
+        const comma2 = dataUrl.indexOf(",");
+        if (comma2 === -1) return 0;
+        const base64 = dataUrl.slice(comma2 + 1).trim();
+        if (!base64) return 0;
+        const padding = base64.endsWith("==") ? 2 : base64.endsWith("=") ? 1 : 0;
+        return Math.max(0, Math.floor(base64.length * 3 / 4) - padding);
+      }
+      function parseImageDataUrl(dataUrl) {
+        if (typeof dataUrl !== "string" || dataUrl.length > MAX_ATTACHMENT_BYTES * 2) return null;
+        const match = DATA_URL_PATTERN.exec(dataUrl);
+        if (!match) return null;
+        const mime = match[1].toLowerCase();
+        if (!ALLOWED_IMAGE_MIMES.includes(mime)) return null;
+        const bytes = estimateDataUrlBytes(dataUrl);
+        if (bytes <= 0 || bytes > MAX_ATTACHMENT_BYTES) return null;
+        return { mime, bytes };
+      }
+      function sanitizeAttachmentName(value2) {
+        const raw = typeof value2 === "string" ? value2 : "";
+        const base2 = raw.replace(/\\/g, "/").split("/").filter(Boolean).pop() || "";
+        const cleaned = base2.replace(/[\u0000-\u001F\u007F]/g, " ").trim();
+        if (!cleaned) return "image";
+        return cleaned.length > MAX_NAME_LENGTH ? cleaned.slice(0, MAX_NAME_LENGTH) : cleaned;
+      }
+      function createAttachment(input) {
+        if (!input || typeof input !== "object") return null;
+        const parsed2 = parseImageDataUrl(input.dataUrl);
+        if (!parsed2) return null;
+        const id = typeof input.id === "string" && input.id.trim() && input.id.length <= 120 ? input.id.trim() : newAttachmentId();
+        return {
+          id,
+          name: sanitizeAttachmentName(input.name),
+          mime: parsed2.mime,
+          size: parsed2.bytes,
+          dataUrl: input.dataUrl
+        };
+      }
+      function normalizeAttachments(value2) {
+        if (!Array.isArray(value2)) return [];
+        const result = [];
+        let total = 0;
+        for (const raw of value2) {
+          if (result.length >= MAX_ATTACHMENTS_PER_MESSAGE) break;
+          const attachment = createAttachment(raw);
+          if (!attachment) continue;
+          if (total + attachment.size > MAX_MESSAGE_ATTACHMENT_BYTES) continue;
+          total += attachment.size;
+          result.push(attachment);
+        }
+        return result;
+      }
+      function attachmentTotalBytes(attachments) {
+        if (!Array.isArray(attachments)) return 0;
+        return attachments.reduce(
+          (sum3, item) => sum3 + (item && Number.isFinite(item.size) ? item.size : 0),
+          0
+        );
+      }
+      function validateImageFile(file) {
+        if (!file || typeof file !== "object") {
+          return { ok: false, error: "invalid_file", message: "Choose an image file to attach." };
+        }
+        const mime = typeof file.type === "string" ? file.type.toLowerCase() : "";
+        if (!ALLOWED_IMAGE_MIMES.includes(mime)) {
+          return {
+            ok: false,
+            error: "unsupported_type",
+            message: "Unsupported image type. Use PNG, JPEG, WebP or GIF."
+          };
+        }
+        const size = typeof file.size === "number" && Number.isFinite(file.size) ? file.size : 0;
+        if (size <= 0) {
+          return { ok: false, error: "empty_file", message: "Image file is empty." };
+        }
+        if (size > MAX_ATTACHMENT_BYTES) {
+          return { ok: false, error: "too_large", message: "Image is too large (maximum 5 MB)." };
+        }
+        return { ok: true };
+      }
+      function formatAttachmentSize(bytes) {
+        if (!Number.isFinite(bytes) || bytes < 0) return "";
+        if (bytes < 1024) return `${Math.round(bytes)} B`;
+        if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(0)} KB`;
+        return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+      }
+      function buildRequestMessages(messages, options = {}) {
+        if (!Array.isArray(messages)) return [];
+        const maxMessages = Number.isFinite(options.maxMessages) ? options.maxMessages : MAX_MESSAGE_WINDOW;
+        const maxAttachments = Number.isFinite(options.maxAttachments) ? options.maxAttachments : MAX_REQUEST_ATTACHMENTS;
+        const maxBytes = Number.isFinite(options.maxBytes) ? options.maxBytes : MAX_REQUEST_ATTACHMENT_BYTES;
+        const sliced = messages.slice(-Math.max(1, maxMessages));
+        const result = sliced.map((message) => {
+          const base2 = {
+            role: message && message.role,
+            content: message && typeof message.content === "string" ? message.content : ""
+          };
+          const attachments = normalizeAttachments(message && message.attachments);
+          if (attachments.length) base2.attachments = attachments;
+          return base2;
+        });
+        let keptCount = 0;
+        let keptBytes = 0;
+        for (let i2 = result.length - 1; i2 >= 0; i2 -= 1) {
+          const message = result[i2];
+          if (!Array.isArray(message.attachments) || message.attachments.length === 0) continue;
+          const kept3 = [];
+          for (const attachment of message.attachments) {
+            if (keptCount >= maxAttachments) break;
+            if (keptBytes + attachment.size > maxBytes) break;
+            kept3.push(attachment);
+            keptCount += 1;
+            keptBytes += attachment.size;
+          }
+          if (kept3.length === 0) {
+            delete message.attachments;
+            if (!message.content.trim()) message.content = "[Earlier image attachment omitted]";
+          } else if (kept3.length !== message.attachments.length) {
+            message.attachments = kept3;
+          }
+        }
+        return result;
+      }
+      module.exports = {
+        MAX_ATTACHMENTS_PER_MESSAGE,
+        MAX_ATTACHMENT_BYTES,
+        MAX_MESSAGE_ATTACHMENT_BYTES,
+        MAX_REQUEST_ATTACHMENT_BYTES,
+        MAX_REQUEST_ATTACHMENTS,
+        MAX_MESSAGE_WINDOW,
+        ALLOWED_IMAGE_MIMES,
+        DEFAULT_FALLBACK_TITLE,
+        newAttachmentId,
+        estimateDataUrlBytes,
+        parseImageDataUrl,
+        sanitizeAttachmentName,
+        createAttachment,
+        normalizeAttachments,
+        attachmentTotalBytes,
+        validateImageFile,
+        formatAttachmentSize,
+        buildRequestMessages
+      };
+    }
+  });
+
   // src/plugins/built-in/ai-assistant/conversations.js
   var require_conversations = __commonJS({
     "src/plugins/built-in/ai-assistant/conversations.js"(exports, module) {
+      var {
+        normalizeAttachments,
+        MAX_ATTACHMENTS_PER_MESSAGE,
+        DEFAULT_FALLBACK_TITLE
+      } = require_attachments();
       var DEFAULT_TITLE = "New chat";
       var MAX_MESSAGES_PER_CONVERSATION = 200;
       var MAX_CONVERSATIONS = 100;
@@ -272860,10 +273072,20 @@ ${text7}
           if (!raw || typeof raw !== "object") continue;
           const role = normalizeRole(raw.role);
           const content2 = typeof raw.content === "string" ? raw.content : "";
-          if (!role || !content2.trim()) continue;
-          messages.push({ role, content: content2 });
+          const attachments = normalizeAttachments(raw.attachments);
+          if (!role || !content2.trim() && attachments.length === 0) continue;
+          const message = { role, content: content2 };
+          if (attachments.length) {
+            message.attachments = attachments.slice(0, MAX_ATTACHMENTS_PER_MESSAGE);
+          }
+          messages.push(message);
         }
         return messages.slice(-MAX_MESSAGES_PER_CONVERSATION);
+      }
+      function normalizeFolder(value2) {
+        if (typeof value2 !== "string") return "";
+        const cleaned = value2.replace(/[\u0000-\u001F\u007F]/g, "").trim();
+        return cleaned.length > 1e3 ? cleaned.slice(0, 1e3) : cleaned;
       }
       function compareConversations(a, b) {
         const updatedDiff = (b.updatedAt || 0) - (a.updatedAt || 0);
@@ -272883,25 +273105,31 @@ ${text7}
         const messages = normalizeMessages(raw.messages);
         const createdAtRaw = toTimestamp(raw.createdAt, 0);
         const updatedAtRaw = toTimestamp(raw.updatedAt, 0);
-        return {
+        const conversation = {
           id,
           title: normalizeTitle(raw.title) || deriveTitle(messages),
           messages,
           createdAt: createdAtRaw || updatedAtRaw,
           updatedAt: updatedAtRaw || createdAtRaw
         };
+        const folder2 = normalizeFolder(raw.folder);
+        if (folder2) conversation.folder = folder2;
+        return conversation;
       }
-      function createConversation({ id, title, messages = [], now } = {}) {
+      function createConversation({ id, title, messages = [], folder: folder2, now } = {}) {
         const timestamp = toTimestamp(now, 0) || Date.now();
         const normalizedMessages = normalizeMessages(messages);
         const normalizedId = typeof id === "string" && id.trim() ? id.trim() : newConversationId(timestamp);
-        return {
+        const conversation = {
           id: normalizedId,
           title: normalizeTitle(title) || deriveTitle(normalizedMessages),
           messages: normalizedMessages,
           createdAt: timestamp,
           updatedAt: timestamp
         };
+        const normalizedFolder = normalizeFolder(folder2);
+        if (normalizedFolder) conversation.folder = normalizedFolder;
+        return conversation;
       }
       function deriveTitle(messages, fallback = DEFAULT_TITLE) {
         const safeFallback = normalizeTitle(fallback) || DEFAULT_TITLE;
@@ -272909,7 +273137,15 @@ ${text7}
         const first = messages.find(
           (message) => message && message.role === "user" && typeof message.content === "string" && message.content.trim()
         );
-        if (!first) return safeFallback;
+        if (!first) {
+          const imageMessage = Array.isArray(messages) ? messages.find(
+            (message) => message && message.role === "user" && Array.isArray(message.attachments) && message.attachments.length > 0
+          ) : null;
+          if (!imageMessage) return safeFallback;
+          const firstName = imageMessage.attachments[0] && typeof imageMessage.attachments[0].name === "string" ? imageMessage.attachments[0].name.trim() : "";
+          const titleSource = firstName ? `Image: ${firstName}` : DEFAULT_FALLBACK_TITLE;
+          return titleSource.length <= MAX_TITLE_LENGTH ? titleSource : `${titleSource.slice(0, MAX_TITLE_LENGTH - 1).trimEnd()}\u2026`;
+        }
         const singleLine = first.content.replace(/\s+/g, " ").trim();
         if (!singleLine) return safeFallback;
         if (singleLine.length <= MAX_TITLE_LENGTH) return singleLine;
@@ -272937,9 +273173,16 @@ ${text7}
           const title = typeof conversation.title === "string" ? conversation.title : "";
           if (title.toLowerCase().includes(needle)) return true;
           if (!Array.isArray(conversation.messages)) return false;
-          return conversation.messages.some(
-            (message) => message && typeof message.content === "string" && message.content.toLowerCase().includes(needle)
-          );
+          return conversation.messages.some((message) => {
+            if (!message) return false;
+            if (typeof message.content === "string" && message.content.toLowerCase().includes(needle)) {
+              return true;
+            }
+            if (!Array.isArray(message.attachments)) return false;
+            return message.attachments.some(
+              (attachment) => attachment && typeof attachment.name === "string" && attachment.name.toLowerCase().includes(needle)
+            );
+          });
         });
         return matches.slice().sort(compareConversations);
       }
@@ -272971,16 +273214,26 @@ ${text7}
         );
       }
       function serializeConversations(conversations) {
-        return normalizeConversations(conversations).map((conversation) => ({
-          id: conversation.id,
-          title: conversation.title,
-          messages: conversation.messages.map((message) => ({
-            role: message.role,
-            content: message.content
-          })),
-          createdAt: conversation.createdAt,
-          updatedAt: conversation.updatedAt
-        }));
+        return normalizeConversations(conversations).map((conversation) => {
+          const snapshot3 = {
+            id: conversation.id,
+            title: conversation.title,
+            messages: conversation.messages.map((message) => {
+              const persisted = {
+                role: message.role,
+                content: message.content
+              };
+              if (Array.isArray(message.attachments) && message.attachments.length) {
+                persisted.attachments = message.attachments.map((attachment) => ({ ...attachment }));
+              }
+              return persisted;
+            }),
+            createdAt: conversation.createdAt,
+            updatedAt: conversation.updatedAt
+          };
+          if (conversation.folder) snapshot3.folder = conversation.folder;
+          return snapshot3;
+        });
       }
       function parseConversationsJson(raw) {
         if (Array.isArray(raw)) return normalizeConversations(raw);
@@ -273370,6 +273623,16 @@ ${text7}
         buildContext: defaultBuildContext,
         formatContextBlocks
       } = require_context_builder();
+      var {
+        MAX_ATTACHMENTS_PER_MESSAGE,
+        MAX_MESSAGE_ATTACHMENT_BYTES,
+        createAttachment,
+        normalizeAttachments,
+        attachmentTotalBytes,
+        validateImageFile,
+        formatAttachmentSize,
+        buildRequestMessages
+      } = require_attachments();
       var NEW_CHAT_OPTION = "__new_chat__";
       var SETUP_NOTICE = "Set up a provider first (OpenAI, Anthropic, or a local Ollama/LM Studio server) via the Setup button.";
       var STREAM_CHUNK_CHANNEL = "ai-assistant:stream-chunk";
@@ -273399,51 +273662,218 @@ ${text7}
         const panel = document.createElement("div");
         panel.className = "ws-panel ai-chat-panel";
         panel.innerHTML = `
-    <div class="ws-section">
-      <div class="ai-chat-status">
-        <span class="ai-chat-badge" data-role="badge"></span>
-        <button class="ws-btn ws-btn-sm" data-role="settings" type="button">Setup\u2026</button>
+    <div class="ws-section ai-chat-shell">
+      <div class="ai-chat-hero">
+        <span class="ai-chat-hero-mark" aria-hidden="true"><i data-lucide="sparkles"></i></span>
+        <div class="ai-chat-status">
+          <span class="ai-chat-badge" data-role="badge"></span>
+          <button
+            class="ws-btn ws-btn-sm ai-chat-settings"
+            data-role="settings"
+            type="button"
+            title="AI provider settings"
+          >
+            <i data-lucide="settings" aria-hidden="true"></i><span>Setup\u2026</span>
+          </button>
+        </div>
       </div>
       <div class="ai-chat-conversation-bar">
-        <div class="ai-chat-conversation-header"
-          style="display: flex; gap: 4px; align-items: center; margin-top: 8px;">
-          <select data-role="conversation-select" aria-label="Conversation"
-            style="flex: 1; min-width: 0;"></select>
-          <button class="ws-btn ws-btn-sm" data-role="new-chat" type="button">New</button>
-          <button class="ws-btn ws-btn-sm" data-role="rename-chat" type="button"
-            title="Rename conversation">Rename</button>
-          <button class="ws-btn ws-btn-sm" data-role="delete-chat" type="button"
-            title="Delete conversation">Delete</button>
+        <select data-role="conversation-select" aria-label="Conversation"></select>
+        <div class="ai-chat-conversation-actions">
+          <button
+            class="ws-btn ws-btn-sm"
+            data-role="new-chat"
+            type="button"
+            title="New chat"
+            aria-label="New chat"
+          >
+            <i data-lucide="plus" aria-hidden="true"></i><span>New</span>
+          </button>
+          <button
+            class="ws-btn ws-btn-sm"
+            data-role="rename-chat"
+            type="button"
+            title="Rename conversation"
+            aria-label="Rename conversation"
+          >
+            <i data-lucide="pencil" aria-hidden="true"></i><span>Rename</span>
+          </button>
+          <button
+            class="ws-btn ws-btn-sm ai-chat-delete-btn"
+            data-role="delete-chat"
+            type="button"
+            title="Delete conversation"
+            aria-label="Delete conversation"
+          >
+            <i data-lucide="trash-2" aria-hidden="true"></i><span>Delete</span>
+          </button>
         </div>
-        <input data-role="conversation-search" type="search" placeholder="Search chats\u2026"
-          aria-label="Search conversations"
-          style="width: 100%; box-sizing: border-box; margin-top: 6px;" />
-        <div class="ai-chat-rename-row hidden" data-role="rename-row" hidden
-          style="gap: 4px; align-items: center; margin-top: 4px;">
+        <div class="ai-chat-search">
+          <i data-lucide="search" class="ai-chat-search-icon" aria-hidden="true"></i>
+          <input
+            data-role="conversation-search"
+            type="search"
+            placeholder="Search chats\u2026"
+            aria-label="Search conversations"
+          />
+        </div>
+        <div class="ai-chat-rename-row hidden" data-role="rename-row" hidden>
           <input data-role="rename-input" type="text" aria-label="Conversation name" />
-          <button class="ws-btn ws-btn-sm" data-role="rename-save" type="button">Save</button>
+          <button class="ws-btn ws-btn-sm ws-btn-primary" data-role="rename-save" type="button">
+            Save
+          </button>
           <button class="ws-btn ws-btn-sm" data-role="rename-cancel" type="button">Cancel</button>
         </div>
       </div>
-      <div class="ai-chat-messages" data-role="messages" aria-live="polite"></div>
+      <div class="ai-chat-welcome hidden" data-role="welcome" hidden>
+        <div class="ai-chat-welcome-head">
+          <span class="ai-chat-welcome-icon" aria-hidden="true"><i data-lucide="sparkles"></i></span>
+          <p class="ai-chat-welcome-title">Start a conversation</p>
+        </div>
+        <p class="ai-chat-welcome-sub">Ask about your document or pick a quick prompt.</p>
+        <div class="ai-chat-suggestions">
+          <button
+            class="ai-chat-suggestion"
+            type="button"
+            data-role="suggestion"
+            data-prompt="Summarize this document"
+          >
+            Summarize this document
+          </button>
+          <button
+            class="ai-chat-suggestion"
+            type="button"
+            data-role="suggestion"
+            data-prompt="Improve the writing of this document"
+          >
+            Improve writing
+          </button>
+          <button
+            class="ai-chat-suggestion"
+            type="button"
+            data-role="suggestion"
+            data-prompt="Explain the selected text"
+          >
+            Explain selection
+          </button>
+          <button
+            class="ai-chat-suggestion"
+            type="button"
+            data-role="suggestion"
+            data-prompt="Brainstorm next steps for this document"
+          >
+            Brainstorm ideas
+          </button>
+        </div>
+      </div>
+      <div
+        class="ai-chat-messages"
+        data-role="messages"
+        role="log"
+        aria-label="Chat messages"
+        aria-live="polite"
+        tabindex="0"
+      ></div>
       <div class="ai-chat-composer">
-        <textarea data-role="input" rows="3" placeholder="Ask about your document\u2026
-(Shift+Enter for newline)"></textarea>
-        <div class="ai-chat-actions">
+        <textarea
+          data-role="input"
+          rows="3"
+          aria-label="Message"
+          placeholder="Ask about your document\u2026
+(Shift+Enter for newline)"
+        ></textarea>
+        <div class="ai-chat-attachments hidden" data-role="attachments" aria-live="polite" hidden></div>
+        <div class="ai-chat-context-row">
           <label class="ai-chat-context-toggle hidden" data-role="context-toggle" hidden>
             <input type="checkbox" data-role="use-context" /> Use document context
           </label>
-          <button class="ws-btn" data-role="use-selection" type="button"
-            title="Insert the current editor selection into the composer">Use selection</button>
-          <button class="ws-btn" data-role="stop" type="button"
-            aria-label="Stop generating" title="Stop generating" hidden>Stop</button>
-          <button class="ws-btn ws-btn-primary" data-role="send" type="button">Send</button>
+          <button
+            class="ws-btn ws-btn-sm ai-chat-folder-btn hidden"
+            data-role="attach-folder"
+            type="button"
+            title="Attach a folder for context"
+            aria-label="Add folder for context"
+            hidden
+          >
+            <i data-lucide="folder-open" aria-hidden="true"></i><span>Add folder</span>
+          </button>
+          <div class="ai-chat-folder-chip hidden" data-role="folder-chip" hidden>
+            <i data-lucide="folder-open" aria-hidden="true"></i>
+            <span class="ai-chat-folder-name" data-role="folder-name"></span>
+            <button
+              class="ai-chat-folder-remove"
+              data-role="clear-folder"
+              type="button"
+              title="Remove folder"
+              aria-label="Remove folder"
+            >
+              <i data-lucide="x" aria-hidden="true"></i>
+            </button>
+          </div>
+        </div>
+        <p class="ai-chat-vision-hint hidden" data-role="vision-hint" hidden>
+          Local GGUF is text-only \u2014 switch provider for image attachments.
+        </p>
+        <div class="ai-chat-actions">
+          <button
+            class="ws-btn ws-btn-sm ai-chat-attach-image"
+            data-role="attach-image"
+            type="button"
+            title="Attach image"
+            aria-label="Attach image"
+          >
+            <i data-lucide="image-plus" aria-hidden="true"></i><span>Image</span>
+          </button>
+          <input
+            class="ai-chat-file-input"
+            data-role="image-input"
+            type="file"
+            accept="image/png,image/jpeg,image/webp,image/gif"
+            multiple
+            hidden
+          />
+          <div class="ai-chat-action-group">
+            <button
+              class="ws-btn ws-btn-sm"
+              data-role="use-selection"
+              type="button"
+              title="Insert the current editor selection into the composer"
+            >
+              <i data-lucide="clipboard-paste" aria-hidden="true"></i><span>Use selection</span>
+            </button>
+            <button
+              class="ws-btn ws-btn-sm ai-chat-stop"
+              data-role="stop"
+              type="button"
+              aria-label="Stop generating"
+              title="Stop generating"
+              hidden
+            >
+              <i data-lucide="square" aria-hidden="true"></i><span>Stop</span>
+            </button>
+            <button
+              class="ws-btn ws-btn-primary ai-chat-send"
+              data-role="send"
+              type="button"
+            >
+              <i data-lucide="send" aria-hidden="true"></i><span>Send</span>
+            </button>
+          </div>
         </div>
         <div class="ai-chat-context-status" data-role="context-status" aria-live="polite"></div>
         <div class="ai-chat-footer">
-          <button class="ws-btn ws-btn-sm" data-role="insert-last" type="button"
-            title="Insert the last assistant reply at the cursor">Insert last reply</button>
-          <button class="ws-btn ws-btn-sm" data-role="clear" type="button">Clear chat</button>
+          <button
+            class="ws-btn ws-btn-sm"
+            data-role="insert-last"
+            type="button"
+            title="Insert the last assistant reply at the cursor"
+          >
+            <i data-lucide="arrow-down-to-line" aria-hidden="true"></i
+            ><span>Insert last reply</span>
+          </button>
+          <button class="ws-btn ws-btn-sm" data-role="clear" type="button">
+            <i data-lucide="eraser" aria-hidden="true"></i><span>Clear chat</span>
+          </button>
         </div>
         <div class="ai-chat-chat-status" data-role="chat-status" aria-live="polite"></div>
       </div>
@@ -273471,6 +273901,16 @@ ${text7}
         const renameInput = panel.querySelector('[data-role="rename-input"]');
         const renameSaveBtn = panel.querySelector('[data-role="rename-save"]');
         const renameCancelBtn = panel.querySelector('[data-role="rename-cancel"]');
+        const welcomeEl = panel.querySelector('[data-role="welcome"]');
+        const suggestionButtons = Array.from(panel.querySelectorAll('[data-role="suggestion"]'));
+        const attachmentsEl = panel.querySelector('[data-role="attachments"]');
+        const imageInput = panel.querySelector('[data-role="image-input"]');
+        const attachImageBtn = panel.querySelector('[data-role="attach-image"]');
+        const attachFolderBtn = panel.querySelector('[data-role="attach-folder"]');
+        const folderChip = panel.querySelector('[data-role="folder-chip"]');
+        const folderNameEl = panel.querySelector('[data-role="folder-name"]');
+        const clearFolderBtn = panel.querySelector('[data-role="clear-folder"]');
+        const visionHint = panel.querySelector('[data-role="vision-hint"]');
         const initialConversation = createConversation();
         let conversations = [initialConversation];
         let activeId = initialConversation.id;
@@ -273485,9 +273925,14 @@ ${text7}
         let activeRequestSeq = 0;
         let activeStream = null;
         let statusInfo = deps.statusInfo || { provider: "", model: "", configured: false };
+        let pendingAttachments = [];
         if (typeof deps.getDocuments === "function") {
           contextToggle.hidden = false;
           contextToggle.classList.remove("hidden");
+        }
+        if (typeof deps.pickFolder === "function") {
+          attachFolderBtn.hidden = false;
+          attachFolderBtn.classList.remove("hidden");
         }
         function clearContextStatus() {
           contextStatusEl.textContent = "";
@@ -273531,13 +273976,242 @@ ${text7}
             conversation.title = deriveTitle(conversation.messages, DEFAULT_TITLE);
           }
         }
+        function createIcon(name) {
+          const icon = document.createElement("i");
+          icon.setAttribute("data-lucide", name);
+          icon.setAttribute("aria-hidden", "true");
+          return icon;
+        }
+        function buildRoleHeader(role) {
+          const roleEl = document.createElement("div");
+          roleEl.className = "ai-chat-msg-role";
+          const avatar = document.createElement("span");
+          avatar.className = "ai-chat-msg-avatar";
+          avatar.setAttribute("aria-hidden", "true");
+          avatar.appendChild(createIcon(role === "user" ? "user" : "sparkles"));
+          const label12 = document.createElement("span");
+          label12.className = "ai-chat-msg-role-label";
+          label12.textContent = role === "user" ? "You" : "AI";
+          roleEl.appendChild(avatar);
+          roleEl.appendChild(label12);
+          return roleEl;
+        }
+        function updateWelcome() {
+          if (!welcomeEl) return;
+          const conversation = activeConversation();
+          const show2 = Boolean(
+            conversation && conversation.messages.length === 0 && statusInfo.configured && !busy
+          );
+          welcomeEl.hidden = !show2;
+          welcomeEl.classList.toggle("hidden", !show2);
+        }
+        function isVisionSupported() {
+          return statusInfo.provider !== "local-gguf";
+        }
+        function updateAttachmentControls() {
+          const textOnly = statusInfo.provider === "local-gguf";
+          visionHint.hidden = !textOnly;
+          visionHint.classList.toggle("hidden", !textOnly);
+          attachImageBtn.disabled = textOnly;
+          const imageTitle = textOnly ? "Local GGUF is text-only \u2014 switch provider for image attachments" : "Attach image";
+          attachImageBtn.title = imageTitle;
+          attachImageBtn.setAttribute("aria-label", imageTitle);
+          sendBtn.disabled = !statusInfo.configured || busy || pendingAttachments.length > 0 && !isVisionSupported();
+        }
+        function folderBasename(folder2) {
+          const normalized = String(folder2 || "").replace(/\\/g, "/").replace(/\/+$/, "");
+          const parts2 = normalized.split("/").filter(Boolean);
+          return parts2.length ? parts2[parts2.length - 1] : normalized;
+        }
+        function renderFolderChip() {
+          const conversation = activeConversation();
+          const folder2 = conversation && typeof conversation.folder === "string" ? conversation.folder : "";
+          if (!folder2) {
+            folderChip.hidden = true;
+            folderChip.classList.add("hidden");
+            folderNameEl.textContent = "";
+            folderChip.removeAttribute("title");
+            return;
+          }
+          folderNameEl.textContent = folderBasename(folder2);
+          folderChip.title = folder2;
+          folderChip.hidden = false;
+          folderChip.classList.remove("hidden");
+        }
+        function renderPendingAttachments() {
+          attachmentsEl.replaceChildren();
+          if (!pendingAttachments.length) {
+            attachmentsEl.hidden = true;
+            attachmentsEl.classList.add("hidden");
+            updateAttachmentControls();
+            return;
+          }
+          attachmentsEl.hidden = false;
+          attachmentsEl.classList.remove("hidden");
+          attachmentsEl.setAttribute("aria-label", "Attached images");
+          for (const attachment of pendingAttachments) {
+            const chip = document.createElement("figure");
+            chip.className = "ai-chat-pending-item";
+            chip.dataset.attachmentId = attachment.id;
+            const img = document.createElement("img");
+            img.src = attachment.dataUrl;
+            img.alt = attachment.name;
+            img.className = "ai-chat-pending-thumb";
+            img.loading = "lazy";
+            const meta = document.createElement("figcaption");
+            meta.className = "ai-chat-pending-name";
+            meta.textContent = attachment.name;
+            meta.title = `${attachment.name} \xB7 ${formatAttachmentSize(attachment.size)}`;
+            const remove2 = document.createElement("button");
+            remove2.type = "button";
+            remove2.className = "ai-chat-pending-remove";
+            remove2.dataset.role = "remove-attachment";
+            remove2.dataset.attachmentId = attachment.id;
+            remove2.title = `Remove ${attachment.name}`;
+            remove2.setAttribute("aria-label", `Remove ${attachment.name}`);
+            remove2.appendChild(createIcon("x"));
+            chip.appendChild(img);
+            chip.appendChild(meta);
+            chip.appendChild(remove2);
+            attachmentsEl.appendChild(chip);
+          }
+          updateAttachmentControls();
+        }
+        function readFileAsDataUrl(file) {
+          if (typeof deps.readFileAsDataUrl === "function") {
+            return Promise.resolve(deps.readFileAsDataUrl(file));
+          }
+          return new Promise((resolve2, reject) => {
+            if (typeof FileReader === "undefined") {
+              reject(new Error("FileReader unavailable"));
+              return;
+            }
+            const reader = new FileReader();
+            reader.onload = () => resolve2(String(reader.result || ""));
+            reader.onerror = () => reject(new Error("File read failed"));
+            reader.readAsDataURL(file);
+          });
+        }
+        function optimizeImageDataUrl(dataUrl, mime) {
+          if (mime === "image/gif") return Promise.resolve(dataUrl);
+          if (typeof window === "undefined" || typeof window.createImageBitmap !== "function" || typeof document === "undefined" || typeof Image === "undefined") {
+            return Promise.resolve(dataUrl);
+          }
+          return new Promise((resolve2) => {
+            const img = new Image();
+            let settled = false;
+            const finish6 = (value2) => {
+              if (settled) return;
+              settled = true;
+              resolve2(value2);
+            };
+            img.onload = () => {
+              try {
+                const width = img.naturalWidth || img.width || 0;
+                const height2 = img.naturalHeight || img.height || 0;
+                if (!width || !height2) {
+                  finish6(dataUrl);
+                  return;
+                }
+                const scale5 = Math.min(1, 1600 / Math.max(width, height2));
+                const needsResize = scale5 < 1;
+                const needsRecompress = dataUrl.length > 1.5 * 1024 * 1024;
+                if (!needsResize && !needsRecompress) {
+                  finish6(dataUrl);
+                  return;
+                }
+                const canvas = document.createElement("canvas");
+                canvas.width = Math.max(1, Math.round(width * scale5));
+                canvas.height = Math.max(1, Math.round(height2 * scale5));
+                const ctx = typeof canvas.getContext === "function" ? canvas.getContext("2d") : null;
+                if (!ctx) {
+                  finish6(dataUrl);
+                  return;
+                }
+                ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+                let optimized = "";
+                try {
+                  optimized = canvas.toDataURL("image/webp", 0.85);
+                } catch {
+                  optimized = "";
+                }
+                if (!/^data:image\/webp;base64,/.test(optimized || "")) {
+                  try {
+                    optimized = canvas.toDataURL("image/jpeg", 0.85);
+                  } catch {
+                    optimized = "";
+                  }
+                }
+                finish6(optimized && optimized.length < dataUrl.length ? optimized : dataUrl);
+              } catch {
+                finish6(dataUrl);
+              }
+            };
+            img.onerror = () => finish6(dataUrl);
+            img.src = dataUrl;
+          });
+        }
+        async function addAttachmentFromFile(file) {
+          const check6 = validateImageFile(file);
+          if (!check6.ok) {
+            setChatStatus(check6.message, true);
+            return null;
+          }
+          if (pendingAttachments.length >= MAX_ATTACHMENTS_PER_MESSAGE) {
+            setChatStatus(`Too many images (maximum ${MAX_ATTACHMENTS_PER_MESSAGE} per message).`, true);
+            return null;
+          }
+          if (attachmentTotalBytes(pendingAttachments) + file.size > MAX_MESSAGE_ATTACHMENT_BYTES) {
+            setChatStatus("Images in this message exceed the 12 MB total limit.", true);
+            return null;
+          }
+          let dataUrl;
+          try {
+            dataUrl = await readFileAsDataUrl(file);
+          } catch {
+            setChatStatus("Could not read image file.", true);
+            return null;
+          }
+          const optimized = await optimizeImageDataUrl(dataUrl, file.type);
+          const attachment = createAttachment({ name: file.name, dataUrl: optimized });
+          if (!attachment) {
+            setChatStatus("Image attachment is invalid or too large (maximum 5 MB).", true);
+            return null;
+          }
+          pendingAttachments.push(attachment);
+          renderPendingAttachments();
+          clearChatStatus();
+          return attachment;
+        }
+        async function addImageFiles(files) {
+          if (!isVisionSupported()) {
+            setChatStatus(
+              "Local GGUF is text-only \u2014 switch provider for image attachments.",
+              true
+            );
+            return [];
+          }
+          const list = Array.isArray(files) ? files : Array.from(files || []);
+          const added = [];
+          for (const file of list) {
+            const attachment = await addAttachmentFromFile(file);
+            if (attachment) added.push(attachment);
+          }
+          return added;
+        }
+        function clearPendingAttachments() {
+          if (!pendingAttachments.length) return;
+          pendingAttachments = [];
+          renderPendingAttachments();
+        }
         function renderBadge() {
           const { provider, model, configured } = statusInfo;
           badge2.textContent = configured ? `${provider} \xB7 ${model}` : "Not configured";
           badge2.classList.toggle("ai-chat-badge-ok", Boolean(configured));
           badge2.classList.toggle("ai-chat-badge-off", !configured);
-          sendBtn.disabled = !configured || busy;
+          updateAttachmentControls();
           updateStopButton();
+          updateWelcome();
         }
         function updateStopButton() {
           const streaming = Boolean(activeStream && !activeStream.settled);
@@ -273574,10 +274248,14 @@ ${text7}
           button.type = "button";
           button.className = "ws-btn ws-btn-sm ai-chat-msg-action";
           button.dataset.action = action;
-          button.textContent = label12;
+          const iconName = action === "copy" ? "copy" : action === "regenerate" ? "refresh-cw" : "pencil";
+          button.appendChild(createIcon(iconName));
+          const text7 = document.createElement("span");
+          text7.textContent = label12;
+          button.appendChild(text7);
           return button;
         }
-        function appendMessage(role, text7, index) {
+        function appendMessage(role, text7, index, attachments) {
           const item = document.createElement("div");
           item.className = `ai-chat-msg ai-chat-msg-${role}`;
           const isConversationMessage = Number.isInteger(index);
@@ -273585,14 +274263,29 @@ ${text7}
             item.dataset.role = "message";
             item.dataset.index = String(index);
           }
-          const roleEl = document.createElement("div");
-          roleEl.className = "ai-chat-msg-role";
-          roleEl.textContent = role === "user" ? "You" : "AI";
+          const roleEl = buildRoleHeader(role);
           const bodyEl = document.createElement("div");
           bodyEl.className = "ai-chat-msg-body";
           bodyEl.textContent = text7;
           item.appendChild(roleEl);
           item.appendChild(bodyEl);
+          const images = normalizeAttachments(attachments);
+          if (images.length) {
+            const gallery = document.createElement("div");
+            gallery.className = "ai-chat-msg-attachments";
+            gallery.setAttribute("role", "group");
+            gallery.setAttribute("aria-label", "Attached images");
+            for (const attachment of images) {
+              const img = document.createElement("img");
+              img.src = attachment.dataUrl;
+              img.alt = attachment.name;
+              img.title = `${attachment.name} \xB7 ${formatAttachmentSize(attachment.size)}`;
+              img.loading = "lazy";
+              img.className = "ai-chat-msg-image";
+              gallery.appendChild(img);
+            }
+            item.appendChild(gallery);
+          }
           if (isConversationMessage) {
             const actions = document.createElement("div");
             actions.className = "ai-chat-msg-actions";
@@ -273611,6 +274304,7 @@ ${text7}
           const item = document.createElement("div");
           item.className = "ai-chat-msg ai-chat-msg-assistant ai-chat-msg-busy";
           item.dataset.role = "busy";
+          item.setAttribute("aria-busy", "true");
           item.textContent = label12;
           messagesEl.appendChild(item);
           messagesEl.scrollTop = messagesEl.scrollHeight;
@@ -273648,9 +274342,7 @@ ${text7}
           item.dataset.role = "streaming";
           item.dataset.state = "generating";
           item.setAttribute("aria-busy", "true");
-          const roleEl = document.createElement("div");
-          roleEl.className = "ai-chat-msg-role";
-          roleEl.textContent = "AI";
+          const roleEl = buildRoleHeader("assistant");
           const bodyEl = document.createElement("div");
           bodyEl.className = "ai-chat-msg-body";
           bodyEl.textContent = stream.content || GENERATING_PLACEHOLDER;
@@ -273913,12 +274605,15 @@ ${text7}
           messagesEl.replaceChildren();
           busyEl = null;
           const conversation = activeConversation();
-          if (!conversation) return;
+          if (!conversation) {
+            updateWelcome();
+            return;
+          }
           if (conversation.messages.length === 0) {
             if (!statusInfo.configured) appendMessage("assistant", SETUP_NOTICE);
           } else {
             conversation.messages.forEach(
-              (message, index) => appendMessage(message.role, message.content, index)
+              (message, index) => appendMessage(message.role, message.content, index, message.attachments)
             );
           }
           if (busy && pendingConversationId === conversation.id) {
@@ -273929,6 +274624,7 @@ ${text7}
               busyEl = appendBusy();
             }
           }
+          updateWelcome();
         }
         function closeRenameRow() {
           renameRow.hidden = true;
@@ -273969,10 +274665,12 @@ ${text7}
           closeRenameRow();
           clearContextStatus();
           clearChatStatus();
+          clearPendingAttachments();
           touchState();
           persist();
           renderConversationOptions();
           renderMessages();
+          renderFolderChip();
           inputEl.focus();
         }
         function deleteActiveChat() {
@@ -273990,10 +274688,12 @@ ${text7}
           closeRenameRow();
           clearContextStatus();
           clearChatStatus();
+          clearPendingAttachments();
           touchState();
           persist();
           renderConversationOptions();
           renderMessages();
+          renderFolderChip();
         }
         function switchConversation(id) {
           if (!id || id === activeId) {
@@ -274010,8 +274710,10 @@ ${text7}
           closeRenameRow();
           clearContextStatus();
           clearChatStatus();
+          clearPendingAttachments();
           renderConversationOptions();
           renderMessages();
+          renderFolderChip();
           inputEl.focus();
         }
         function isContextEnabled() {
@@ -274020,7 +274722,9 @@ ${text7}
         async function buildContextSystem(convId, query) {
           if (!isContextEnabled()) return "";
           try {
-            const documents = await deps.getDocuments();
+            const conversation = activeConversation();
+            const folder2 = conversation && typeof conversation.folder === "string" ? conversation.folder.trim() : "";
+            const documents = folder2 ? await deps.getDocuments({ folder: folder2 }) : await deps.getDocuments();
             const builder = typeof deps.buildContext === "function" ? deps.buildContext : defaultBuildContext;
             let contextResult = builder(query, documents);
             if (contextResult && typeof contextResult.then === "function") {
@@ -274055,7 +274759,11 @@ ${contextText}${truncationNote}`;
         }
         async function send() {
           const text7 = inputEl.value.trim();
-          if (!text7 || busy || !statusInfo.configured) return;
+          if (!text7 && pendingAttachments.length === 0 || busy || !statusInfo.configured) return;
+          if (pendingAttachments.length > 0 && !isVisionSupported()) {
+            setChatStatus("Local GGUF is text-only \u2014 switch provider for image attachments.", true);
+            return;
+          }
           const conversation = activeConversation();
           if (!conversation) return;
           const convId = conversation.id;
@@ -274066,7 +274774,12 @@ ${contextText}${truncationNote}`;
           busyLabel = "Thinking\u2026";
           renderBadge();
           inputEl.value = "";
-          conversation.messages.push({ role: "user", content: text7 });
+          const sentAttachments = pendingAttachments.slice();
+          pendingAttachments = [];
+          renderPendingAttachments();
+          const userMessage = { role: "user", content: text7 };
+          if (sentAttachments.length) userMessage.attachments = sentAttachments;
+          conversation.messages.push(userMessage);
           syncConversationMeta(conversation);
           conversations = upsertConversation(conversations, conversation);
           touchState();
@@ -274075,7 +274788,7 @@ ${contextText}${truncationNote}`;
           renderMessages();
           clearContextStatus();
           clearChatStatus();
-          const windowMessages = conversation.messages.slice(-12);
+          const windowMessages = buildRequestMessages(conversation.messages);
           let systemPrompt = "";
           if (isContextEnabled()) {
             systemPrompt = await buildContextSystem(convId, text7);
@@ -274125,6 +274838,8 @@ ${contextText}${truncationNote}`;
           const message = conversation && conversation.messages[index];
           if (!message || message.role !== "user") return;
           inputEl.value = message.content;
+          pendingAttachments = normalizeAttachments(message.attachments);
+          renderPendingAttachments();
           conversation.messages = conversation.messages.slice(0, index);
           syncConversationMeta(conversation);
           conversations = upsertConversation(conversations, conversation);
@@ -274155,7 +274870,7 @@ ${contextText}${truncationNote}`;
           const mySeq = ++requestSeq;
           activeRequestSeq = mySeq;
           const history = conversation.messages.slice(0, index);
-          const windowMessages = history.slice(-12);
+          const windowMessages = buildRequestMessages(history);
           conversation.messages = history;
           syncConversationMeta(conversation);
           conversations = upsertConversation(conversations, conversation);
@@ -274197,7 +274912,98 @@ ${contextText}${truncationNote}`;
             }
           }
         }
+        async function attachFolder() {
+          if (typeof deps.pickFolder !== "function") return;
+          let picked;
+          try {
+            picked = await deps.pickFolder();
+          } catch {
+            setChatStatus("Could not open folder picker.", true);
+            return;
+          }
+          const folder2 = typeof picked === "string" ? picked.trim() : picked && typeof picked.path === "string" ? picked.path.trim() : "";
+          if (!folder2) return;
+          const conversation = activeConversation();
+          if (!conversation) return;
+          conversation.folder = folder2;
+          syncConversationMeta(conversation);
+          conversations = upsertConversation(conversations, conversation);
+          touchState();
+          persist();
+          renderConversationOptions();
+          renderFolderChip();
+          if (typeof deps.getDocuments === "function") {
+            useContextCheckbox.checked = true;
+            clearContextStatus();
+            setContextStatus("Folder attached \u2014 document context is on.");
+          }
+        }
+        function detachFolder() {
+          const conversation = activeConversation();
+          if (!conversation || !conversation.folder) return;
+          delete conversation.folder;
+          touchState();
+          persist();
+          renderFolderChip();
+          clearContextStatus();
+        }
         sendBtn.addEventListener("click", send);
+        attachFolderBtn.addEventListener("click", () => {
+          attachFolder();
+        });
+        clearFolderBtn.addEventListener("click", () => {
+          detachFolder();
+        });
+        attachImageBtn.addEventListener("click", () => {
+          if (!isVisionSupported()) {
+            setChatStatus("Local GGUF is text-only \u2014 switch provider for image attachments.", true);
+            return;
+          }
+          if (typeof imageInput.click === "function") imageInput.click();
+        });
+        imageInput.addEventListener("change", async () => {
+          const files = imageInput.files ? Array.from(imageInput.files) : [];
+          try {
+            await addImageFiles(files);
+          } finally {
+            imageInput.value = "";
+          }
+        });
+        attachmentsEl.addEventListener("click", (event) => {
+          const button = event.target && event.target.closest ? event.target.closest('[data-role="remove-attachment"]') : null;
+          if (!button) return;
+          const id = button.dataset.attachmentId;
+          pendingAttachments = pendingAttachments.filter((attachment) => attachment.id !== id);
+          renderPendingAttachments();
+        });
+        inputEl.addEventListener("paste", (event) => {
+          const items = event.clipboardData && event.clipboardData.items ? Array.from(event.clipboardData.items) : [];
+          const files = [];
+          for (const item of items) {
+            if (item && item.kind === "file" && typeof item.type === "string" && item.type.startsWith("image/")) {
+              const file = typeof item.getAsFile === "function" ? item.getAsFile() : null;
+              if (file) files.push(file);
+            }
+          }
+          if (files.length) {
+            event.preventDefault();
+            addImageFiles(files);
+          }
+        });
+        inputEl.addEventListener("dragover", (event) => {
+          const types = event.dataTransfer && event.dataTransfer.types ? Array.from(event.dataTransfer.types) : [];
+          if (types.includes("Files")) event.preventDefault();
+        });
+        inputEl.addEventListener("drop", (event) => {
+          const files = event.dataTransfer && event.dataTransfer.files ? Array.from(event.dataTransfer.files) : [];
+          const images = files.filter(
+            (file) => file && typeof file.type === "string" && file.type.startsWith("image/")
+          );
+          if (images.length) {
+            event.preventDefault();
+            addImageFiles(images);
+          }
+        });
         stopBtn.addEventListener("click", () => {
           stopGenerating();
         });
@@ -274252,6 +275058,7 @@ ${contextText}${truncationNote}`;
           closeRenameRow();
           clearContextStatus();
           clearChatStatus();
+          clearPendingAttachments();
           renderConversationOptions();
           renderMessages();
         });
@@ -274282,9 +275089,20 @@ ${contextText}${truncationNote}`;
             closeRenameRow();
           }
         });
+        suggestionButtons.forEach((button) => {
+          button.addEventListener("click", () => {
+            const prompt2 = button.dataset.prompt || button.textContent.trim();
+            if (!prompt2) return;
+            const current = inputEl.value.trim();
+            inputEl.value = current ? `${current} ${prompt2}` : prompt2;
+            inputEl.focus();
+          });
+        });
         renderBadge();
         renderConversationOptions();
         renderMessages();
+        renderFolderChip();
+        renderPendingAttachments();
         if (typeof deps.loadConversations === "function") {
           const startVersion = stateVersion;
           try {
@@ -274297,6 +275115,7 @@ ${contextText}${truncationNote}`;
               closeRenameRow();
               renderConversationOptions();
               renderMessages();
+              renderFolderChip();
             }).catch(() => {
             });
           } catch {
@@ -274330,7 +275149,13 @@ ${contextText}${truncationNote}`;
           updateStopButton();
           if (panel.parentNode) panel.remove();
         }
-        return { updateStatus, renderBadge, destroy };
+        return {
+          updateStatus,
+          renderBadge,
+          destroy,
+          addImageFiles,
+          getPendingAttachments: () => pendingAttachments.slice()
+        };
       }
       module.exports = { renderChatPanel, NEW_CHAT_OPTION };
     }
@@ -275411,11 +276236,7 @@ ${text7}`
         _registerSidebar(context2) {
           context2.sidebar.registerPanel("chat", {
             title: "AI Chat",
-            icon: `<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor"
-        stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-        <path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9z"></path>
-        <path d="M19 15l.9 2.1L22 18l-2.1.9L19 21l-.9-2.1L16 18l2.1-.9z"></path>
-      </svg>`,
+            icon: '<i data-lucide="bot" aria-hidden="true"></i>',
             render: (container) => {
               if (this._chatPanel && typeof this._chatPanel.destroy === "function") {
                 try {
@@ -275442,35 +276263,67 @@ ${text7}`
                     return Promise.reject(error);
                   }
                 },
-                getDocuments: async () => {
+                pickFolder: async () => {
+                  try {
+                    const result = await this.context.ipc.invoke("batch-jobs:pick-folder", {
+                      title: "Choose Folder for AI Context"
+                    });
+                    if (!result || result.canceled || typeof result.path !== "string") return "";
+                    return result.path.trim();
+                  } catch {
+                    return "";
+                  }
+                },
+                getDocuments: async (options = {}) => {
                   const documents = [];
+                  const seenPaths = /* @__PURE__ */ new Set();
                   const pathUtil = require_path();
+                  const folder2 = options && typeof options.folder === "string" ? options.folder.trim() : "";
                   const activeContent = this.context.editor.getContent() || "";
-                  const activePath = this.context.editor.getCurrentFilePath();
+                  const activePath = typeof this.context.editor.getCurrentFilePath === "function" ? this.context.editor.getCurrentFilePath() : "";
                   if (activeContent.trim()) {
                     documents.push({
                       path: activePath || "current-document.md",
                       title: activePath ? pathUtil.basename(activePath) : "Current Document",
                       text: activeContent
                     });
+                    if (activePath) seenPaths.add(activePath);
                   }
-                  if (activePath) {
+                  const targetDir = folder2 || (activePath ? pathUtil.dirname(activePath) : "");
+                  if (targetDir) {
                     try {
                       const listed2 = await this.context.ipc.invoke("quick-switcher:list-files", {
-                        dir: pathUtil.dirname(activePath),
-                        extensions: [".md", ".markdown", ".txt"]
+                        dir: targetDir,
+                        extensions: folder2 ? [
+                          ".md",
+                          ".markdown",
+                          ".mdx",
+                          ".txt",
+                          ".rst",
+                          ".org",
+                          ".adoc",
+                          ".html",
+                          ".htm",
+                          ".csv",
+                          ".json",
+                          ".yml",
+                          ".yaml",
+                          ".xml"
+                        ] : [".md", ".markdown", ".txt"]
                       });
                       const entries = Array.isArray(listed2) ? listed2.slice(0, 80) : [];
                       for (const item of entries) {
                         const filePath = typeof item === "string" ? item : item && item.path;
-                        if (!filePath || filePath === activePath) continue;
+                        if (!filePath || seenPaths.has(filePath)) continue;
+                        seenPaths.add(filePath);
                         try {
-                          const text7 = await this.context.ipc.invoke("read-file", filePath);
-                          if (typeof text7 === "string" && text7.trim()) {
+                          const raw = await this.context.ipc.invoke("read-file", filePath);
+                          if (typeof raw === "string" && raw.trim()) {
                             documents.push({
                               path: filePath,
                               title: item && item.name || pathUtil.basename(filePath),
-                              text: text7
+                              // Cap very large files before chunking/ranking.
+                              text: raw.length > 8e4 ? raw.slice(0, 8e4) : raw
                             });
                           }
                         } catch {
@@ -276599,10 +277452,7 @@ ${appended}` : appended,
         _registerSidebar(context2) {
           context2.sidebar.registerPanel("comments", {
             title: "Comments",
-            icon: `<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor"
-        stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-        <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"></path>
-      </svg>`,
+            icon: '<i data-lucide="message-square" aria-hidden="true"></i>',
             render: (container) => renderCommentsPanel(container, this._panelDeps())
           });
         }
@@ -339602,7 +340452,7 @@ Code from the document will execute as a child process with your user permission
     });
     sidebarManager.registerPanel("search", {
       title: "Search",
-      icon: '<svg viewBox="0 0 24 24" width="16" height="16"><path fill="currentColor" d="M10 2a8 8 0 1 1-5.3 14L1 19.7 2.3 21l3.7-3.7A8 8 0 0 1 10 2zm0 2a6 6 0 1 0 0 12A6 6 0 0 0 10 4z"/></svg>',
+      icon: '<i data-lucide="search" aria-hidden="true"></i>',
       render: (container) => require_search_panel().renderSearchPanel(container, {
         search: ({ query, dir, limit }) => ipcRenderer.invoke("workspace-search:query", { query, dir, limit }),
         ask: ({ question, dir, topK }) => ipcRenderer.invoke("doc-qa:ask", { question, dir, topK }),
@@ -339617,7 +340467,7 @@ Code from the document will execute as a child process with your user permission
     });
     sidebarManager.registerPanel("daily-notes", {
       title: "Daily Notes",
-      icon: '<svg viewBox="0 0 24 24" width="16" height="16"><path fill="currentColor" d="M19 4h-1V2h-2v2H8V2H6v2H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6a2 2 0 0 0-2-2zm0 16H5V10h14v10zm0-12H5V6h14v2z"/></svg>',
+      icon: '<i data-lucide="calendar" aria-hidden="true"></i>',
       render: (container) => require_daily_notes_panel().renderDailyNotesPanel(container, {
         openToday: ({ date } = {}) => ipcRenderer.invoke("daily-notes:open-today", { date }),
         listExisting: () => ipcRenderer.invoke("daily-notes:list"),
@@ -339626,7 +340476,7 @@ Code from the document will execute as a child process with your user permission
     });
     sidebarManager.registerPanel("daily-templates", {
       title: "Daily Templates",
-      icon: '<svg viewBox="0 0 24 24" width="16" height="16"><path fill="currentColor" d="M3 5a2 2 0 0 1 2-2h11l-2 2H5v12h14V9l2-2v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5zm5 0h2v2H8V5zm0 4h2v2H8V9zm0 4h2v2H8v-2z"/></svg>',
+      icon: '<i data-lucide="calendar-days" aria-hidden="true"></i>',
       render: (container) => require_daily_templates_panel().renderDailyTemplatesPanel(container, {
         listTemplates: () => ipcRenderer.invoke("daily-templates:list"),
         saveTemplate: ({ name, content: content2 }) => ipcRenderer.invoke("daily-templates:save", { name, content: content2 }),
@@ -339934,7 +340784,7 @@ Code from the document will execute as a child process with your user permission
     const { renderTrashPanel } = require_trash_panel();
     sidebarManager.registerPanel("trash", {
       title: "Trash",
-      icon: '<i data-lucide="trash-2"></i>',
+      icon: '<i data-lucide="trash-2" aria-hidden="true"></i>',
       render: (container) => {
         renderTrashPanel(container, {
           listTrash: () => ipcRenderer.invoke("trash:list"),
@@ -339947,7 +340797,7 @@ Code from the document will execute as a child process with your user permission
     });
     sidebarManager.registerPanel("insights", {
       title: "Document Insights",
-      icon: '<i data-lucide="file-search"></i>',
+      icon: '<i data-lucide="file-search" aria-hidden="true"></i>',
       render: (container) => {
         renderInsightsPanel(container, {
           getActiveMarkdown: () => tabManager.getCurrentContent() || "",
@@ -339971,7 +340821,7 @@ Code from the document will execute as a child process with your user permission
     });
     sidebarManager.registerPanel("tags", {
       title: "Tags",
-      icon: '<i data-lucide="tag"></i>',
+      icon: '<i data-lucide="tag" aria-hidden="true"></i>',
       render: (container) => {
         renderTagsPanel(container, {
           listWorkspaceFiles: loadKnowledgeWorkspaceFiles,
@@ -339983,7 +340833,7 @@ Code from the document will execute as a child process with your user permission
     });
     sidebarManager.registerPanel("graph", {
       title: "Link Graph",
-      icon: '<i data-lucide="share-2"></i>',
+      icon: '<i data-lucide="share-2" aria-hidden="true"></i>',
       render: (container) => {
         renderGraphPanel(container, {
           listWorkspaceFiles: loadKnowledgeWorkspaceFiles,
@@ -340234,36 +341084,26 @@ Code from the document will execute as a child process with your user permission
       const {
         renderProofreadPanel
       } = require_proofread_panel();
-      const studioIcon = (paths) => `<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor"
-        stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${paths}</svg>`;
       const engines = studioPlugin.instance.getEngines ? studioPlugin.instance.getEngines() : {};
       const panelDeps = { engines, settings: ctx.settings, editor: ctx.editor, events: ctx.events };
       ctx.sidebar.registerPanel("manuscript", {
         title: "Manuscript",
-        icon: studioIcon(
-          '<path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"></path><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"></path>'
-        ),
+        icon: '<i data-lucide="book-open" aria-hidden="true"></i>',
         render: (container) => renderManuscriptPanel(container, panelDeps)
       });
       ctx.sidebar.registerPanel("goals", {
         title: "Goals",
-        icon: studioIcon(
-          '<circle cx="12" cy="12" r="10"></circle><circle cx="12" cy="12" r="6"></circle><circle cx="12" cy="12" r="2"></circle>'
-        ),
+        icon: '<i data-lucide="target" aria-hidden="true"></i>',
         render: (container) => renderGoalsPanel(container, panelDeps)
       });
       ctx.sidebar.registerPanel("snapshots", {
         title: "Snapshots",
-        icon: studioIcon(
-          '<path d="M8 3H5a2 2 0 0 0-2 2v3m18 0V5a2 2 0 0 0-2-2h-3m0 18h3a2 2 0 0 0 2-2v-3M3 16v3a2 2 0 0 0 2 2h3"></path>'
-        ),
+        icon: '<i data-lucide="camera" aria-hidden="true"></i>',
         render: (container) => renderSnapshotsPanel(container, panelDeps)
       });
       ctx.sidebar.registerPanel("proofread", {
         title: "Proofread",
-        icon: studioIcon(
-          '<path d="M9 11l3 3L22 4"></path><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"></path>'
-        ),
+        icon: '<i data-lucide="check-circle-2" aria-hidden="true"></i>',
         render: (container) => renderProofreadPanel(container, panelDeps)
       });
     }

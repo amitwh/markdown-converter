@@ -4,161 +4,210 @@
 
 # MarkdownConverter
 
-A powerful cross-platform Markdown editor and document converter powered by Pandoc, built with Electron 45 and Node 24. 100% open-source with no proprietary dependencies.
+A local-first Markdown studio, AI writing workspace, PDF toolkit and universal document converter powered by Pandoc, built with Electron 45 and Node 24. 100% open source (MIT) with no proprietary dependencies.
 
-**Current release: v4.19.3** — v5 completion wave: hardened sandboxed main window with contextBridge preload, esbuild renderer bundle and strict CSP; persistent Batch Jobs dialog/runner; chat-panel streaming with cancel; multi-page Visio `.vsdx` import with page chooser; Template Manager Snippets tab with JSON import/export; English/Hindi UI covering static, dialog and dynamic renderer strings via 1,683 exact phrases + 402 parameterised patterns; accessibility fixes verified by axe-core 4.14.1 plus Chromium accessibility-tree and keyboard-only E2E checks; and Quick Note hardening on the sandboxed preload bridge.
+**Current release: v4.19.3** — includes the hardened sandboxed renderer with strict CSP, local GGUF/GPU AI with streaming chat, folder context and vision image attachments, persistent batch jobs, multi-page Visio import, Templates & Snippets manager with JSON import/export, English/Hindi UI, automated accessibility checks, colour-coded Lucide sidebar icons and the in-app User Guide.
 
-![MarkdownConverter editor with rich-text toolbar and live preview, CAMS2 light appearance](docs/screenshots/editor-light.png)
+![MarkdownConverter editor with rich-text toolbar, live preview and colour-coded Lucide sidebar icons, CAMS2 light appearance](docs/screenshots/editor-light.png)
 
-![AI Slop Checker dialog showing score, severity counts and findings with line references](docs/screenshots/ai-slop.png)
+| Surface                                                                                                     | Surface                                                                                  |
+| ----------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------- |
+| ![AI Chat light: streaming conversation, image attachment, folder chip and quick controls](docs/screenshots/ai-chat-light.png) | ![AI Chat in dark app appearance](docs/screenshots/ai-chat-dark.png)                     |
+| **AI Chat** — colourful light/dark chat with folder context, image attachments, streaming & Stop, conversations | **Dark appearance** — light/dark/follow-system shell independent of editor themes        |
+| ![Preferences dialog](docs/screenshots/preferences.png)                                                     | ![Batch Jobs dialog](docs/screenshots/batch-jobs.png)                                    |
+| **Preferences** — appearance, themes, monospace, language, editor, privacy, shortcuts & AI settings        | **Batch Jobs** — persistent background conversion queue with progress and retry          |
+| ![Template Manager Snippets tab](docs/screenshots/template-manager.png)                                     | ![AI Slop Checker dialog](docs/screenshots/ai-slop.png)                                  |
+| **Template Manager** — Templates & Snippets tabs with JSON import/export                                    | **AI Slop Checker** — offline rules with score, severities and line jumps                 |
+| ![Text colour picker and rich-text formatting toolbar](docs/screenshots/rich-text.png)                      | ![Table Editor dialog](docs/screenshots/table-editor.png)                                 |
+| **Rich text formatting** — text colours, highlight, sub/sup, underline, kbd and callouts                    | **Table Editor** — rows/columns, alignment, live GFM preview and insert                 |
+| ![Insert Image dialog](docs/screenshots/insert-image.png)                                                   | ![Find & Replace dialog](docs/screenshots/find-replace.png)                               |
+| **Insert Image** — resize, compress and convert to WebP with width and caption syntax                      | **Find & Replace** — plain-text search with a live match counter                         |
+| ![Visual flowchart editor](docs/screenshots/flowchart.png)                                                  | ![PDF editor](docs/screenshots/pdf-editor.png)                                           |
+| **Visio-style flowchart editor** — maxGraph canvas, connector tool, SVG/PNG/VSDX export and multi-page VSDX import | **PDF toolkit** — merge, split, rotate, delete, reorder, watermark, annotate, encrypt |
+| ![About window](docs/screenshots/about.png)                                                                 | ![Dependencies & Requirements dialog](docs/screenshots/dependencies.png)                 |
+| **About** — version, runtime/build metadata, links and ConcreteInfo projects                                | **Dependencies & Requirements** — required, optional and bundled tools                   |
 
-| Surface                                                                                                 | Surface                                                                     |
-| ------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------- |
-| ![Text colour picker and rich-text formatting toolbar](docs/screenshots/rich-text.png)                  | ![Table Editor dialog](docs/screenshots/table-editor.png)                   |
-| **Rich text formatting** — text colours, highlight, sub/sup, underline, kbd and callouts                | **Table Editor** — rows/columns, alignment, live GFM preview and insert     |
-| ![Insert Image dialog](docs/screenshots/insert-image.png)                                               | ![Find & Replace dialog](docs/screenshots/find-replace.png)                 |
-| **Insert Image** — resize, compress and convert to WebP with width and caption syntax                   | **Find & Replace** — plain-text search with a live match counter            |
-| ![Visual flowchart editor](docs/screenshots/flowchart.png)                                              | ![PDF editor](docs/screenshots/pdf-editor.png)                              |
-| **Visio-style flowchart editor** — maxGraph canvas, connector tool, SVG/PNG/VSDX export and VSDX import | **PDF toolkit** — merge, split, rotate, delete, reorder, watermark, encrypt |
-| ![About window](docs/screenshots/about.png)                                                             | ![Dependencies & Requirements dialog](docs/screenshots/dependencies.png)    |
-| **About** — version, runtime/build metadata, links and ConcreteInfo projects                            | **Dependencies & Requirements** — required, optional and bundled tools      |
+**In-app help:** Help → **User Guide & Features** opens a complete offline guide covering every area below; Help → **Documentation (README)** opens this file on GitHub. Help → **About**, **Dependencies & Requirements**, **Third-Party Notices & Licenses**, **Report Issue** and **Check for Updates** round out the menu.
 
 ## Features
 
-### Markdown Editor
+### Editor, navigation & appearance
 
-- **Multi-tab editing** - Work on multiple files simultaneously
-- **Live preview** - Real-time markdown rendering with syntax highlighting
-- **Dynamic splitter** - Drag to resize editor and preview panes
-- **37 themes** - Light, dark, and high-contrast themes including Atom One Light, Dracula, Nord, Sepia, and more
-- **Find & Replace** - Plain-text search with next/previous navigation, replace-one and replace-all (applied as a single undoable edit)
-- **Line numbers** - Toggle line numbers in the editor
-- **Auto-save** - Automatic saving every 30 seconds
-- **Math support** - KaTeX integration for mathematical expressions
+- **Multi-tab editing** — open several files, drag tabs to reorder, pin important tabs, and drag the splitter to resize editor and preview panes.
+- **Live preview** — real-time Markdown rendering with syntax highlighting, KaTeX math, Mermaid diagrams, PlantUML (local CLI or opt-in remote), footnotes and interactive task lists.
+- **Quick Switcher (Ctrl+P)** — fuzzy search across open tabs, recent files and (when a folder context is available) workspace Markdown files.
+- **Command Palette (Ctrl+Shift+P)** — run any registered command by name: editor actions, dialogs, tools, panel toggles and AI commands.
+- **37 editor themes** — light, dark and high-contrast themes; the app shell (header, toolbar, tabs, sidebar, dialogs, status bar) independently follows **View → Appearance → Light / Dark / Follow System** and persists the choice.
+- **Colour-coded Lucide sidebar icons** — every rail function (Explorer, Git, Snippets, Templates, Outline, Backlinks, History, Search & Ask, Daily Notes, AI Chat, Comments, Writing Studio and more) uses a Lucide icon with its own colour outline and stroke, a solid accent chip when active, an accessible name and a tooltip in both light and dark shells.
+- **Preferences (Ctrl+,)** — app appearance, editor theme, monospace font (JetBrains Mono / Fira Code) and ligatures, interface language, Vim keybindings, scroll sync, spell check, writing goal, AI metadata cleaning on export, plus shortcuts and AI settings shortcuts.
+- **Autosave & crash recovery** — 30-second autosave; after an unexpected exit the app offers to restore open tabs and unsaved buffers.
+- **Find & Replace** — plain-text search with next/previous navigation, replace-one and replace-all as a single undoable edit.
+- **Line numbers, Zen mode (F11), writing analytics, outline and spell check.**
 
-#### Rich text syntax
+### Rich text, tables & images
 
-Inline formatting is rendered in the preview and styled live in the editor:
+- **Rich text syntax** rendered in preview and styled live in the editor:
+  - `==highlight==` — soft yellow highlight
+  - `[text]{.red}` — palette colours `red`, `orange`, `yellow`, `green`, `blue`, `purple`, `gray` (case-insensitive)
+  - `[text]{color=#e5461f}` — custom `#rgb` / `#rrggbb` colour
+  - `~subscript~`, `^superscript^`, `++underline++`, `<kbd>Ctrl</kbd>`
+- **Callouts** — `:::note`, `:::tip`, `:::warning`, `:::danger`, `:::info` blocks via the toolbar Callout picker or by typing.
+- **Task lists** — GFM checkboxes; clicking a preview checkbox toggles the source `[ ]` ↔ `[x]` and re-renders.
+- **Table Editor** (toolbar) — build a Markdown table interactively: 1–30 rows, 1–12 columns, accessible cell grid, header toggle, left/center/right alignment, live GFM preview and insert at cursor.
+- **Insert Image** (toolbar) — local file or image URL, alt text, caption, max width (16–4000 px, default 1200), quality (1–100) and output format (`auto`, WebP, PNG, JPEG). Local files are resized down (never upscaled) and compressed with `sharp` into an `assets/` folder next to the document; animated GIF/WebP keep original bytes when format is `auto`.
+- **Paste or drop images** — saved into `assets/` and embedded with alt text derived from the file name.
+- **Sizing & captions** — `![alt](path){width=400}`, `{caption="Figure 1"}` or both; preview images are lazy-loaded and clicking one opens a fullscreen zoom lightbox.
+- **Smart paste** — CSV/TSV pastes into a Markdown table; a URL inserts a Markdown link with the page title.
+- **Emoji picker, inline kbd, subscript/superscript, underline and highlight toolbar buttons.**
 
-- `==highlight==` - soft yellow highlight
-- `[text]{.red}` - coloured text using a palette name: `red`, `orange`, `yellow`, `green`, `blue`, `purple`, or `gray` (case-insensitive)
-- `[text]{color=#e5461f}` - custom text colour using a `#rgb` or `#rrggbb` hex value
-- `~subscript~` and `^superscript^` - subscript and superscript (single tildes; `~~text~~` remains strikethrough)
-- `++underline++` - underlined text
-- `<kbd>Ctrl</kbd>` - keyboard key styling
+### AI Assistant & local models
 
-Block syntax:
+All AI network calls are proxied by the main process — API keys never enter the renderer and the strict Content-Security-Policy stays closed to AI endpoints.
 
-- `- [ ] task` / `- [x] done` - GFM task list items. Preview checkboxes are interactive: clicking one toggles the matching source marker (`[ ]` ↔ `[x]`) and re-renders the preview.
-- `:::note` … `:::` - callout blocks in five types: `note`, `tip`, `warning`, `danger`, and `info`.
+- **Providers** — OpenAI, Anthropic, Ollama, LM Studio, the built-in **Local GGUF** engine (node-llama-cpp) and any OpenAI-compatible or Anthropic-compatible endpoint (LiteLLM proxies, gateways, local servers).
+- **Setup & diagnostics** — AI Chat → **Setup…** or Preferences → **AI Assistant Settings…**: per-provider profiles, API key, model name, base URL, temperature, **Test connection**, **Load models**, and local server/model browsing (llama.cpp, Ollama, LM Studio, Jan, KoboldCpp, vLLM scan).
+- **Local GGUF & GPU acceleration** — Tools → **Local GGUF Models…** selects a `.gguf` file, GPU backend (Auto/Metal/CUDA/Vulkan/CPU), GPU layers, context size, max tokens and temperature. Metal (macOS), Vulkan (Windows/Linux) and CPU fallback are automatic; NVIDIA/AMD/Intel GPUs accelerate locally with no external server. OpenCL is not a first-class llama.cpp backend. The built-in GGUF engine is **text-only**.
+- **Streaming chat panel** — token-by-token replies into a live bubble with a typing caret; **Stop** cancels an in-flight request and keeps partial text; automatic non-streaming fallback when streaming is unavailable.
+- **Persistent conversations** — switch conversations, new chat, search by title/message/attachment name, rename, delete, clear; stored locally in `settings.json`. Copy, Regenerate and Edit actions on every message (Edit restores text and attachments to the composer).
+- **Folder context** — **Add folder** attaches any folder (independent of the active file) to the current conversation. Its Markdown/text files are indexed alongside the active document when **Use document context** is on (TF-IDF/keyword context builder with source citations), with a removable folder chip that persists per conversation.
+- **Image attachments (vision)** — attach images with the **Image** button, paste from the clipboard or drag/drop onto the composer. Accepts PNG/JPEG/WebP/GIF, up to 4 images per message, 5 MB each and 12 MB per message; large photos are downscaled/recompressed in the browser. Thumbnails appear in the composer and sent bubble. Images are shaped into `image_url` parts for OpenAI-style providers or base64 `image` blocks for Anthropic-style providers and sent to vision-capable models (OpenAI, Anthropic, LM Studio, Ollama, compatible servers). The built-in Local GGUF engine is text-only and shows a clear hint instead of accepting images.
+- **Chat extras** — document context toggle, quick prompt chips for empty chats (summarize, improve writing, explain selection, brainstorm), **Use selection**, **Insert last reply**, and a moment-in-time context status line.
+- **Inline AI (Ctrl+K)** — rewrite, shorten or expand selected text with streaming and cancel in a popover; commands cover Summarize, Improve, Explain, Translate and Paraphrase Selection.
+- **AI Prompt Library** — Tools → AI Prompt Library… stores reusable prompts.
+- **Grammar proofreading** — the Writing Studio Proofread panel uses the configured AI provider.
+- **Local search & DocQA** — workspace search with TF-IDF ranking, hashing local embeddings and hybrid ranking; DocQA returns relevant passages with sources (retrieval-only — it does not invent generative answers).
+- **AI Slop Checker** — Tools → AI Slop Checker… runs the ConcreteInfo `ci-ai-slop-remover` rules completely offline: vocabulary/phrase blocklist, em-dash density, paragraph rhythm, rule-of-three triads, bullet/bold inflation, sycophantic openers/closers, hedging stacks and `[VERIFY]` precision flags, with line/column jumps. **Rewrite with AI** sends the document to your configured provider with the practitioner-voice rewrite prompt and previews the result before replacing/inserting.
+- **AI metadata stripping** — Tools → Strip AI Metadata… removes AI/provenance containers losslessly with content verification (PNG `caBX`/text chunks, JPEG APP1/APP3–15/COM, WebP EXIF/XMP, SVG metadata, PDF Info + XMP, DOCX `docProps`, EPUB meta, MP3 ID3, WAV, MP4/MOV ffmpeg remux, Markdown/HTML frontmatter keys and comments). **Clean AI Metadata on Export** is on by default.
+- **Paraphrase caveat** — AI paraphrase is a watermark *mitigation* only; statistical text watermarks cannot be reliably removed and meaning may change (the app confirms first).
 
-The toolbar adds **Highlight**, **Underline**, **Subscript**, **Superscript**, **Inline keyboard**, **Text colour** (palette plus custom hex picker), **Emoji** picker, **Callout** picker (Note, Tip, Warning, Danger, Info), and **Task list** buttons, plus **Table Editor** in the insert group.
+### Export, conversion & publishing
 
-#### Table Editor
+- **Export formats** — PDF, DOCX (standard and Enhanced), ODT, ODP, PPTX/Beamer, HTML, Reveal.js slides, EPUB, MOBI (via Calibre), LaTeX, RTF, Man, Markdown, AsciiDoc, reStructuredText, MediaWiki, Org, Textile, Confluence/Jira, JSON, YAML, TOML, JATS XML, Jupyter notebook, CSV and XLSX.
+- **ConcreteInfo branded templates** — plain (non-Word-template) exports follow the `ci-*` guidelines:
+  - HTML (`ci-html`) — embedded Inter, brand tables/code/print/dark CSS, footer and OG meta.
+  - PDF (`ci-pdf`) — brand typography, colours, rule and footer; Electron fallback uses branded HTML plus page footer.
+  - DOCX (`ci-docx`) — Inter typography, brand headings, table header/zebra, branded header/footer with PAGE/NUMPAGES fields, code shading.
+  - PPTX (`ci-pptx`) — 16:9, brand theme fonts/colours, title/content chrome, footer.
+  - XLSX (`ci-xlsx`) — README sheet, brand styles, freeze/filter/column widths, Indian number/currency formats, print setup.
+  - Markdown (`ci-md`) — front-block and code-fence language tagging.
+- **Excel export** — Markdown tables to native `.xlsx` workbooks (one sheet per table); CSV export.
+- **Export themes** — ConcreteInfo (Brand) default plus Modern, Classic, Sepia, Minimal and Elegant styles for PDF/Word exports.
+- **Word templates** — Enhanced DOCX/PDF exports inherit the uploaded Word template's colour scheme, fonts, table borders/header contrast and code shading, while code, inline code and ASCII art always use the active bundled monospace font (JetBrains Mono / Fira Code) embedded with a merge-safe font table that preserves the template's own fonts.
+- **Monospace clarity** — ASCII and code always render in Fira Code, JetBrains Mono or a system monospace fallback, embedded in HTML/PDF/DOCX/EPUB.
+- **Headers & footers / page setup** — dynamic fields (title, author, page number, date, time), logo, page sizes A3–Tabloid/custom, margins and orientation.
+- **Export presets** — save/reuse combinations of format, theme, page setup and options.
+- **Universal converter (Ctrl+Shift+C)** — convert between documents, images, audio and video using Pandoc, FFmpeg, ImageMagick and MarkItDown.
+- **Import documents** — 30+ formats via Pandoc; **MarkItDown** turns any file into Markdown (PDF, DOCX, PPTX, XLSX, Outlook `.msg`, EPUB, HTML, images, ZIP, CSV, JSON, XML). Bundled in release builds when its PyInstaller bundle is present; otherwise system `markitdown`. `markitdown[all]` adds audio transcription and OCR.
+- **Batch Jobs** — Tools → Batch Jobs… converts whole folders through a persistent background queue: recipe/format, include-subfolders, concurrency 1–4, per-file progress/status, cancel, retry failed, remove/clear and a completion summary; jobs persist across restarts.
+- **Publish** — File → Publish… exports a self-contained HTML bundle (local images inlined, CSS embedded, no CDN) or publishes Markdown/HTML to a GitHub Gist with an ephemeral token or `GITHUB_TOKEN`.
+- **Document Compare** — line diff of two documents.
+- **Table Generator** — standalone Markdown table builder window.
 
-- **Table Editor** (toolbar) - build a markdown table interactively: set rows (1–30) and columns (1–12), edit cells in an accessible grid, toggle the header row, choose left/center/right alignment, preview the GFM markdown live, and insert the table at the cursor.
+### PDF viewer, editor & office documents
 
-#### Images
+- **Tabbed PDF viewer** — selectable text layer, in-document search with match highlights, page navigation, zoom in/out, fit width/page, rotation, page thumbnails.
+- **PDF Editor toolkit** — merge, split by page range, compress, rotate, delete, reorder, add watermarks, remove separate `/Watermark` annotations, cover an area, add page numbers, crop, encrypt/decrypt with real passwords, set permissions, extract text and images, fill forms, OCR and PDF→Markdown.
+- **Annotations, signatures & redaction** — Tools → PDF Annotations, Signature & Redaction… adds sticky notes, highlights, underlines, visible signature images and opaque cover redaction (with true rasterized removal when poppler + `sharp` are available).
+- **Office preview without LibreOffice** — Tools → Preview Office Document… renders DOCX, PPTX, XLSX, ODT, ODP and ODS locally with structured previews and Markdown/HTML export (mammoth for DOCX→HTML). Native ODP 1.3 export works through JSZip; DOCX→PDF can fall back to the built-in Office renderer plus Chromium `printToPDF`. LibreOffice remains optional for best-fidelity conversions.
+- **Visible-mark tools** — remove separate PDF watermark annotations, cover a PDF region, or crop/cover an image region. Burned-in marks require content editing; pixel-perfect automatic removal is not possible.
 
-- **Insert Image** (toolbar) - pick a local image file or paste an image URL, add alt text and an optional caption, and choose max width (16–4000 px, default 1200), quality (1–100), and output format (`auto`, WebP, PNG, JPEG). Files show a preview thumbnail and are resized down (never upscaled) and compressed with `sharp` into an `assets/` folder next to the document; URLs are inserted directly.
-- **Paste or drop** - pasted or dropped images are saved into `assets/` and embedded with the file name (without extension) as alt text.
-- **Animated images** - animated GIF and WebP files keep their original bytes when the format is `auto`; converting them to another format is rejected with a clear message.
-- **Sizing and captions** - `![alt](path){width=400}` sets the rendered width, `![alt](path){caption="Figure 1"}` wraps the image in a captioned figure, and both can be combined: `{width=400 caption="Figure 1"}`.
-- **Preview** - all preview images load lazily (`loading="lazy"`, `decoding="async"`); clicking an image opens a fullscreen zoom lightbox (close with click, Esc, or the close button).
+### Flowchart editor & ASCII Art Studio
 
-### PDF Viewer & Editor
+- **Visio-style flowchart editor (Ctrl+Alt+F)** — standalone maxGraph canvas: direct drag/resize, Connector tool (`C`: click source then target, chaining), centre connect handle, snap-to-grid and alignment guides, property inspector, undo/redo (200 steps), multi-select, align/distribute, pan/zoom, persisted versioned session (`flowchart-session.json`).
+- **Flowchart import/export** — clean SVG/PNG/JPG and VSDX export, Mermaid import/export (lossy for positions/widths/colours by design), flowchart templates, and **multi-page Visio `.vsdx` import** with an accessible page chooser (shapes, connectors, colours; documented subset).
+- **ASCII Art Studio (Ctrl+Shift+A)** — live preview with 17 hand-coded and ~349 FIGlet fonts, searchable font gallery previewing your text in each face, wrap width / letter spacing / alignment / smushing, box frames in six styles (single, double, rounded, heavy, shadow, ASCII) with padding/alignment/min width, ready-made diagram templates, persistent copy/insert history and custom `.flf`/`.tlf` FIGlet font import. Copy, save or insert as a fenced code block.
 
-- **Built-in PDF viewer** - Open and view PDF files directly in the app
-- **Page navigation** - Navigate pages with keyboard or buttons
-- **Zoom controls** - Zoom in/out, fit to width, fit to page
-- **Rotation** - Rotate pages left or right
-- **PDF Editor tools**:
-  - Merge multiple PDFs
-  - Split PDFs by page range
-  - Compress PDFs
-  - Rotate pages
-  - Delete pages
-  - Reorder pages
-  - Add watermarks
-  - Password protection
-  - Remove passwords
-  - Set permissions
+### Knowledge, writing & workflow
 
-### Export Options
+- **Comments** — anchored inline comments stored in `.comments/` sidecars (not in the document); F8 jumps to the next open comment, Ctrl+Alt+M adds one at the cursor; optional append-to-document.
+- **Wiki-links & backlinks** — `[[Note]]`, `[[Note|alias]]`, `[[Note#heading]]` with click-to-create; Backlinks panel computes bounded BFS backlinks; Tags and Link Graph panels map the local knowledge base; Document Insights shows document metrics.
+- **Daily notes & templates** — Ctrl+Alt+D opens today's `YYYY-MM-DD.md`; Daily Templates seed notes from saved templates.
+- **Writing Studio** — Zen mode (F11), live outline, writing analytics, word-count goals, manuscript sprint goals, snapshot checkpoints and proofreading panel.
+- **Version history** — automatic pre-save snapshots with restore, diff, delete, prune and export from the History panel.
+- **Trash** — deleted files go to the app Trash and can be restored, purged individually or emptied.
+- **Quick Note (Ctrl+Alt+Q)** — global scratchpad that appends to `notes/quick-notes.md`.
+- **Template Manager** — Tools → Template Manager… with **Templates** and **Snippets** tabs: built-ins + custom templates/snippets, search, category filter, create/edit/duplicate/delete, and versioned JSON import/export for both (export payload `{version:1, exportedAt, snippets|templates:[…]}`; import accepts the versioned payload or a plain array, skips existing IDs and reports inline errors).
+- **Snippets** — save reusable snippets; Tab expands saved snippets in the editor; snippet manager CRUD in Template Manager.
+- **Git panel (Ctrl+Shift+G)** — working-tree status, staged/unstaged hunk staging & discard, merge-conflict banner with **Use mine / Use theirs**, ASCII history graph, commit, branch switch, push and pull (`simple-git`).
+- **Markdown Lint** — Tools → Markdown Lint… checks document style and lists findings.
+- **Front Matter editor** — Tools → Edit Front Matter… edits YAML front matter in a form.
+- **Rename Note and Update Links** — renames a note and updates wiki-links across the workspace.
+- **Plugin Manager** — Tools → Plugin Manager… lists plugins with manifest validation; built-in plugins include Writing Studio, AI Assistant and Collaboration, plus a sample.
+- **Diagnostics & Error Reports** — Tools → Diagnostics & Error Reports… opts into local redacted error capture (fingerprint dedup, no automatic upload); export a report for issue filing.
+- **Auto-update** — Help → Check for Updates via `electron-updater` (falls back to opening Releases if unavailable).
 
-- **PDF** - Export to PDF with customizable page sizes and orientation (falls back to the built-in renderer when no TeX engine is installed)
-- **DOCX** - Standard and Enhanced (template-based) Word export
-- **ODT** - OpenDocument text
-- **ODP** - OpenDocument presentation (Pandoc → PPTX → LibreOffice; requires LibreOffice)
-- **HTML / Reveal.js** - Web page or slide deck
-- **Markdown (.md)** - Branded copy via File → Export → Markdown (.md), with the `ci-md` front-block and code-fence language tagging
-- **PowerPoint (PPTX) / Beamer** - Presentation exports
-- **EPUB / MOBI** - E-book formats (MOBI needs Calibre; otherwise the EPUB copy is kept)
-- **LaTeX / RTF / Man** - Typesetting and plain-text formats
-- **Markup** - AsciiDoc, reStructuredText, MediaWiki, Org-mode, Textile, Confluence/Jira
-- **Data** - JSON (Pandoc AST), YAML and TOML documents (`title` + Markdown source), JATS XML, Jupyter notebook (.ipynb)
-- **CSV / XLSX** - Markdown tables to spreadsheet files (one sheet per table)
-- **Export themes** - ConcreteInfo (Brand) default plus five visual styles (Modern, Classic, Sepia, Minimal, Elegant) for PDF and Word exports — recolored headings, links, and fonts
-- **Branded templates** - Plain (non-Word-template) exports follow ConcreteInfo brand templates: HTML (`ci-html`: embedded Inter, brand tables/code/print/dark CSS, footer and OG meta), PDF (`ci-pdf`: brand typography, colours, rule and footer; Electron fallback uses branded HTML plus a page footer), plain DOCX (`ci-docx`: Inter typography, brand headings, table header/zebra, branded header/footer with PAGE/NUMPAGES, code shading), PPTX (`ci-pptx`: 16:9, brand theme fonts and colours, title/content chrome, footer), XLSX (`ci-xlsx`: README sheet, brand styles, freeze/filter/column widths, Indian number/currency formats, print setup), and Markdown export/conversion (`ci-md`: front-block and fence language tagging). Monospace code and ASCII always render in the active Fira Code / JetBrains Mono or a system monospace fallback, embedded in HTML/PDF/DOCX/EPUB.
+### Security & privacy
 
-### Advanced Features
+- **Sandboxed windows** — main, auxiliary, PDF/CLI and Quick Note windows run with `contextIsolation`, sandbox and no Node integration. The main page loads a single esbuild renderer bundle and enforces a strict Content-Security-Policy (`script-src 'self'`, no `unsafe-eval`/inline scripts, local PDF.js worker). Quick Note uses the preload bridge with a restrictive CSP.
+- **Narrow IPC bridge** — `src/preload.js` exposes `window.electronAPI` through `contextBridge` with whitelisted send/receive channels and validated file helpers; no raw `ipcRenderer` or Node globals reach the page.
+- **Path & URL guards** — `PathGuards` canonicalises paths (realpath), blocks system/credential directories on path boundaries, enforces safe joins inside user-data folders and size caps, and only opens allowed `http(s)`/`mailto` URLs externally with navigation handlers on every window.
+- **Rendering & permissions** — preview HTML is sanitised with DOMPurify; remote PlantUML rendering is opt-in (default off) and proxied through main; Electron permission requests are limited to clipboard read/write; external tools run through `execFile` with fixed argv.
+- **AI safety** — provider keys stay in main-process settings; chat image attachments are re-validated in main (data-URL shape, allowed MIME, per-image 5 MB, 4 per message, per-message/per-request byte caps) before reaching a provider; folder context uses the validated workspace lister which skips hidden/build directories.
+- **Local data** — documents, chats, settings, snippets, templates, history and diagnostics live under the local app data folder. AI provider API keys are stored locally in plaintext `settings.json` (protect your OS account; prefer local models for sensitive work). Network access occurs only for configured AI providers, update checks and opt-in remote PlantUML/publish actions.
+- **REPL note** — the command-palette code REPL intentionally executes Node/Python/Bash through the sandbox bridge with a 10-second timeout; use it only with trusted input.
 
-- **Custom headers & footers** - Add headers/footers to exports with dynamic fields
-- **Page size configuration** - A3, A4, A5, B4, B5, Letter, Legal, Tabloid, or custom sizes
-- **Visio-style flow chart editor** - maxGraph canvas with direct drag/resize, a Connector tool (click a source shape, then a target; `C` toggles it) plus hover drag handles, snap-to-grid and alignment guides, a property inspector, undo/redo, multi-select, alignment/distribution, SVG/PNG/JPG/VSDX export, and Visio `.vsdx` import with a page chooser for multi-page files (shapes, connectors and colours). Insert Mermaid at cursor; Ctrl+Alt+F opens the standalone generator.
-- **Quick switcher** - Ctrl+P fuzzy search across open tabs and recent files, with workspace search when a folder context is available.
-- **Daily notes** - Ctrl+Alt+D opens today's note from a configurable daily-notes folder/template.
-- **Batch conversion** - Convert entire folders of markdown files through the persistent Batch Jobs dialog (Tools → Batch Jobs…): background queue with progress, per-file status, cancel, retry failed, remove/clear, and completion summary; jobs persist across restarts.
-- **ASCII Art Studio** (Ctrl+Shift+A) — live preview with 17 built-in and ~349 FIGlet fonts, a searchable font gallery that previews your text in every face, wrap width / letter spacing / alignment / smushing controls, box frames in six border styles (single, double, rounded, heavy, shadow, ASCII) with padding, alignment and minimum width, 19 ready-made diagram templates grouped by category (arrows/shapes/frames/tables) with filter chips, persistent copy/insert history, and custom `.flf`/`.tlf` FIGlet font import. Copy, save, or insert into the editor as a fenced code block.
-- **Word templates** - Use custom Word templates for enhanced exports; DOCX Enhanced / PDF Enhanced exports inherit the selected template's colour scheme (theme accents, table borders/header contrast, code shading, arrow accent) while code blocks, inline code and ASCII art always use the active bundled monospace font (JetBrains Mono / Fira Code), embedded into the DOCX with a merge-safe font table that preserves the template's own fonts
-- **Import documents** - Import from 30+ formats (DOCX, PDF, HTML, etc.)
-- **MarkItDown import** - Any file → Markdown via [Microsoft MarkItDown](https://github.com/microsoft/markitdown). Bundled in release builds when its PyInstaller bundle is present (MIT + embedded PSF Python runtime); otherwise the app falls back to a system `markitdown`. Core formats: PDF, DOCX, PPTX, XLSX, Outlook `.msg`, EPUB, HTML, images, ZIP, CSV, JSON, XML. For **audio transcription** and **OCR**, install `markitdown[all]` system-side (multi-GB ML models; not bundled).
-- **Excel export** - Markdown tables to native .xlsx workbooks (one sheet per table)
-- **AI Assistant** - Multi-provider AI help (OpenAI/Anthropic/Ollama/LM Studio, **built-in Local GGUF via node-llama-cpp with automatic GPU acceleration** on Vulkan/Metal/CPU plus optional CUDA builds, and any OpenAI/Anthropic-compatible endpoint): persistent multi-conversation chat with document/workspace context, regenerate/copy/edit actions with streaming responses and Stop cancel, inline Cmd+K rewrite/shorten/expand, summarize/improve/translate commands, grammar proofreading, model discovery/connection tests, per-provider profiles, prompt library, and local server scan (llama.cpp/Ollama/LM Studio/Jan/KoboldCpp/vLLM). Local DocQA supports TF-IDF, hashing local embeddings, and hybrid ranking.
-- **Local models & GPU** - Tools → Local GGUF Models… selects a `.gguf` file, GPU backend/layers, context size and tokens; the bundled `node-llama-cpp` runtime auto-selects Metal (macOS), Vulkan (Windows/Linux) or CPU, so NVIDIA/AMD/Intel GPUs accelerate locally without any external server. `llama.cpp` exposes prebuilt CUDA/Vulkan/Metal builds; OpenCL is not a first-class llama.cpp backend.
-- **PDF viewer & editor** - Tabbed PDF viewer with selectable text layer, in-document search, fit width/page, rotation, zoom, annotations/signature/redaction modal (sticky notes, highlights, underlines, visible signature images, opaque cover redaction with true rasterized removal when poppler + sharp are available), merge/split/compress/reorder/delete, watermark, cover area, page numbers, crop, password/permissions, extract text/images, fill forms, OCR/PDF→Markdown.
-- **Office without LibreOffice** - Preview DOCX/PPTX/XLSX/ODT/ODP/ODS locally with structured preview and Markdown/HTML export (mammoth for DOCX), native ODP 1.3 export via JSZip, and DOCX→PDF fallback using the built-in Office renderer + Chromium printToPDF; LibreOffice remains optional for best-fidelity conversion.
-- **Publish** - File → Publish… exports a self-contained HTML bundle (local images inlined, CSS embedded, no CDN) or publishes Markdown/HTML to a GitHub Gist using an ephemeral token or `GITHUB_TOKEN`.
-- **Templates, snippets, history & diagnostics** - Template Manager with Templates and Snippets tabs (built-ins + custom templates/snippets, search/category, create/edit/duplicate/delete, JSON import/export for both templates and snippets), opt-in local Diagnostics with redacted error reports (no automatic upload), Trash, rename-refactor, version-history pruning/export, configurable keyboard shortcuts (Preferences → Keyboard Shortcuts… or Ctrl+,), and English/Hindi UI including an in-place DOM translator for static, dialog and dynamic UI strings (1,683 exact phrases + 402 parameterised patterns).
-- **Inline comments** - Anchor-based document comments in `.comments/` sidecars with F8 navigation
-- **Wiki-links & Backlinks** - `[[Note]]` links with click-to-create and a "what links here?" panel (local knowledge base)
-- **Crash recovery** - Session restore of open tabs and unsaved buffers after a crash
-- **Version history** - Automatic pre-save snapshots with restore/diff/delete from the History panel
-- **Git panel** - Working-tree status, staged/unstaged hunk staging & discard, merge-conflict banner with "Use mine / Use theirs" resolution, ASCII history graph, commit, branch switching, push and pull without leaving the editor (Ctrl+Shift+G, backed by `simple-git`)
-- **Writing Studio** - Zen mode (F11), a live document outline, and writing analytics reachable from the Command Palette
-- **Vim mode & snippet expansion** - Vim keybindings toggle; Tab expands saved snippets
-- **Quick Note** - Global scratchpad (Ctrl+Alt+Q) that appends to `notes/quick-notes.md`
-- **Real PDF encryption** - Password protection, removal, and permissions actually work
-- **AI metadata stripping** - Tools → Strip AI Metadata… removes C2PA/JUMBF, EXIF/XMP, PDF Info, DOCX/EPUB docProps, media tags, and AI frontmatter/comments from `.md`/HTML — losslessly, with content verification. “Clean AI Metadata on Export” is on by default.
-- **AI Slop Checker** — Tools → AI Slop Checker… (also command palette) runs the ConcreteInfo `ci-ai-slop-remover` rules on the active Markdown document offline: vocabulary and phrase blocklist, em-dash density, paragraph-length rhythm, rule-of-three triads, bullet/bold inflation, sycophantic openers/closers, hedging stacks, and [VERIFY]-style precision flags, with line/column jumps. **Rewrite with AI** sends the document to your configured AI Assistant provider with the skill's practitioner-voice rewrite prompt and previews the result before replacing or inserting.
-- **Visible-mark tools** - Remove separate PDF watermark annotations, cover a PDF region, or crop/cover an image region. Burned-in marks require content editing; pixel-perfect automatic removal is not possible.
-- **AI paraphrase** - Rewrites selected text as a watermark _mitigation_; statistical AI text watermarks cannot be guaranteed removed and meaning may change.
-- **Auto-update** - Checks GitHub releases via `electron-updater` (Help → Check for Updates)
-- **Offline math & diagrams** - KaTeX is bundled; PlantUML renders locally when the CLI is installed, otherwise through the PlantUML server
+### Accessibility, languages & customization
+
+- **Keyboard & focus** — a skip link jumps straight to the editor; dialogs trap focus, close on Escape and restore focus to the invoking control; visible focus styles in light/dark/high-contrast themes.
+- **Screen readers** — audited with axe-core 4.14.1 and Chromium's accessibility tree in the E2E suite: main landmark, named editor, labelled sidebar buttons/dialogs, accessible names and headings. Verify audible output with your desktop screen reader (NVDA/VoiceOver) as part of release QA.
+- **Reduced motion & contrast** — honours `prefers-reduced-motion` and `prefers-contrast`; interactive text/background pairs meet WCAG AA; chat and sidebar colours use accessible accent tokens in both light and dark appearance.
+- **Languages** — Preferences → Interface language switches **English** and **हिन्दी (Hindi)**. The in-place DOM translator covers static markup, CAMS2 dialogs, toasts, dynamic status text and accessible attributes (`title`, `placeholder`, `aria-label`, `alt`) from 1,710 exact phrases and 403 parameterised patterns while leaving editor content, previews, code and user snippets untouched. Brand names, technical tokens, native OS dialogs and main-process menu labels remain English.
+- **Remappable shortcuts** — Edit → Keyboard Shortcuts… (or Preferences → Keyboard Shortcuts…) rebinds, clears and resets commands, warns about conflicts, and persists overrides.
+
+### Keyboard shortcuts
+
+| Action                            | Default shortcut                                         |
+| --------------------------------- | -------------------------------------------------------- |
+| New File / New Tab                | Ctrl+N / Ctrl+T                                          |
+| Open File                         | Ctrl+O                                                   |
+| Open PDF                          | Ctrl+Shift+O                                             |
+| Save / Save As                    | Ctrl+S / Ctrl+Shift+S                                    |
+| Export                            | Ctrl+E                                                   |
+| Quick Switcher                    | Ctrl+P                                                   |
+| Command Palette                   | Ctrl+Shift+P                                             |
+| Find & Replace                    | Ctrl+F                                                   |
+| Undo / Redo                       | Ctrl+Z / Ctrl+Shift+Z                                    |
+| Close Tab                         | Ctrl+W                                                   |
+| Toggle Preview                    | Ctrl+Shift+V                                             |
+| Zoom In / Zoom Out                | Ctrl+Shift++ / Ctrl+Shift+-                              |
+| Preferences                       | Ctrl+,                                                   |
+| Keyboard Shortcuts (remappable)   | Edit → Keyboard Shortcuts…                               |
+| Zen Mode                          | F11                                                      |
+| Inline AI Assist                  | Ctrl+K                                                   |
+| Quick Note                        | Ctrl+Alt+Q                                               |
+| Daily Notes                       | Ctrl+Alt+D                                               |
+| Universal Converter               | Ctrl+Shift+C                                             |
+| Table Generator                   | Ctrl+Shift+T                                             |
+| ASCII Art Generator               | Ctrl+Shift+A                                             |
+| Flowchart Generator               | Ctrl+Alt+F                                               |
+| Flowchart window: Undo / Redo / Delete | Ctrl+Z / Ctrl+Shift+Z / Delete                      |
+| Add Comment at Cursor / Next Comment | Ctrl+Alt+M / F8                                      |
+| Writing Analytics                 | Command Palette only (Ctrl+Shift+A belongs to ASCII Art) |
+| Print / Print Preview             | File → Print (no default Print shortcut)                 |
 
 ## Installation
 
 ### Prerequisites
 
 - [Node.js](https://nodejs.org/) **v24 or later** (see `engines` in `package.json`) — development and builds only
-- [Pandoc](https://pandoc.org/installing.html) **3.9.0.2** — bundled in release builds; in a source checkout run `npm run download-tools` (the app also falls back to a system Pandoc on `PATH`)
-- [MarkItDown](https://github.com/microsoft/markitdown) — bundled in release builds when `npm run bundle:markitdown` succeeds; otherwise the app uses a system `markitdown`. Core formats: PDF / DOCX / PPTX / XLSX / Outlook / EPUB / HTML / images / ZIP / CSV / JSON / XML
-- Optional for advanced import only: `pip install "markitdown[all]"` adds **audio transcription** (Whisper) and **OCR** (EasyOCR/Tesseract) — multi-GB model downloads, not bundled
+- [Pandoc](https://pandoc.org/installing.html) **3.9.0.2** — bundled in release builds; in a source checkout run `npm run download-tools` (falls back to system Pandoc on `PATH`)
+- [MarkItDown](https://github.com/microsoft/markitdown) — bundled in release builds when `npm run bundle:markitdown` succeeds; otherwise system `markitdown`
+- Optional: LibreOffice (best-fidelity Office conversion), MiKTeX/TeX Live (LaTeX PDF), ImageMagick (extra image formats), PlantUML + Java (local diagrams), Calibre (MOBI), `markitdown[all]` (audio transcription / OCR)
 
-### Install Dependencies
+### Install dependencies
 
 ```bash
 npm install
 npm run download-tools   # fetches Pandoc 3.9.0.2 for the host platform
 ```
 
-### Run the Application
+### Run the application
 
 ```bash
 npm start
 ```
 
-### Build for Distribution
+### Build for distribution
 
 ```bash
 npm run download-tools        # once per platform
@@ -166,107 +215,51 @@ npm run bundle:markitdown     # optional, bundles MarkItDown for this host
 npm run build:win             # or build:mac / build:linux
 ```
 
-Build output goes to `dist/`. Linux produces deb + AppImage + snap; Windows produces NSIS + portable + zip; macOS produces a dmg.
+Build output goes to `dist/`. Linux produces deb + AppImage + snap; Windows produces NSIS + portable + zip; macOS produces a dmg (unsigned by default).
 
 ## Development
 
 ```bash
-npm test                   # Jest — 187 suites, 3,960 tests
-npm run test:e2e           # Electron smoke under Xvfb (31 checks incl. axe-core, keyboard and AX-tree a11y)
+npm test                        # Jest — 192 suites, 4,031 tests (2 skipped)
+npm run test:e2e                # Electron E2E under Xvfb — 33 checks incl. axe-core, AX-tree, keyboard, Hindi, chat & sidebar
 npm run test:watch | test:coverage
-npm run lint               # ESLint (flat config)
-npm run format             # Prettier
-npm run build:renderer     # bundle src/renderer.js → src/renderer/app.bundle.js
+npm run lint                    # ESLint (flat config)
+npm run format                  # Prettier
+npm run build:renderer          # esbuild bundle src/renderer.js → src/renderer/app.bundle.js
 npm run build:flowchart-editor  # bundle the maxGraph flowchart editor
-npm run build:icons        # bundle the selected Lucide icons
-npm run dist               # electron-builder for the current platform
-npm run build:deb:local    # bump + stamp buildInfo + build a local deb only
+npm run build:icons             # bundle the selected Lucide icons
+npm run dist                    # electron-builder for the current platform
+npm run build:deb:local         # bump + stamp buildInfo + build a local deb only
 ```
 
-`build:deb:local` runs tests/lint, bumps the patch version, stamps `buildInfo`
-(date + commit) for the About dialog, and builds `dist/*.deb` without creating a
-Git tag or GitHub release. Add `-- --bump minor` for a minor release. The older
-`release:local` command remains available when GitHub Releases are re-enabled
-(`-- --publish` pushes the tag for CI).
+`build:deb:local` runs tests/lint, bumps the patch version, stamps `buildInfo` (date + commit) for the About dialog, and builds `dist/*.deb` without creating a Git tag or GitHub release. Add `-- --bump minor` for a minor release. The older `release:local` command remains available when GitHub Releases are re-enabled (`-- --publish` pushes the tag for CI).
 
 | Path                                            | Contents                                                                                   |
 | ----------------------------------------------- | ------------------------------------------------------------------------------------------ |
-| `src/main.js`, `src/main/`                      | Electron main process, IPC, export/conversion pipeline                                     |
+| `src/main.js`, `src/main/`                      | Electron main process, IPC, export/conversion pipeline, AI providers/attachments, HelpGuide |
 | `src/preload.js`                                | contextBridge IPC bridge for the sandboxed main window and auxiliary windows               |
 | `src/renderer.js`, `src/renderer/`              | Renderer entry (bundled into `app.bundle.js`), tabs, preview, dialogs, feature controllers |
-| `src/sidebar/`, `src/editor/`, `src/flowchart/` | Panels, CodeMirror setup, flowchart model/geometry/export                                  |
-| `src/plugins/`                                  | Plugin loader/registry plus built-in plugins                                               |
-| `tests/`                                        | Jest suites (`tests/main/` uses the Node environment)                                      |
-| `scripts/`                                      | Tool download, MarkItDown bundling, flowchart bundling, icons                              |
-| `docs/plans/`                                   | Written plans for work that is designed but not built (see [Roadmap](#roadmap))            |
+| `src/sidebar/`, `src/editor/`, `src/flowchart/` | Panels, CodeMirror setup, flowchart model/geometry/export                                 |
+| `src/plugins/`                                  | Plugin loader/registry plus built-in plugins (AI Assistant, Writing Studio, Collaboration) |
+| `src/i18n/`, `src/renderer/i18n-dom.js`         | Message catalogues, Hindi phrase/pattern packs and DOM translator                         |
+| `tests/`                                        | Jest suites (`tests/main/` uses the Node environment)                                     |
+| `scripts/`                                      | Tool download, MarkItDown bundling, flowchart/icons/renderer bundling, E2E harness        |
+| `docs/plans/`, `docs/accessibility/`            | Design plans, audits and test evidence (history lives in git)                             |
 
-Architecture, security model, packaging details, and known issues live in
-[`CLAUDE.md`](CLAUDE.md); build tooling is documented in
-[`scripts/README.md`](scripts/README.md).
+Architecture, security model, packaging details and known issues live in [`CLAUDE.md`](CLAUDE.md); build tooling is documented in [`scripts/README.md`](scripts/README.md).
 
 ## Roadmap
 
-Planned work lives in [`docs/plans/`](docs/plans/) so it can be reviewed before anything
-is built. Nothing listed there has started.
+Planned work lives in [`docs/plans/`](docs/plans/) so it can be reviewed before anything is built. Nothing listed there has started.
 
-- **Web version** — [`docs/plans/2026-11-21-web-version.md`](docs/plans/2026-11-21-web-version.md).
-  A browser-only build (editor, preview, themes, pdf-lib PDF toolkit, maxGraph flowchart,
-  figlet ASCII — all already browser-native) as a new `web` branch cut from `master`, with an
-  optional conversion API for Pandoc parity as a second phase. The plan records why this is a
-  second product rather than a build flag: the app's value lives in the main process spawning
-  external binaries, and a browser cannot do that.
-
-## Keyboard Shortcuts
-
-| Action                            | Shortcut                                                 |
-| --------------------------------- | -------------------------------------------------------- |
-| New File                          | Ctrl+N                                                   |
-| Open File                         | Ctrl+O                                                   |
-| Open PDF                          | Ctrl+Shift+O                                             |
-| Save                              | Ctrl+S                                                   |
-| Save As                           | Ctrl+Shift+S                                             |
-| Export                            | Ctrl+E                                                   |
-| Quick Switcher                    | Ctrl+P                                                   |
-| Print                             | File → Print (no default shortcut)                       |
-| Print Preview                     | File → Print → Print Preview                             |
-| Find                              | Ctrl+F                                                   |
-| Undo                              | Ctrl+Z                                                   |
-| Redo                              | Ctrl+Shift+Z                                             |
-| New Tab                           | Ctrl+T                                                   |
-| Close Tab                         | Ctrl+W                                                   |
-| Toggle Preview                    | Ctrl+Shift+V                                             |
-| Zoom In                           | Ctrl+Shift++                                             |
-| Zoom Out                          | Ctrl+Shift+-                                             |
-| Command Palette                   | Ctrl+Shift+P                                             |
-| Preferences                       | Ctrl+,                                                   |
-| Keyboard Shortcuts (remappable)   | Edit → Keyboard Shortcuts…                               |
-| Zen Mode                          | F11                                                      |
-| Writing Analytics                 | Command Palette only (Ctrl+Shift+A belongs to ASCII Art) |
-| Quick Note                        | Ctrl+Alt+Q                                               |
-| Universal Converter               | Ctrl+Shift+C                                             |
-| Table Generator                   | Ctrl+Shift+T                                             |
-| ASCII Art Generator               | Ctrl+Shift+A                                             |
-| Daily Notes                       | Ctrl+Alt+D                                               |
-| Flowchart Generator               | Ctrl+Alt+F                                               |
-| Next Comment                      | F8                                                       |
-| Add Comment at Cursor             | Ctrl+Alt+M                                               |
-| Flowchart window: Undo            | Ctrl+Z                                                   |
-| Flowchart window: Redo            | Ctrl+Shift+Z                                             |
-| Flowchart window: Delete selected | Delete                                                   |
+- **Web version** — [`docs/plans/2026-11-21-web-version.md`](docs/plans/2026-11-21-web-version.md). A browser-only build (editor, preview, themes, pdf-lib PDF toolkit, maxGraph flowchart, figlet ASCII — all browser-native) as a new `web` branch cut from `master`, with an optional conversion API for Pandoc parity as a second phase. The plan records why this is a second product rather than a build flag: the app's value lives in the main process spawning external binaries, and a browser cannot do that.
 
 ## Appearance
 
-The application shell — header, toolbar, tabs, sidebar, dialogs and status bar — follows the
-CAMS2 design system: brand `#e5461f`, the warm ConcreteInfo gray scale, **Inter** UI type,
-8–16 px radii and **Lucide** icons.
+The application shell — header, toolbar, tabs, sidebar, dialogs and status bar — follows the CAMS2 design system: brand `#e5461f`, warm ConcreteInfo gray scale, **Inter** UI type, 8–16 px radii and **Lucide** icons. Sidebar rail icons use distinct per-function accent colours with outline and active states; dialogs keep a light, form-friendly surface in both app appearances while accents, shadows and backdrop follow the active theme.
 
-- **View → Appearance → Light / Dark / Follow System** switches the shell independently of the
-  document theme. The choice persists in `settings.json` (`appTheme`).
-- Dialogs keep a light, form-friendly surface in both appearances, while accents, shadows and the
-  backdrop follow the active theme. Primary buttons use the CAMS2 brand accent.
-- **View → Editor Theme** keeps the 37 CodeMirror/preview themes independent. When the shell is
-  switched to dark and the editor is on a light theme, the editor temporarily moves to One Dark;
-  switching the shell back restores the previous editor theme.
+- **View → Appearance → Light / Dark / Follow System** switches the shell independently of the document theme; persisted as `appTheme`.
+- **View → Editor Theme** keeps the 37 CodeMirror/preview themes independent. When the shell is dark and the editor is on a light theme, the editor temporarily moves to One Dark and restores on return to light (unless the user has picked another theme meanwhile).
 
 ## Themes
 
@@ -324,54 +317,32 @@ CAMS2 design system: brand `#e5461f`, the warm ConcreteInfo gray scale, **Inter*
 | ------------------------------ | ------------------- |
 | Solarized Dark (High Contrast) | `solarized-dark-hc` |
 
-The currently-selected theme persists across restarts in `<userData>/settings.json` (key `theme`, default `atomonelight`). Adding a new theme is one `register()` call in the bootstrap plus one CSS file under `src/styles/themes/`.
-
-## PDF Viewer
-
-Open PDF files directly in MarkdownConverter:
-
-- **File > Open PDF** or **Ctrl+Shift+O**
-- Navigate pages with arrow buttons or page input
-- Zoom controls: +/- buttons, Fit Width, Fit Page
-- Rotate pages left or right
-- Close PDF to return to editor
+The selected theme persists in `<userData>/settings.json` (key `theme`, default `atomonelight`). Adding a theme is one `register()` call in the bootstrap plus one CSS file under `src/styles/themes/`.
 
 ## Bundled Dependencies, Legal Notices & Credits
 
-MarkdownConverter ships as a self-contained package. Everything needed for the
-core workflows is **bundled**; a few large optional tools are detected from
-the system when present.
+MarkdownConverter ships as a self-contained package. Everything needed for the core workflows is **bundled**; a few large optional tools are detected from the system when present.
 
 ### Bundled with the app
 
-| Component                                                                                                                                                                  | License                            | Role                                                                    |
-| -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------- | ----------------------------------------------------------------------- |
-| [Pandoc](https://pandoc.org) 3.9.0.2                                                                                                                                       | GPL-2.0+ (separate process)        | 25+ export/import formats                                               |
-| [FFmpeg](https://ffmpeg.org) (via ffmpeg-static)                                                                                                                           | GPL-3.0+ build (separate process)  | audio/video tools                                                       |
-| [MarkItDown](https://github.com/microsoft/markitdown) (MIT) + embedded Python runtime (PSF)                                                                                | MIT / PSF                          | any-file → Markdown import (PDF/DOCX/PPTX/XLSX/Outlook/EPUB/images/ZIP) |
-| [sharp](https://sharp.pixelplumbing.com) + libvips                                                                                                                         | Apache-2.0 / LGPL-2.1+ (dynamic)   | image tools                                                             |
-| [KaTeX](https://katex.org), [marked](https://marked.js.org), [highlight.js], [DOMPurify], [mermaid], [CodeMirror 6], pdf-lib (@cantoo fork), pdfjs-dist, JSZip, simple-git | MIT / Apache-2.0 / BSD-3 / MPL-2.0 | editor, preview, PDF, Git                                               |
-| JetBrains Mono & Fira Code fonts                                                                                                                                           | SIL OFL 1.1                        | editor typography                                                       |
+| Component                                                                                                                                                                  | License                            | Role                                                                     |
+| -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------- | ------------------------------------------------------------------------ |
+| [Pandoc](https://pandoc.org) 3.9.0.2                                                                                                                                       | GPL-2.0+ (separate process)        | 25+ export/import formats                                                |
+| [FFmpeg](https://ffmpeg.org) (via ffmpeg-static)                                                                                                                           | GPL-3.0+ build (separate process)  | audio/video tools                                                        |
+| [MarkItDown](https://github.com/microsoft/markitdown) (MIT) + embedded Python runtime (PSF)                                                                                | MIT / PSF                          | any-file → Markdown import (PDF/DOCX/PPTX/XLSX/Outlook/EPUB/images/ZIP)  |
+| [sharp](https://sharp.pixelplumbing.com) + libvips                                                                                                                         | Apache-2.0 / LGPL-2.1+ (dynamic)   | image tools                                                              |
+| [KaTeX](https://katex.org), [marked](https://marked.js.org), [highlight.js], [DOMPurify], [mermaid], [CodeMirror 6], pdf-lib (@cantoo fork), pdfjs-dist, JSZip, simple-git, maxGraph, Lucide, node-llama-cpp | MIT / Apache-2.0 / BSD-3 / MPL-2.0 / ISC | editor, preview, PDF, Git, flowchart, icons, local AI                    |
+| JetBrains Mono & Fira Code fonts                                                                                                                                           | SIL OFL 1.1                        | editor typography                                                        |
 
-GPL-licensed tools run as **separate processes** (never linked into the app)
-and their complete corresponding sources are offered in
-[SOURCES.md](SOURCES.md). Full details: [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md),
-also available inside the app under **Help → Third-Party Notices & Licenses**.
+GPL-licensed tools run as **separate processes** (never linked into the app) and their complete corresponding sources are offered in [SOURCES.md](SOURCES.md). Full details: [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md), also available inside the app under **Help → Third-Party Notices & Licenses**.
 
 ### Not bundled (used when installed)
 
-LibreOffice (Office conversion), MiKTeX/TeX Live (LaTeX PDF), ImageMagick
-(extra image formats), PlantUML + Java (local diagrams), Calibre (MOBI),
-MarkItDown `[all]` extras (audio transcription / OCR).
+LibreOffice (best-fidelity Office conversion), MiKTeX/TeX Live (LaTeX PDF), ImageMagick (extra image formats), PlantUML + Java (local diagrams), Calibre (MOBI), MarkItDown `[all]` extras (audio transcription / OCR).
 
 ### Credits
 
-Built on open source: [Electron], [CodeMirror], [marked], [KaTeX],
-[highlight.js], [DOMPurify](https://github.com/cure53/DOMPurify),
-[mermaid](https://mermaid.js.org), [pdf-lib], [pdf.js](https://mozilla.github.io/pdf.js/),
-[sharp]/libvips, [Pandoc], [FFmpeg], [MarkItDown] by Microsoft,
-[simple-git], [JSZip], [JetBrains Mono], [Fira Code]. Thank you to all their
-authors and maintainers.
+Built on open source: [Electron], [CodeMirror], [marked], [KaTeX], [highlight.js], [DOMPurify](https://github.com/cure53/DOMPurify), [mermaid](https://mermaid.js.org), [pdf-lib], [pdf.js](https://mozilla.github.io/pdf.js/), [sharp]/libvips, [Pandoc], [FFmpeg], [MarkItDown] by Microsoft, [simple-git], [JSZip], [maxGraph], [Lucide], [node-llama-cpp], [JetBrains Mono], [Fira Code]. Thank you to all their authors and maintainers.
 
 [Electron]: https://www.electronjs.org
 [CodeMirror]: https://codemirror.net
@@ -385,28 +356,30 @@ authors and maintainers.
 [MarkItDown]: https://github.com/microsoft/markitdown
 [simple-git]: https://github.com/steveukx/git-js
 [JSZip]: https://stuk.github.io/jszip/
+[maxGraph]: https://maxgraph.github.io/maxGraph/
+[Lucide]: https://lucide.dev
+[node-llama-cpp]: https://github.com/withcatai/node-llama-cpp
 [JetBrains Mono]: https://www.jetbrains.com/lp/mono/
 [Fira Code]: https://github.com/tonsky/FiraCode
 
 ## Open Source
 
-MarkdownConverter's application code is MIT-licensed. Third-party components keep
-their own licenses; the GPL-licensed tools (Pandoc, FFmpeg) run as separate
-processes and their sources are offered in [SOURCES.md](SOURCES.md). Main
-components:
+MarkdownConverter's application code is MIT-licensed. Third-party components keep their own licenses; the GPL-licensed tools (Pandoc, FFmpeg) run as separate processes and their sources are offered in [SOURCES.md](SOURCES.md). Main components:
 
-- **Electron** - MIT License
-- **pdf-lib** (`@cantoo` fork) - MIT License
-- **pdfjs-dist** - Apache 2.0 License
-- **marked** - MIT License
-- **highlight.js** - BSD 3-Clause License
-- **DOMPurify** - Apache 2.0/MIT License
-- **docx** - MIT License
-- **JSZip** - MIT or GPLv3 License
+- **Electron** — MIT License
+- **pdf-lib** (`@cantoo` fork) — MIT License
+- **pdfjs-dist** — Apache 2.0 License
+- **marked** — MIT License
+- **highlight.js** — BSD 3-Clause License
+- **DOMPurify** — Apache 2.0/MIT License
+- **JSZip** — MIT or GPLv3 License
+- **maxGraph** — Apache 2.0 License
+- **Lucide** — ISC License
+- **node-llama-cpp** — MIT License
 
 ## License
 
-MIT License - see LICENSE file for details.
+MIT License — see LICENSE file for details.
 
 ## Author
 

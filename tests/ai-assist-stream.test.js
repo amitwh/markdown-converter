@@ -169,4 +169,91 @@ describe('AiProviders.completeStream', () => {
     );
     expect(chunks.join('')).toBe('claude json');
   });
+
+  test('sends image attachments in OpenAI streaming requests', async () => {
+    const PNG_URL = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAAB';
+    const fetchImpl = jest
+      .fn()
+      .mockResolvedValue(makeSseResponse(['data: {"choices":[{"delta":{"content":"seen"}}]}', 'data: [DONE]']));
+    const chunks = await collect(
+      completeStream(
+        {
+          provider: 'openai',
+          apiKey: 'sk-test',
+          messages: [
+            {
+              role: 'user',
+              content: 'Describe',
+              attachments: [{ name: 'a.png', dataUrl: PNG_URL }],
+            },
+          ],
+        },
+        { fetchImpl }
+      )
+    );
+    expect(chunks.join('')).toBe('seen');
+    const body = JSON.parse(fetchImpl.mock.calls[0][1].body);
+    expect(body.stream).toBe(true);
+    expect(body.messages[0].content).toEqual([
+      { type: 'text', text: 'Describe' },
+      { type: 'image_url', image_url: { url: PNG_URL } },
+    ]);
+  });
+
+  test('sends Anthropic image blocks in streaming requests', async () => {
+    const PNG_URL = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAAB';
+    const fetchImpl = jest.fn().mockResolvedValue(
+      makeSseResponse([
+        'event: content_block_delta',
+        'data: {"type":"content_block_delta","delta":{"text":"ok"}}',
+        'data: [DONE]',
+      ])
+    );
+    const chunks = await collect(
+      completeStream(
+        {
+          provider: 'anthropic',
+          apiKey: 'sk-test',
+          messages: [
+            {
+              role: 'user',
+              content: 'Describe',
+              attachments: [{ name: 'a.png', dataUrl: PNG_URL }],
+            },
+          ],
+        },
+        { fetchImpl }
+      )
+    );
+    expect(chunks.join('')).toBe('ok');
+    const body = JSON.parse(fetchImpl.mock.calls[0][1].body);
+    expect(body.messages[0].content[0]).toMatchObject({
+      type: 'image',
+      source: { type: 'base64', media_type: 'image/png' },
+    });
+  });
+
+  test('rejects image attachments for the text-only local GGUF provider', async () => {
+    const drain = async () => {
+      // eslint-disable-next-line no-unused-vars
+      for await (const _chunk of completeStream(
+        {
+          provider: 'local-gguf',
+          messages: [
+            {
+              role: 'user',
+              content: 'x',
+              attachments: [
+                { name: 'a.png', dataUrl: 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAAB' },
+              ],
+            },
+          ],
+        },
+        { fetchImpl: jest.fn() }
+      )) {
+        // drain
+      }
+    };
+    await expect(drain()).rejects.toMatchObject({ code: 'vision_unsupported' });
+  });
 });

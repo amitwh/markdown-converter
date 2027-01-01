@@ -26,11 +26,13 @@ const ImageImport = require('./main/ImageImport');
 const AudioOperations = require('./main/AudioOperations');
 const VideoOperations = require('./main/VideoOperations');
 const { buildAboutHtml } = require('./main/AboutDialog');
+const { buildHelpGuideHtml } = require('./main/HelpGuide');
 const { buildDependenciesHtml } = require('./main/DependenciesDialog');
 const { buildNoticesHtml } = require('./main/NoticesDialog');
 const { collectFilesByExtension } = require('./main/collectFilesByExtension');
 const { listWorkspaceFiles } = require('./quick-switcher/workspace-file-lister');
 const { completeStream } = require('./main/AiProviders');
+const AiAttachments = require('./main/AiAttachments');
 const { setupAutoUpdater } = require('./main/auto-updater');
 const { runPDFBatchOperation } = require('./main/PDFBatchOperations');
 const GitOperations = require('./main/GitOperations');
@@ -2166,6 +2168,13 @@ function createMenu() {
       label: I18n.t('menu.help'),
       submenu: [
         {
+          label: 'User Guide & Features',
+          click: () => showHelpGuideWindow(),
+        },
+        {
+          type: 'separator',
+        },
+        {
           label: 'About MarkdownConverter',
           click: () => showAboutDialog(),
         },
@@ -2186,8 +2195,8 @@ function createMenu() {
           type: 'separator',
         },
         {
-          label: 'Documentation',
-          click: () => shell.openExternal('https://github.com/amitwh/markdown-converter'),
+          label: 'Documentation (README)',
+          click: () => shell.openExternal('https://github.com/amitwh/markdown-converter#readme'),
         },
         {
           label: 'Report Issue',
@@ -2260,6 +2269,28 @@ function showAboutDialog() {
   });
   aboutWindow.loadURL('data:text/html;charset=utf-8,' + encodeURIComponent(aboutHTML));
   aboutWindow.setMenuBarVisibility(false);
+}
+
+// Show the in-app User Guide & Features window (Help menu)
+function showHelpGuideWindow() {
+  const guideWindow = new BrowserWindow({
+    width: 900,
+    height: 780,
+    parent: mainWindow,
+    modal: true,
+    resizable: true,
+    title: 'User Guide & Features',
+    icon: path.join(__dirname, '../assets/icon.png'),
+    webPreferences: {
+      nodeIntegration: false,
+      contextIsolation: true,
+      sandbox: true,
+    },
+  });
+  hardenWindowNavigation(guideWindow);
+  guideWindow.setMenuBarVisibility(false);
+  const html = buildHelpGuideHtml({ version: app.getVersion() });
+  guideWindow.loadURL('data:text/html;charset=utf-8,' + encodeURIComponent(html));
 }
 
 // Show Dependencies Dialog
@@ -6491,11 +6522,22 @@ ipcMain.handle('ai-assistant:confirm-info', async () => {
 ipcMain.handle('ai-assistant:complete', async (_event, request) => {
   const settings = getAiAssistantSettings();
   try {
+    const inspection = AiAttachments.inspectRequest(request && request.messages);
+    if (!inspection.ok) {
+      return { error: inspection.error, code: inspection.code };
+    }
     if (settings.provider === 'local-gguf') {
+      if (inspection.attachmentCount > 0) {
+        return {
+          error:
+            'The built-in Local GGUF engine is text-only. Choose a vision-capable provider for image attachments.',
+          code: 'vision_unsupported',
+        };
+      }
       await prepareLocalLlama(settings);
       const result = await localLlamaManager.generate({
         system: request && request.system,
-        messages: (request && request.messages) || [],
+        messages: inspection.messages,
         temperature:
           typeof request?.temperature === 'number' ? request.temperature : settings.temperature,
       });
@@ -6505,7 +6547,7 @@ ipcMain.handle('ai-assistant:complete', async (_event, request) => {
         modelName: result.modelName,
       };
     }
-    return await AiProviders.complete({ ...request, ...settings });
+    return await AiProviders.complete({ ...request, messages: inspection.messages, ...settings });
   } catch (error) {
     // AiProviderError messages are already user-safe; wrap anything else
     return {
@@ -6705,9 +6747,16 @@ ipcMain.handle('ai-assistant:stream-start', async (event, { requestId, request }
   if (!request || typeof request !== 'object' || !Array.isArray(request.messages) || request.messages.length === 0) {
     return { ok: false, error: 'No messages provided.', code: 'no_messages' };
   }
+  const attachmentInspection = AiAttachments.inspectRequest(request.messages);
+  if (!attachmentInspection.ok) {
+    return { ok: false, error: attachmentInspection.error, code: attachmentInspection.code };
+  }
   const totalChars =
     (typeof request.system === 'string' ? request.system.length : 0) +
-    request.messages.reduce((n, m) => n + (m && typeof m.content === 'string' ? m.content.length : 0), 0);
+    attachmentInspection.messages.reduce(
+      (n, m) => n + (m && typeof m.content === 'string' ? m.content.length : 0),
+      0
+    );
   if (totalChars > AiProviders.MAX_PROMPT_CHARS) {
     return { ok: false, error: 'Prompt is too large (over 200KB). Try a smaller selection.', code: 'prompt_too_large' };
   }
@@ -6715,6 +6764,15 @@ ipcMain.handle('ai-assistant:stream-start', async (event, { requestId, request }
     return { ok: false, error: 'A stream with this id is already active.', code: 'duplicate_request' };
   }
   const settings = getAiAssistantSettings();
+  if (settings.provider === 'local-gguf' && attachmentInspection.attachmentCount > 0) {
+    return {
+      ok: false,
+      error:
+        'The built-in Local GGUF engine is text-only. Choose a vision-capable provider for image attachments.',
+      code: 'vision_unsupported',
+    };
+  }
+  const messagesForProvider = attachmentInspection.messages;
   if (settings.provider === 'local-gguf') {
     try {
       await prepareLocalLlama(settings);
@@ -6747,7 +6805,7 @@ ipcMain.handle('ai-assistant:stream-start', async (event, { requestId, request }
       if (settings.provider === 'local-gguf') {
         const result = await localLlamaManager.generate({
           system: request.system,
-          messages: request.messages,
+          messages: messagesForProvider,
           signal: ac.signal,
           temperature: settings.temperature,
           onToken: (chunk) => {
@@ -6763,7 +6821,11 @@ ipcMain.handle('ai-assistant:stream-start', async (event, { requestId, request }
           aborted: Boolean((result && result.aborted) || ac.signal.aborted),
         });
       } else {
-        const fullRequest = { ...settings, system: request.system, messages: request.messages };
+        const fullRequest = {
+          ...settings,
+          system: request.system,
+          messages: messagesForProvider,
+        };
         for await (const chunk of completeStream(fullRequest, { signal: ac.signal })) {
           if (ac.signal.aborted) break;
           accumulated += chunk;

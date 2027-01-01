@@ -4,10 +4,10 @@
 | -------------- | ------------------------------------------------------------- |
 | **Doc type**   | Report                                                        |
 | **Status**     | Active                                                        |
-| **Version**    | v1.1                                                          |
+| **Version**    | v1.2                                                          |
 | **Date**       | 01/01/2027 (IST)                                              |
 | **Owner**      | ConcreteInfo                                                  |
-| **Applies to** | MarkdownConverter 4.19.2 (Electron 45, main window + dialogs) |
+| **Applies to** | MarkdownConverter 4.19.3 (Electron 45, main window, dialogs + AI chat panel) |
 
 > Automated WCAG 2.2 A/AA audit of the hardened sandboxed main window run with axe-core inside a real Electron process, plus a Chromium accessibility-tree and keyboard-only traversal pass. The main workspace and all audited v5 dialogs report **zero violations** (including moderate best-practice rules), and the keyboard/AX-tree checks pass.
 
@@ -20,6 +20,7 @@
 - **Surfaces audited:**
   - Main workspace with Markdown preview, Mermaid diagram, and KaTeX math rendered.
   - Preferences, Keyboard Shortcuts, Publish, PDF annotations, Office preview, Local models, Diagnostics, Template Manager (Templates and Snippets tabs), Batch Jobs, and AI settings dialogs.
+  - AI chat sidebar panel (hero, conversation controls, welcome card, message log, folder chip, attachment controls, composer) with the new light/dark chat palette.
 
 ## 2. Results
 
@@ -36,6 +37,7 @@
 | Template Manager / Snippets                         |        0 |       0 |        0 | Tab keyboard navigation covered by unit tests   |
 | Batch Jobs                                          |        0 |       0 |        0 | Modal close transition now awaited before scans |
 | AI settings                                         |        0 |       0 |        0 |                                                 |
+| AI chat panel (light shell)                         |        0 |       0 |        0 | Scoped axe run; Lucide icons, folder/image controls; dark tokens contrast-checked |
 
 No axe violations remain across the main workspace or any audited dialog (critical, serious, moderate or minor). The earlier moderate `heading-order` findings were fixed by promoting Preferences/Keyboard Shortcuts modal titles to `h2` and Preferences section titles to `h3`.
 
@@ -48,6 +50,8 @@ No axe violations remain across the main workspace or any audited dialog (critic
 | Modal focus trap (Shift+Tab wraps first → last), Escape close, focus restoration | PASS   | Publish dialog: `focusedFirst=true`, `wrappedToLast=true`, `closedByEscape=true`, `focusRestored=true`           |
 | Quick Note preload bridge on sandboxed data-URL window                           | PASS   | Electron probe: `window.electronAPI` object/`invoke`/`send` present; `window.require`/`window.process` undefined |
 | Dynamic Hindi status translation and English restore                             | PASS   | `preferences-status` "No changes to save." ↔ "सहेजने के लिए कोई बदलाव नहीं।" via E2E                                 |
+| Sidebar rail icons use Lucide SVGs with accessible labels and distinct colour outlines | PASS   | E2E: 20/20 icons are `svg.lucide`, 19 distinct accent colours/outlines, every button labelled                             |
+| AI chat panel renders with no critical/serious axe violations                   | PASS   | Scoped axe run on `.ai-chat-panel`: 0 violations; attachment/folder controls present                                        |
 
 ## 3. Fixes applied
 
@@ -63,15 +67,17 @@ No axe violations remain across the main workspace or any audited dialog (critic
 | Scrollable template/snippet previews were not keyboard-focusable                              | Added `tabindex="0"` to preview `<pre>` elements                                                                                                          | `src/renderer/template-manager-dialog.js`                                                                                      |
 | `aria-label` on a generic office-preview `<div>` is prohibited                                | Added `role="region"`                                                                                                                                     | `src/renderer/office-preview-dialog.js`                                                                                        |
 | Dialog axe scans ran mid-fade, reporting false contrast failures from previous/opening modals | Harness waits for open transition opacity and for `hidden` after close before scanning                                                                    | `scripts/e2e-smoke.js`                                                                                                         |
+| AI chat `aria-label` on icon+text buttons mismatched visible labels (`label-content-name-mismatch`) | Setup uses visible text as its name; folder button aria-label contains its visible text                                                                | `src/plugins/built-in/ai-assistant/chat-panel.js`                                                                              |
+| AI chat message log was a scrollable region without keyboard focus (`scrollable-region-focusable`) | Message log is a focusable `role="log"` with `tabindex="0"` and an accessible name                                                                  | `src/plugins/built-in/ai-assistant/chat-panel.js`, `src/styles-sidebar.css`                                                    |
 
 ## 4. Regression coverage
 
-- `npm run test:e2e` runs the axe-core audit, accessibility-tree snapshot, keyboard-only skip-link/modal-focus checks and locale/dynamic-Hindi checks in a real Electron session; it currently passes 31/31 checks.
+- `npm run test:e2e` runs the axe-core audit, accessibility-tree snapshot, keyboard-only skip-link/modal-focus checks and locale/dynamic-Hindi checks in a real Electron session; it currently passes 33/33 checks.
 - CI (`.github/workflows/ci.yml`) installs the headless Electron libraries and executes `xvfb-run -a npm run test:e2e` on every push/PR.
 - Unit tests cover the Template Manager tab keyboard interactions (`tests/template-manager-snippets.test.js`), Hindi phrase/pattern schema and dynamic translation (`tests/i18n-dom.test.js`, `tests/i18n-dom-dynamic.test.js`), Quick Note hardening (`tests/quick-note.test.js`) and VSDX page chooser keyboard behavior (`tests/vsdx-page-chooser.test.js`). E2E also switches the UI to Hindi and back to verify static and dynamic translation/restore without affecting user content.
 
 ## 5. Remaining limitations
 
 - The screen-reader pass is performed programmatically through Chromium's accessibility tree and keyboard-only traversal in the live Electron window; audible speech-output checks with platform screen readers (NVDA/VoiceOver/Orca) require desktop audio environments and are recommended on release hosts.
-- Native Electron menu labels and the standalone flowchart/ASCII/table windows are outside this renderer axe/AX-tree run.
+- Native Electron menu labels, the standalone flowchart/ASCII/table windows and the standalone User Guide window are outside this renderer axe/AX-tree run.
 - Translated Hindi strings are longer than English; spot-check truncation and contrast when adding new UI.

@@ -378,6 +378,43 @@ async function runChecks(pdfPath, batchFixture) {
     cspCheck ? JSON.stringify(cspCheck) : 'no CSP result'
   );
 
+  // 1a2. Sidebar rail icons: Lucide SVGs, accessible names, per-function colours.
+  let sidebarCheck = null;
+  try {
+    sidebarCheck = await evaluate(`(() => {
+      const icons = Array.from(document.querySelectorAll('.sidebar-icons .sidebar-icon'));
+      const svgIcons = icons.filter((btn) => btn.querySelector('svg.lucide'));
+      const colours = new Set(icons.map((btn) => getComputedStyle(btn).color));
+      const outlines = new Set(icons.map((btn) => getComputedStyle(btn).borderTopColor));
+      const labelled = icons.every((btn) => {
+        const label = btn.getAttribute('aria-label') || btn.getAttribute('title') || '';
+        return label.trim().length > 0;
+      });
+      return {
+        count: icons.length,
+        lucide: svgIcons.length,
+        distinctColours: colours.size,
+        distinctOutlines: outlines.size,
+        labelled,
+      };
+    })()`);
+  } catch (error) {
+    sidebarCheck = { error: error.message };
+  }
+  record(
+    'Sidebar icons are Lucide SVGs with per-function colour outlines and labels',
+    Boolean(
+      sidebarCheck &&
+        !sidebarCheck.error &&
+        sidebarCheck.count >= 9 &&
+        sidebarCheck.lucide === sidebarCheck.count &&
+        sidebarCheck.distinctColours >= 5 &&
+        sidebarCheck.distinctOutlines >= 5 &&
+        sidebarCheck.labelled
+    ),
+    JSON.stringify(sidebarCheck)
+  );
+
   // 1b. Keyboard skip link reaches the editor (screen-reader/keyboard path).
   await evaluate(`(() => {
     if (document.activeElement && typeof document.activeElement.blur === 'function') {
@@ -1241,16 +1278,40 @@ async function runChecks(pdfPath, batchFixture) {
   // 7c. AI streaming IPC validates requests through the bridge.
   const streamValidation = await evaluate(`(async () => {
     try {
-      const result = await window.electronAPI.invoke('ai-assistant:stream-start', {
+      const empty = await window.electronAPI.invoke('ai-assistant:stream-start', {
         requestId: 'e2e-bad-request',
         request: { messages: [] },
       });
-      return Boolean(result && result.ok === false && result.code === 'no_messages');
+      const badAttachment = await window.electronAPI.invoke('ai-assistant:stream-start', {
+        requestId: 'e2e-bad-attachment',
+        request: {
+          messages: [
+            {
+              role: 'user',
+              content: 'describe',
+              attachments: [
+                { name: 'bad.svg', dataUrl: 'data:image/svg+xml;base64,PHN2Zz4=' },
+              ],
+            },
+          ],
+        },
+      });
+      return Boolean(
+        empty &&
+          empty.ok === false &&
+          empty.code === 'no_messages' &&
+          badAttachment &&
+          badAttachment.ok === false &&
+          badAttachment.code === 'invalid_attachment'
+      );
     } catch {
       return false;
     }
   })()`);
-  record('AI chat streaming IPC rejects empty requests cleanly', streamValidation === true);
+  record(
+    'AI chat streaming IPC rejects empty requests and invalid attachments',
+    streamValidation === true
+  );
 
   // 8. AI Assistant settings modal exposes the built-in local GGUF provider.
   await evaluate(`(() => { window.openAISettingsModal(); return true; })()`);
@@ -1285,6 +1346,64 @@ async function runChecks(pdfPath, batchFixture) {
     label: 'AI settings modal close',
     timeoutMs: 5000,
   }).catch(() => {});
+
+  // 8b. AI chat panel: colourful UI, Lucide icons and scoped axe audit.
+  let chatPanelReport = null;
+  try {
+    chatPanelReport = await evaluate(`(async () => {
+      const btn = document.querySelector('.sidebar-icon[data-panel="ai-assistant:chat"]');
+      if (!btn) return { error: 'missing AI chat rail button' };
+      btn.click();
+      const raf = () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+      await raf();
+      await raf();
+      const panel = document.querySelector('.ai-chat-panel');
+      if (!panel) return { error: 'chat panel did not render' };
+      const result = {
+        hasHero: Boolean(panel.querySelector('.ai-chat-hero')),
+        hasComposer: Boolean(panel.querySelector('.ai-chat-composer')),
+        hasWelcome: Boolean(panel.querySelector('[data-role="welcome"]')),
+        hasAttachImage: Boolean(panel.querySelector('[data-role="attach-image"]')),
+        hasFolderPicker: Boolean(
+          panel.querySelector('[data-role="attach-folder"]') &&
+            !panel.querySelector('[data-role="attach-folder"]').hidden
+        ),
+        icons: panel.querySelectorAll('svg.lucide').length,
+        critical: 0,
+        serious: 0,
+      };
+      if (window.axe) {
+        const audit = await window.axe.run(panel, { resultTypes: ['violations'] });
+        result.critical = audit.violations.filter((v) => v.impact === 'critical').length;
+        result.serious = audit.violations.filter((v) => v.impact === 'serious').length;
+        result.violations = audit.violations.map((v) => ({
+          id: v.id,
+          impact: v.impact,
+          nodes: v.nodes.length,
+        }));
+      }
+      btn.click();
+      await raf();
+      return result;
+    })()`);
+  } catch (error) {
+    chatPanelReport = { error: error.message };
+  }
+  record(
+    'AI chat panel renders Lucide UI with no critical/serious axe violations',
+    Boolean(
+      chatPanelReport &&
+        !chatPanelReport.error &&
+        chatPanelReport.hasHero &&
+        chatPanelReport.hasComposer &&
+        chatPanelReport.hasAttachImage &&
+        chatPanelReport.hasFolderPicker &&
+        chatPanelReport.icons >= 8 &&
+        chatPanelReport.critical === 0 &&
+        chatPanelReport.serious === 0
+    ),
+    JSON.stringify(chatPanelReport)
+  );
 
   const dialogAxeViolations = dialogAxeResults.flatMap((entry) =>
     (entry.violations || []).map((violation) => ({ dialog: entry.dialog, ...violation }))

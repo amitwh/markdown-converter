@@ -11,6 +11,7 @@ class SidebarManager {
   setupEventListeners() {
     document.querySelectorAll('.sidebar-icon').forEach((btn) => {
       btn.addEventListener('click', () => this.togglePanel(btn.dataset.panel));
+      btn.setAttribute('aria-pressed', btn.classList.contains('active') ? 'true' : 'false');
     });
     document
       .querySelector('.sidebar-panel-close')
@@ -44,10 +45,20 @@ class SidebarManager {
     btn.dataset.panel = name;
     btn.title = title || name;
     btn.setAttribute('aria-label', title || name);
+    btn.setAttribute('aria-pressed', 'false');
     btn.innerHTML = icon;
     btn.addEventListener('click', () => this.togglePanel(name));
     this.sidebar?.querySelector('.sidebar-icons')?.appendChild(btn) ||
       this.sidebar?.appendChild(btn);
+    // Plugin panels pass Lucide placeholders; replace them immediately when the
+    // Lucide bundle is present (the app-wide observer also catches late mounts).
+    if (
+      typeof window !== 'undefined' &&
+      window.Lucide &&
+      typeof window.Lucide.refresh === 'function'
+    ) {
+      window.Lucide.refresh(btn);
+    }
   }
 
   togglePanel(name) {
@@ -66,15 +77,22 @@ class SidebarManager {
     this.panelContent.innerHTML = '';
     panel.render(this.panelContent);
     this.activePanel = name;
+    this.sidebar.dataset.activePanel = name;
     document.querySelectorAll('.sidebar-icon').forEach((btn) => {
-      btn.classList.toggle('active', btn.dataset.panel === name);
+      const isActive = btn.dataset.panel === name;
+      btn.classList.toggle('active', isActive);
+      btn.setAttribute('aria-pressed', isActive ? 'true' : 'false');
     });
   }
 
   collapse() {
     this.sidebar.classList.add('collapsed');
     this.activePanel = null;
-    document.querySelectorAll('.sidebar-icon').forEach((btn) => btn.classList.remove('active'));
+    delete this.sidebar.dataset.activePanel;
+    document.querySelectorAll('.sidebar-icon').forEach((btn) => {
+      btn.classList.remove('active');
+      btn.setAttribute('aria-pressed', 'false');
+    });
   }
 }
 

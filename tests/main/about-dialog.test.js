@@ -75,6 +75,7 @@ describe('buildAboutHtml', () => {
     expect(html).toContain('href="https://concreteinfo.online"');
     expect(html).toContain('>concreteinfo.online<');
     expect(html).toContain('href="https://github.com/amitwh/markdown-converter"');
+    expect(html).toContain('href="https://github.com/amitwh/markdown-converter#readme"');
     expect(html).toContain('href="https://github.com/amitwh/markdown-converter/issues"');
     expect(html).toContain('href="mailto:amit.wh@gmail.com"');
   });

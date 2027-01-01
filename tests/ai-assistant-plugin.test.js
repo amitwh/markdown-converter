@@ -45,6 +45,9 @@ function mountPlugin(initialSettings = {}) {
   let listModelsResult = { ok: true, models: [] };
   let streamStartResult = null;
   let streamCancelResult = { ok: true };
+  let folderPickResult = { canceled: true };
+  let listFilesResult = [];
+  let readFileResult = '';
   const streamListeners = new Map();
   const setSpy = jest.fn(async (key, value) => {
     settings[key] = value;
@@ -68,6 +71,9 @@ function mountPlugin(initialSettings = {}) {
     if (channel === 'ai-assistant:test-connection') {
       return typeof listModelsResult === 'function' ? listModelsResult(payload) : listModelsResult;
     }
+    if (channel === 'batch-jobs:pick-folder') return folderPickResult;
+    if (channel === 'quick-switcher:list-files') return listFilesResult;
+    if (channel === 'read-file') return readFileResult;
     return null;
   });
   const ipcOn = jest.fn((channel, handler) => {
@@ -117,6 +123,15 @@ function mountPlugin(initialSettings = {}) {
     },
     setStreamCancelResult: (value) => {
       streamCancelResult = value;
+    },
+    setFolderPickResult: (value) => {
+      folderPickResult = value;
+    },
+    setListFilesResult: (value) => {
+      listFilesResult = value;
+    },
+    setReadFileResult: (value) => {
+      readFileResult = value;
     },
     streamListeners,
     emitStream: (channel, payload) => {
@@ -471,5 +486,52 @@ describe('AI Assistant plugin — settings modal and chat status', () => {
     expect(messages).not.toContain('Error:');
     expect(stop.hidden).toBe(true);
     expect(container.querySelector('[data-role="send"]').disabled).toBe(false);
+  });
+});
+
+describe('AI Assistant plugin — folder context', () => {
+  test('attaches a picked folder and sends its files as document context', async () => {
+    const harness = mountPlugin({ provider: 'lmstudio', model: 'local-model' });
+    harness.setFolderPickResult({ canceled: false, path: '/tmp/context-folder' });
+    harness.setListFilesResult([
+      { path: '/tmp/context-folder/curing.md', name: 'curing.md' },
+    ]);
+    harness.setReadFileResult('Concrete curing requires water for seven days.');
+    await flush();
+    const container = renderChat(harness.getPanel());
+
+    const attachBtn = container.querySelector('[data-role="attach-folder"]');
+    expect(attachBtn).not.toBeNull();
+    expect(attachBtn.hidden).toBe(false);
+    attachBtn.click();
+    await flush();
+    await flush();
+
+    expect(harness.ipcInvoke).toHaveBeenCalledWith(
+      'batch-jobs:pick-folder',
+      expect.any(Object)
+    );
+    const chip = container.querySelector('[data-role="folder-chip"]');
+    expect(chip.hidden).toBe(false);
+    expect(chip.title).toBe('/tmp/context-folder');
+    expect(container.querySelector('[data-role="folder-name"]').textContent).toBe('context-folder');
+    expect(container.querySelector('[data-role="use-context"]').checked).toBe(true);
+
+    container.querySelector('[data-role="input"]').value = 'concrete curing water';
+    container.querySelector('[data-role="send"]').click();
+    await flush();
+    await flush();
+    await flush();
+
+    expect(harness.ipcInvoke).toHaveBeenCalledWith(
+      'quick-switcher:list-files',
+      expect.objectContaining({ dir: '/tmp/context-folder' })
+    );
+    const completeCall = harness.ipcInvoke.mock.calls.find(
+      ([channel]) => channel === 'ai-assistant:complete'
+    );
+    expect(completeCall).toBeTruthy();
+    expect(completeCall[1].system).toContain('/tmp/context-folder/curing.md');
+    expect(completeCall[1].system).toContain('Concrete curing requires water');
   });
 });

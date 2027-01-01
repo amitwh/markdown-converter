@@ -324,4 +324,79 @@ describe('AiProviders', () => {
       ).resolves.toEqual({ ok: true, models: ['llama3.1'] });
     });
   });
+
+  describe('vision attachments', () => {
+    const PNG_URL = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAAB';
+    const imageMessages = [
+      {
+        role: 'user',
+        content: 'Describe this image',
+        attachments: [{ name: 'photo.png', dataUrl: PNG_URL }],
+      },
+    ];
+
+    it('sends OpenAI-style image_url content parts when attachments are present', async () => {
+      const fetchImpl = okFetch({ choices: [{ message: { content: 'a cat' } }] });
+      const result = await complete(
+        { provider: 'openai', apiKey: 'sk-test', messages: imageMessages },
+        { fetchImpl }
+      );
+      expect(result.content).toBe('a cat');
+      const body = JSON.parse(fetchImpl.mock.calls[0][1].body);
+      expect(body.messages[0].content).toEqual([
+        { type: 'text', text: 'Describe this image' },
+        { type: 'image_url', image_url: { url: PNG_URL } },
+      ]);
+    });
+
+    it('sends Anthropic-style base64 image blocks', async () => {
+      const fetchImpl = okFetch({ content: [{ type: 'text', text: 'a dog' }] });
+      const result = await complete(
+        { provider: 'anthropic', apiKey: 'ak-test', messages: imageMessages },
+        { fetchImpl }
+      );
+      expect(result.content).toBe('a dog');
+      const body = JSON.parse(fetchImpl.mock.calls[0][1].body);
+      expect(body.messages[0].content).toEqual([
+        {
+          type: 'image',
+          source: {
+            type: 'base64',
+            media_type: 'image/png',
+            data: 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAAB',
+          },
+        },
+        { type: 'text', text: 'Describe this image' },
+      ]);
+    });
+
+    it('rejects invalid/oversized attachments before calling the provider', async () => {
+      const fetchImpl = jest.fn();
+      await expect(
+        complete(
+          {
+            provider: 'openai',
+            apiKey: 'k',
+            messages: [
+              {
+                role: 'user',
+                content: 'x',
+                attachments: [{ name: 'a.svg', dataUrl: 'data:image/svg+xml;base64,AAAA' }],
+              },
+            ],
+          },
+          { fetchImpl }
+        )
+      ).rejects.toMatchObject({ code: 'invalid_attachment' });
+      expect(fetchImpl).not.toHaveBeenCalled();
+    });
+
+    it('reports a clear text-only error for the built-in local GGUF provider', async () => {
+      const fetchImpl = jest.fn();
+      await expect(
+        complete({ provider: 'local-gguf', messages: imageMessages }, { fetchImpl })
+      ).rejects.toMatchObject({ code: 'vision_unsupported' });
+      expect(fetchImpl).not.toHaveBeenCalled();
+    });
+  });
 });

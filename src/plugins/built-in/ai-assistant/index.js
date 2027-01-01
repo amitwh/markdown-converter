@@ -130,11 +130,7 @@ class AiAssistantPlugin extends PluginAPI {
     // inline SVG so the plugin needs no app-shell edits.
     context.sidebar.registerPanel('chat', {
       title: 'AI Chat',
-      icon: `<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor"
-        stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-        <path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9z"></path>
-        <path d="M19 15l.9 2.1L22 18l-2.1.9L19 21l-.9-2.1L16 18l2.1-.9z"></path>
-      </svg>`,
+      icon: '<i data-lucide="bot" aria-hidden="true"></i>',
       render: (container) => {
         if (this._chatPanel && typeof this._chatPanel.destroy === 'function') {
           try {
@@ -163,35 +159,76 @@ class AiAssistantPlugin extends PluginAPI {
               return Promise.reject(error);
             }
           },
-          getDocuments: async () => {
+          pickFolder: async () => {
+            try {
+              // Reuse the validated folder-picker channel (main-window sender
+              // checked in main) so chat can attach a folder independently of
+              // whichever document is active.
+              const result = await this.context.ipc.invoke('batch-jobs:pick-folder', {
+                title: 'Choose Folder for AI Context',
+              });
+              if (!result || result.canceled || typeof result.path !== 'string') return '';
+              return result.path.trim();
+            } catch {
+              return '';
+            }
+          },
+          getDocuments: async (options = {}) => {
             const documents = [];
+            const seenPaths = new Set();
             const pathUtil = require('path');
+            const folder =
+              options && typeof options.folder === 'string' ? options.folder.trim() : '';
             const activeContent = this.context.editor.getContent() || '';
-            const activePath = this.context.editor.getCurrentFilePath();
+            const activePath =
+              typeof this.context.editor.getCurrentFilePath === 'function'
+                ? this.context.editor.getCurrentFilePath()
+                : '';
             if (activeContent.trim()) {
               documents.push({
                 path: activePath || 'current-document.md',
                 title: activePath ? pathUtil.basename(activePath) : 'Current Document',
                 text: activeContent,
               });
+              if (activePath) seenPaths.add(activePath);
             }
-            if (activePath) {
+            const targetDir = folder || (activePath ? pathUtil.dirname(activePath) : '');
+            if (targetDir) {
               try {
                 const listed = await this.context.ipc.invoke('quick-switcher:list-files', {
-                  dir: pathUtil.dirname(activePath),
-                  extensions: ['.md', '.markdown', '.txt'],
+                  dir: targetDir,
+                  extensions: folder
+                    ? [
+                        '.md',
+                        '.markdown',
+                        '.mdx',
+                        '.txt',
+                        '.rst',
+                        '.org',
+                        '.adoc',
+                        '.html',
+                        '.htm',
+                        '.csv',
+                        '.json',
+                        '.yml',
+                        '.yaml',
+                        '.xml',
+                      ]
+                    : ['.md', '.markdown', '.txt'],
                 });
                 const entries = Array.isArray(listed) ? listed.slice(0, 80) : [];
                 for (const item of entries) {
                   const filePath = typeof item === 'string' ? item : item && item.path;
-                  if (!filePath || filePath === activePath) continue;
+                  if (!filePath || seenPaths.has(filePath)) continue;
+                  seenPaths.add(filePath);
                   try {
-                    const text = await this.context.ipc.invoke('read-file', filePath);
-                    if (typeof text === 'string' && text.trim()) {
+                    const raw = await this.context.ipc.invoke('read-file', filePath);
+                    if (typeof raw === 'string' && raw.trim()) {
                       documents.push({
                         path: filePath,
                         title: (item && item.name) || pathUtil.basename(filePath),
-                        text,
+                        // Cap very large files before chunking/ranking.
+                        text: raw.length > 80000 ? raw.slice(0, 80000) : raw,
                       });
                     }
                   } catch {

@@ -133,4 +133,32 @@ describe('SidebarManager', () => {
     expect(mgr.activePanel).toBe(null);
     expect(document.getElementById('sidebar').classList.contains('collapsed')).toBe(true);
   });
+
+  test('addIcon creates an accessible Lucide placeholder rail button', () => {
+    const mgr = new SidebarManager();
+    mgr.registerPanel('bot-chat', {
+      title: 'AI Chat',
+      icon: '<i data-lucide="bot" aria-hidden="true"></i>',
+      render: () => {},
+    });
+    const btn = document.querySelector('.sidebar-icon[data-panel="bot-chat"]');
+    expect(btn).not.toBeNull();
+    expect(btn.getAttribute('aria-label')).toBe('AI Chat');
+    expect(btn.title).toBe('AI Chat');
+    expect(btn.getAttribute('aria-pressed')).toBe('false');
+    expect(btn.querySelector('i[data-lucide="bot"]')).not.toBeNull();
+  });
+
+  test('expand and collapse keep aria-pressed in sync with the active panel', () => {
+    const mgr = new SidebarManager();
+    mgr.registerPanel('test1', { title: 'Test 1', render: () => {} });
+    const btn = document.querySelector('[data-panel="test1"]');
+    expect(btn.getAttribute('aria-pressed')).toBe('false');
+    mgr.expand('test1');
+    expect(btn.getAttribute('aria-pressed')).toBe('true');
+    expect(document.getElementById('sidebar').dataset.activePanel).toBe('test1');
+    mgr.collapse();
+    expect(btn.getAttribute('aria-pressed')).toBe('false');
+    expect(document.getElementById('sidebar').dataset.activePanel).toBeUndefined();
+  });
 });

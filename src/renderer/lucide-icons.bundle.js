@@ -147,6 +147,13 @@
     ["path", { d: "M10 12h4" }]
   ];
 
+  // node_modules/lucide/dist/esm/icons/arrow-down-to-line.mjs
+  var ArrowDownToLine = [
+    ["path", { d: "M12 17V3" }],
+    ["path", { d: "m6 11 6 6 6-6" }],
+    ["path", { d: "M19 21H5" }]
+  ];
+
   // node_modules/lucide/dist/esm/icons/arrow-down.mjs
   var ArrowDown = [
     ["path", { d: "M12 5v14" }],
@@ -188,6 +195,27 @@
         d: "M3.262 15.326A1 1 0 0 0 4 17h16a1 1 0 0 0 .74-1.673C19.41 13.956 18 12.499 18 8A6 6 0 0 0 6 8c0 4.499-1.411 5.956-2.738 7.326"
       }
     ]
+  ];
+
+  // node_modules/lucide/dist/esm/icons/book-open.mjs
+  var BookOpen = [
+    ["path", { d: "M12 5v16" }],
+    [
+      "path",
+      {
+        d: "M20.001 19A2 2 0 0 0 22 17V5a2 2 0 0 0-1.999-2L16 3.002A5 5 0 0 0 12 5a5 5 0 0 0-4-2H4a2 2 0 0 0-2 2v12a2 2 0 0 0 1.999 2H8a5 5 0 0 1 4 2 5 5 0 0 1 4-2z"
+      }
+    ]
+  ];
+
+  // node_modules/lucide/dist/esm/icons/bot.mjs
+  var Bot = [
+    ["path", { d: "M12 8V4H8" }],
+    ["rect", { width: "16", height: "12", x: "4", y: "8", rx: "2" }],
+    ["path", { d: "M2 14h2" }],
+    ["path", { d: "M20 14h2" }],
+    ["path", { d: "M15 13v2" }],
+    ["path", { d: "M9 13v2" }]
   ];
 
   // node_modules/lucide/dist/esm/icons/bug.mjs
@@ -345,6 +373,17 @@
     ["circle", { cx: "12", cy: "12", r: "1" }],
     ["circle", { cx: "19", cy: "12", r: "1" }],
     ["circle", { cx: "5", cy: "12", r: "1" }]
+  ];
+
+  // node_modules/lucide/dist/esm/icons/eraser.mjs
+  var Eraser = [
+    [
+      "path",
+      {
+        d: "M21 21H8a2 2 0 0 1-1.42-.587l-3.994-3.999a2 2 0 0 1 0-2.828l10-10a2 2 0 0 1 2.829 0l5.999 6a2 2 0 0 1 0 2.828L12.834 21"
+      }
+    ],
+    ["path", { d: "m5.082 11.09 8.828 8.828" }]
   ];
 
   // node_modules/lucide/dist/esm/icons/external-link.mjs
@@ -747,6 +786,17 @@
     ["path", { d: "M15 3v18" }]
   ];
 
+  // node_modules/lucide/dist/esm/icons/pencil.mjs
+  var Pencil = [
+    [
+      "path",
+      {
+        d: "M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497z"
+      }
+    ],
+    ["path", { d: "m15 5 4 4" }]
+  ];
+
   // node_modules/lucide/dist/esm/icons/pin.mjs
   var Pin = [
     ["path", { d: "M12 17v5" }],
@@ -864,6 +914,17 @@
   var Search = [
     ["path", { d: "m21 21-4.34-4.34" }],
     ["circle", { cx: "11", cy: "11", r: "8" }]
+  ];
+
+  // node_modules/lucide/dist/esm/icons/send.mjs
+  var Send = [
+    [
+      "path",
+      {
+        d: "M10.03 15.76a3 3 0 0 0-1.8-1.8l-5.71-2.08a1 1 0 0 1 .1-1.8l17-7a1 1 0 0 1 1.3 1.3l-7 17a1 1 0 0 1-1.86-.04z"
+      }
+    ],
+    ["path", { d: "M20.7 3.3 9.34 14.66" }]
   ];
 
   // node_modules/lucide/dist/esm/icons/settings.mjs
@@ -1016,6 +1077,13 @@
     ["circle", { cx: "7.5", cy: "7.5", r: ".5", fill: "currentColor" }]
   ];
 
+  // node_modules/lucide/dist/esm/icons/target.mjs
+  var Target = [
+    ["circle", { cx: "12", cy: "12", r: "10" }],
+    ["circle", { cx: "12", cy: "12", r: "6" }],
+    ["circle", { cx: "12", cy: "12", r: "2" }]
+  ];
+
   // node_modules/lucide/dist/esm/icons/text-align-center.mjs
   var TextAlignCenter = [
     ["path", { d: "M21 5H3" }],
@@ -1077,6 +1145,12 @@
     ["path", { d: "M12 3v12" }],
     ["path", { d: "m17 8-5-5-5 5" }],
     ["path", { d: "M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" }]
+  ];
+
+  // node_modules/lucide/dist/esm/icons/user.mjs
+  var User = [
+    ["path", { d: "M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2" }],
+    ["circle", { cx: "12", cy: "7", r: "4" }]
   ];
 
   // node_modules/lucide/dist/esm/icons/wand-sparkles.mjs
@@ -1179,12 +1253,15 @@
     AlignRight: TextAlignEnd,
     Archive,
     ArrowDown,
+    ArrowDownToLine,
     ArrowLeft,
     ArrowRight,
     ArrowUp,
     ArrowUpDown,
     Bell,
     Bold: LetterB,
+    BookOpen,
+    Bot,
     Bug,
     Calendar,
     CalendarDays,
@@ -1203,6 +1280,7 @@
     Crop,
     Download,
     Droplet,
+    Eraser,
     Eye,
     ExternalLink,
     FileCode,
@@ -1249,6 +1327,7 @@
     Palette,
     PanelLeft,
     PanelRight,
+    Pencil,
     Pin,
     Play,
     Plus,
@@ -1262,6 +1341,7 @@
     Save,
     Scissors,
     Search,
+    Send,
     Settings,
     Share2,
     Shield,
@@ -1279,12 +1359,14 @@
     Table2,
     TableProperties,
     Tag,
+    Target,
     Trash2: Trash,
     Type,
     Underline,
     Undo2,
     Unlock: LockOpen,
     Upload,
+    User,
     Wand2: WandSparkles,
     Wrench,
     X,

@@ -373,3 +373,71 @@ describe('parseConversationsJson', () => {
     ]);
   });
 });
+
+describe('attachments and folder persistence', () => {
+  const PNG_URL = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAAB';
+  const attachment = {
+    id: 'a1',
+    name: 'photo.png',
+    mime: 'image/png',
+    size: 12,
+    dataUrl: PNG_URL,
+  };
+
+  it('keeps valid attachments on persisted messages and drops invalid ones', () => {
+    const [conversation] = normalizeConversations([
+      {
+        id: 'img',
+        messages: [
+          { role: 'user', content: 'look', attachments: [attachment] },
+          { role: 'user', content: '', attachments: [{ name: 'bad.svg', dataUrl: 'data:image/svg+xml;base64,AAAA' }] },
+          { role: 'assistant', content: 'seen' },
+        ],
+        createdAt: 10,
+        updatedAt: 20,
+        folder: '/tmp/notes',
+      },
+    ]);
+    expect(conversation.messages).toHaveLength(2);
+    expect(conversation.messages[0].attachments).toEqual([expect.objectContaining({ name: 'photo.png' })]);
+    expect(conversation.messages[1]).toEqual({ role: 'assistant', content: 'seen' });
+    expect(conversation.folder).toBe('/tmp/notes');
+  });
+
+  it('keeps folder and attachments through serialization round-trips', () => {
+    const created = createConversation({
+      id: 'c1',
+      folder: '/tmp/notes',
+      messages: [{ role: 'user', content: 'look', attachments: [attachment] }],
+      now: 100,
+    });
+    expect(created.folder).toBe('/tmp/notes');
+    const snapshot = serializeConversations([created]);
+    expect(snapshot[0].folder).toBe('/tmp/notes');
+    expect(snapshot[0].messages[0].attachments[0].name).toBe('photo.png');
+    const restored = normalizeConversations(JSON.parse(JSON.stringify(snapshot)));
+    expect(restored[0].folder).toBe('/tmp/notes');
+    expect(restored[0].messages[0].attachments[0].dataUrl).toBe(PNG_URL);
+  });
+
+  it('derives a title from an image-only message and searches attachment names', () => {
+    const created = createConversation({
+      messages: [{ role: 'user', content: '', attachments: [{ ...attachment, name: 'site-plan.png' }] }],
+      now: 5,
+    });
+    expect(created.title).toBe('Image: site-plan.png');
+    expect(searchConversations([created], 'site-plan')).toHaveLength(1);
+    expect(searchConversations([created], 'unrelated')).toHaveLength(0);
+  });
+
+  it('omits the folder key when no folder is attached (existing shape unchanged)', () => {
+    const created = createConversation({ id: 'plain', now: 1 });
+    expect(created).toEqual({
+      id: 'plain',
+      title: DEFAULT_TITLE,
+      messages: [],
+      createdAt: 1,
+      updatedAt: 1,
+    });
+  });
+});
