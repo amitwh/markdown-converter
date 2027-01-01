@@ -51,10 +51,10 @@ module.exports = {
     'assets/**/*',
     'scripts/**/*',
     'node_modules/**/*',
-    // Keep the built-in local AI runtime lean: ship the CPU + Vulkan/Metal
-    // prebuilts, omit the multi-hundred-MB CUDA builds and unused Linux
-    // armv7/riscv variants. NVIDIA GPUs still accelerate through Vulkan.
-    '!node_modules/@node-llama-cpp/*-cuda*/**',
+    // Windows x64 ships the CUDA prebuilts (win-x64-cuda + win-x64-cuda-ext)
+    // so RTX-class NVIDIA GPUs can use CUDA (and the fallback backend when
+    // the CUDA runtime is not on PATH). Linux and macOS stay lean with
+    // CPU + Vulkan/Metal and exclude CUDA (see linux.files/mac.files below).
     '!node_modules/@node-llama-cpp/linux-armv7l/**',
     '!node_modules/@node-llama-cpp/linux-riscv64/**',
     'package.json',
@@ -96,6 +96,7 @@ module.exports = {
   mac: {
     category: 'public.app-category.productivity',
     identity: null,
+    files: ['!node_modules/@node-llama-cpp/*-cuda*/**'],
     // Electron 44+ requires macOS 13 (Ventura) or later.
     minimumSystemVersion: '13.0',
     extraFiles: toolExtraFiles('darwin'),
@@ -134,6 +135,7 @@ module.exports = {
   linux: {
     target: ['deb', 'AppImage', 'snap'],
     category: 'Utility',
+    files: ['!node_modules/@node-llama-cpp/*-cuda*/**'],
     maintainer: 'ConcreteInfo <amit.wh@gmail.com>',
     extraFiles: toolExtraFiles('linux'),
     // v4.13.0 — keep the generated .desktop file's StartupWMClass in sync
@@ -154,7 +156,8 @@ module.exports = {
   },
   deb: {
     depends: ['imagemagick', 'libreoffice-common'],
-    description: 'ConcreteInfo PageWeaver — Write. Shape. Transform. Markdown, AI, PDF and universal document conversion',
+    description:
+      'ConcreteInfo PageWeaver — Write. Shape. Transform. Markdown, AI, PDF and universal document conversion',
     maintainer: 'ConcreteInfo <amit.wh@gmail.com>',
   },
 };

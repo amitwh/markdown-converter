@@ -17,6 +17,9 @@
  * @module LocalLlama
  */
 
+const path = require('path');
+const { execFile } = require('child_process');
+
 const MAX_ERROR_LENGTH = 300;
 const CONFIG_KEY = 'localLlama';
 
@@ -337,11 +340,112 @@ function isAbortError(error, signal) {
  * @param {string} [deps.appVersion] App version used as a fallback when the
  *   module does not expose its own version.
  */
-function createLocalLlamaManager({ store, fsImpl, loadModule, appVersion } = {}) {
+function execFileCapture(execFileImpl, command, args, options) {
+  return new Promise((resolve) => {
+    let settled = false;
+    const done = (error, stdout) => {
+      if (settled) return;
+      settled = true;
+      resolve({
+        ok: !error,
+        error: error || null,
+        stdout: typeof stdout === 'string' ? stdout : '',
+      });
+    };
+    try {
+      execFileImpl(command, args, options, done);
+    } catch (error) {
+      done(error, '');
+    }
+  });
+}
+
+/**
+ * Detect an NVIDIA GPU on Windows. Prefers `nvidia-smi` for card/driver
+ * details and falls back to the driver libraries (`nvcuda.dll` / `nvml.dll`)
+ * present in System32. Exported for unit tests with injectable dependencies.
+ *
+ * @returns {Promise<{present:boolean, name:string|null, driverVersion:string|null, source:string}>}
+ */
+async function detectNvidiaGpu({
+  platform = process.platform,
+  env = process.env,
+  execFileImpl = execFile,
+  fsImpl = require('fs'),
+} = {}) {
+  if (platform !== 'win32') {
+    return { present: false, name: null, driverVersion: null, source: '' };
+  }
+  const windowsDir = (env && (env.SystemRoot || env.windir || env.WINDIR)) || 'C:\\Windows';
+  const nvidiaSmiCandidates = [
+    'nvidia-smi',
+    path.win32.join(windowsDir, 'System32', 'nvidia-smi.exe'),
+    'C:\\Program Files\\NVIDIA Corporation\\NVSMI\\nvidia-smi.exe',
+  ];
+  for (const command of nvidiaSmiCandidates) {
+    const result = await execFileCapture(
+      execFileImpl,
+      command,
+      ['--query-gpu=name,driver_version', '--format=csv,noheader'],
+      { timeout: 4000, windowsHide: true, maxBuffer: 64 * 1024 }
+    );
+    if (!result.ok) continue;
+    const firstLine = result.stdout
+      .split(/\r?\n/)
+      .map((line) => line.trim())
+      .find(Boolean);
+    if (!firstLine) continue;
+    const [name, driverVersion] = firstLine.split(',').map((part) => part.trim());
+    return {
+      present: true,
+      name: name || null,
+      driverVersion: driverVersion || null,
+      source: 'nvidia-smi',
+    };
+  }
+  const system32 = path.win32.join(windowsDir, 'System32');
+  for (const dll of ['nvcuda.dll', 'nvml.dll']) {
+    try {
+      if (
+        typeof fsImpl.existsSync === 'function' &&
+        fsImpl.existsSync(path.win32.join(system32, dll))
+      ) {
+        return { present: true, name: null, driverVersion: null, source: dll };
+      }
+    } catch {
+      // Ignore filesystem probe errors and fall through to "not present".
+    }
+  }
+  return { present: false, name: null, driverVersion: null, source: '' };
+}
+
+function createLocalLlamaManager({
+  store,
+  fsImpl,
+  loadModule,
+  appVersion,
+  platform,
+  execFileImpl,
+  env,
+  detectNvidia,
+} = {}) {
   const fsys = fsImpl || require('fs');
   const storeImpl = store || createMemoryStore();
   const appVersionText =
     typeof appVersion === 'string' && appVersion.trim() ? appVersion.trim() : '';
+  const runtimePlatform = typeof platform === 'string' && platform ? platform : process.platform;
+  const runtimeEnv = env && typeof env === 'object' ? env : process.env;
+  const runExecFile = typeof execFileImpl === 'function' ? execFileImpl : execFile;
+  const detectNvidiaFn =
+    typeof detectNvidia === 'function'
+      ? detectNvidia
+      : () =>
+          detectNvidiaGpu({
+            platform: runtimePlatform,
+            env: runtimeEnv,
+            execFileImpl: runExecFile,
+            fsImpl: fsys,
+          });
 
   const storedConfig = (() => {
     try {
@@ -357,6 +461,7 @@ function createLocalLlamaManager({ store, fsImpl, loadModule, appVersion } = {})
   let busy = false;
   let error = null;
   let gpuBackend = null;
+  let cudaProbeSucceeded = false;
 
   let cachedModule = null;
   let llamaRef = null;
@@ -491,6 +596,36 @@ function createLocalLlamaManager({ store, fsImpl, loadModule, appVersion } = {})
   }
 
   /**
+   * Probe whether the CUDA prebuilt backend can actually be loaded. Used on
+   * Windows when node-llama-cpp's system library check misses CUDA (for
+   * example when the CUDA runtime is not on PATH but the bundled fallback
+   * backend works with the installed NVIDIA driver).
+   */
+  async function probeCudaBackend(mod) {
+    if (cudaProbeSucceeded) return { ok: true };
+    if (typeof mod.getLlama !== 'function') {
+      return { ok: false, error: 'getLlama export is unavailable.' };
+    }
+    let llama = null;
+    try {
+      llama = await mod.getLlama({ gpu: 'cuda', build: 'never' });
+      const backend = llama && llama.gpu === false ? 'cpu' : llama && llama.gpu;
+      if (backend !== 'cuda') {
+        return {
+          ok: false,
+          error: `CUDA backend loaded but reported "${backend || 'unknown'}" instead of cuda.`,
+        };
+      }
+      cudaProbeSucceeded = true;
+      return { ok: true };
+    } catch (err) {
+      return { ok: false, error: sanitizeError(err, 'CUDA backend probe failed.') };
+    } finally {
+      await safeDispose(llama);
+    }
+  }
+
+  /**
    * Query available GPU backends from the module. Maps node-llama-cpp's
    * `false` (CPU) entry to `'cpu'`.
    *
@@ -518,12 +653,36 @@ function createLocalLlamaManager({ store, fsImpl, loadModule, appVersion } = {})
           }
         }
       }
+      let cudaProbeError = '';
+      if (!gpuTypes.includes('cuda') && runtimePlatform === 'win32') {
+        let nvidia = null;
+        try {
+          nvidia = await detectNvidiaFn();
+        } catch {
+          nvidia = null;
+        }
+        if (nvidia && nvidia.present) {
+          const probe = await probeCudaBackend(mod);
+          if (probe.ok) {
+            // CUDA is usable through the bundled backend even though the
+            // system CUDA runtime libraries were not detected by node-llama-cpp.
+            gpuTypes.unshift('cuda');
+          } else {
+            const label = nvidia.name ? ` (${nvidia.name})` : '';
+            cudaProbeError = `NVIDIA GPU detected${label}, but the CUDA backend could not be loaded: ${
+              probe.error || 'unknown error'
+            }. Vulkan or CPU will be used.`;
+          }
+        }
+      }
       const firstGpu = gpuTypes.find((type) => type !== 'cpu');
-      return {
+      const result = {
         available: true,
         gpuTypes,
         recommended: firstGpu || 'cpu',
       };
+      if (cudaProbeError) result.error = sanitizeError(cudaProbeError, 'CUDA GPU detection note.');
+      return result;
     } catch (err) {
       if (!cachedModule) lastAvailable = false;
       return {
@@ -591,8 +750,12 @@ function createLocalLlamaManager({ store, fsImpl, loadModule, appVersion } = {})
       }
       lastAvailable = true;
 
+      let effectiveGpu = mapGpuOption(merged.gpu);
+      if (effectiveGpu === 'auto' && runtimePlatform === 'win32' && cudaProbeSucceeded) {
+        effectiveGpu = 'cuda';
+      }
       const llama = await mod.getLlama({
-        gpu: mapGpuOption(merged.gpu),
+        gpu: effectiveGpu,
         build: 'never',
       });
       llamaRef = llama;
@@ -749,8 +912,7 @@ function createLocalLlamaManager({ store, fsImpl, loadModule, appVersion } = {})
         throw err;
       }
 
-      const content =
-        typeof responseText === 'string' ? responseText : String(responseText ?? '');
+      const content = typeof responseText === 'string' ? responseText : String(responseText ?? '');
       if (signal && signal.aborted) {
         return {
           content: content || partial,
@@ -871,5 +1033,6 @@ module.exports = {
   validateModelPath,
   mapGpuOption,
   mapGpuLayers,
+  detectNvidiaGpu,
   createLocalLlamaManager,
 };

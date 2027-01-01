@@ -197,7 +197,7 @@ const GUIDE_SECTIONS = [
           },
           {
             label: 'Hardware acceleration',
-            text: 'The bundled runtime automatically uses Metal on macOS, Vulkan on Windows/Linux, or CPU when no GPU backend is available. NVIDIA/AMD/Intel GPUs accelerate locally with no external server; prebuilt CUDA/Vulkan/Metal builds are listed for llama.cpp. OpenCL is not a llama.cpp backend.',
+            text: 'The bundled runtime automatically uses Metal on macOS, CUDA or Vulkan on Windows x64 (Windows packages include the CUDA prebuilt and fallback backend; an RTX-class NVIDIA GPU is probed and recommended for CUDA when usable, otherwise Vulkan/CPU remain available), Vulkan on Linux, or CPU when no GPU backend is available. NVIDIA/AMD/Intel GPUs accelerate locally with no external server; OpenCL is not a llama.cpp backend.',
           },
         ],
       },

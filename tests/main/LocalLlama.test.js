@@ -11,6 +11,7 @@ const {
   validateModelPath,
   mapGpuOption,
   mapGpuLayers,
+  detectNvidiaGpu,
   createLocalLlamaManager,
 } = require('../../src/main/LocalLlama');
 
@@ -201,6 +202,10 @@ function makeHarness({
   initialStore,
   loadModule: customLoader,
   appVersion,
+  platform,
+  detectNvidia,
+  execFileImpl,
+  env,
 } = {}) {
   const fake = createFakeLlamaModule(moduleOptions);
   const fakeFs = createFakeFs(fsOptions);
@@ -211,6 +216,10 @@ function makeHarness({
     fsImpl: fakeFs.fsys,
     loadModule,
     appVersion,
+    platform,
+    detectNvidia,
+    execFileImpl,
+    env,
   });
   return {
     manager,
@@ -294,9 +303,7 @@ describe('LocalLlama', () => {
     });
 
     it('trims modelPath and rejects non-strings and control characters', () => {
-      expect(normalizeConfig({ modelPath: '  /models/a.gguf  ' }).modelPath).toBe(
-        '/models/a.gguf'
-      );
+      expect(normalizeConfig({ modelPath: '  /models/a.gguf  ' }).modelPath).toBe('/models/a.gguf');
       expect(normalizeConfig({ modelPath: 42 }).modelPath).toBe('');
       expect(normalizeConfig({ modelPath: null }).modelPath).toBe('');
       expect(normalizeConfig({ modelPath: '/models/a\n.gguf' }).modelPath).toBe('');
@@ -380,8 +387,9 @@ describe('LocalLlama', () => {
       ).toMatch(/not a regular file/);
 
       expect(
-        validateModelPath(MODEL_PATH, { fsImpl: createFakeFs({ accessThrows: new Error('EACCES') }).fsys })
-          .error
+        validateModelPath(MODEL_PATH, {
+          fsImpl: createFakeFs({ accessThrows: new Error('EACCES') }).fsys,
+        }).error
       ).toMatch(/not readable/);
     });
 
@@ -502,7 +510,10 @@ describe('LocalLlama', () => {
         version: '3.20.0',
       });
 
-      const h = makeHarness({ moduleOptions: { omitGetModuleVersion: true }, appVersion: '4.19.2' });
+      const h = makeHarness({
+        moduleOptions: { omitGetModuleVersion: true },
+        appVersion: '4.19.2',
+      });
       delete h.mod.getModuleVersion;
       const first = await h.manager.checkAvailability();
       expect(first).toEqual({ available: true, version: '4.19.2' });
@@ -611,6 +622,159 @@ describe('LocalLlama', () => {
     });
   });
 
+  describe('Windows NVIDIA / CUDA detection fallback', () => {
+    const RTX_INFO = {
+      present: true,
+      name: 'NVIDIA GeForce RTX 3060',
+      driverVersion: '560.94',
+      source: 'nvidia-smi',
+    };
+
+    it('detectNvidiaGpu reads GPU name and driver from nvidia-smi on Windows', async () => {
+      const execFileImpl = jest.fn((command, _args, _options, callback) => {
+        if (command === 'nvidia-smi') {
+          callback(null, 'NVIDIA GeForce RTX 3060, 560.94\r\n', '');
+        } else {
+          const error = new Error('ENOENT');
+          error.code = 'ENOENT';
+          callback(error, '', '');
+        }
+      });
+      const result = await detectNvidiaGpu({
+        platform: 'win32',
+        env: { SystemRoot: 'C:\\Windows' },
+        execFileImpl,
+        fsImpl: { existsSync: () => false },
+      });
+      expect(result).toEqual({
+        present: true,
+        name: 'NVIDIA GeForce RTX 3060',
+        driverVersion: '560.94',
+        source: 'nvidia-smi',
+      });
+    });
+
+    it('falls back to the NVIDIA driver DLL in System32 when nvidia-smi is missing', async () => {
+      const execFileImpl = jest.fn((_command, _args, _options, callback) => {
+        const error = new Error('ENOENT');
+        error.code = 'ENOENT';
+        callback(error, '', '');
+      });
+      const result = await detectNvidiaGpu({
+        platform: 'win32',
+        env: { SystemRoot: 'C:\\Windows' },
+        execFileImpl,
+        fsImpl: { existsSync: (p) => p.endsWith('nvml.dll') },
+      });
+      expect(result).toEqual({
+        present: true,
+        name: null,
+        driverVersion: null,
+        source: 'nvml.dll',
+      });
+    });
+
+    it('returns not present for other platforms and systems without NVIDIA', async () => {
+      const execFileImpl = jest.fn();
+      expect(await detectNvidiaGpu({ platform: 'linux', env: {}, execFileImpl })).toEqual({
+        present: false,
+        name: null,
+        driverVersion: null,
+        source: '',
+      });
+      expect(execFileImpl).not.toHaveBeenCalled();
+
+      const notFound = jest.fn((_c, _a, _o, cb) => {
+        const error = new Error('ENOENT');
+        error.code = 'ENOENT';
+        cb(error, '', '');
+      });
+      const result = await detectNvidiaGpu({
+        platform: 'win32',
+        env: { SystemRoot: 'C:\\Windows' },
+        execFileImpl: notFound,
+        fsImpl: { existsSync: () => false },
+      });
+      expect(result.present).toBe(false);
+    });
+
+    it('probes CUDA when an NVIDIA GPU is present and recommends it for auto loading', async () => {
+      const detectNvidia = jest.fn().mockResolvedValue(RTX_INFO);
+      const h = makeHarness({
+        moduleOptions: { gpuTypes: ['vulkan', false], llamaGpu: 'cuda' },
+        platform: 'win32',
+        detectNvidia,
+      });
+      const result = await h.manager.detectGpu();
+      expect(detectNvidia).toHaveBeenCalledTimes(1);
+      expect(result).toEqual({
+        available: true,
+        gpuTypes: ['cuda', 'vulkan', 'cpu'],
+        recommended: 'cuda',
+      });
+      expect(h.fake.getLlama).toHaveBeenCalledWith({ gpu: 'cuda', build: 'never' });
+      expect(h.llama.dispose).toHaveBeenCalled();
+
+      const status = await h.manager.loadModel({ modelPath: MODEL_PATH, gpu: 'auto' });
+      const gpuOptions = h.fake.getLlama.mock.calls.map((call) => call[0].gpu);
+      expect(gpuOptions).toEqual(['cuda', 'cuda']);
+      expect(status.gpu).toBe('auto');
+      expect(status.gpuBackend).toBe('cuda');
+    });
+
+    it('reports a clear error and keeps Vulkan when the CUDA backend probe fails', async () => {
+      const detectNvidia = jest.fn().mockResolvedValue(RTX_INFO);
+      const h = makeHarness({
+        moduleOptions: {
+          gpuTypes: ['vulkan', false],
+          failGetLlama: new Error('prebuilt win-x64-cuda missing'),
+          llamaGpu: 'cuda',
+        },
+        platform: 'win32',
+        detectNvidia,
+      });
+      const result = await h.manager.detectGpu();
+      expect(result.available).toBe(true);
+      expect(result.gpuTypes).toEqual(['vulkan', 'cpu']);
+      expect(result.recommended).toBe('vulkan');
+      expect(result.error).toMatch(/NVIDIA GPU detected \(NVIDIA GeForce RTX 3060\)/);
+      expect(result.error).toMatch(/CUDA backend could not be loaded/);
+      expect(result.error).toMatch(/Vulkan or CPU will be used/);
+    });
+
+    it('does not probe or alter results when no NVIDIA GPU is detected', async () => {
+      const detectNvidia = jest
+        .fn()
+        .mockResolvedValue({ present: false, name: null, driverVersion: null, source: '' });
+      const h = makeHarness({
+        moduleOptions: { gpuTypes: ['vulkan', false] },
+        platform: 'win32',
+        detectNvidia,
+      });
+      const result = await h.manager.detectGpu();
+      expect(detectNvidia).toHaveBeenCalledTimes(1);
+      expect(h.fake.getLlama).not.toHaveBeenCalled();
+      expect(result).toEqual({
+        available: true,
+        gpuTypes: ['vulkan', 'cpu'],
+        recommended: 'vulkan',
+      });
+    });
+
+    it('does not run the Windows CUDA probe on other platforms', async () => {
+      const detectNvidia = jest.fn();
+      const h = makeHarness({
+        moduleOptions: { gpuTypes: ['vulkan', false] },
+        platform: 'linux',
+        detectNvidia,
+      });
+      const result = await h.manager.detectGpu();
+      expect(detectNvidia).not.toHaveBeenCalled();
+      expect(h.fake.getLlama).not.toHaveBeenCalled();
+      expect(result.gpuTypes).toEqual(['vulkan', 'cpu']);
+    });
+  });
+
   describe('loadModel / getStatus', () => {
     it('rejects an unconfigured or invalid model path before invoking the loader', async () => {
       const h = makeHarness();
@@ -623,9 +787,9 @@ describe('LocalLlama', () => {
       expect(h.manager.getStatus().loaded).toBe(false);
       expect(h.loadModule).not.toHaveBeenCalled();
 
-      await expect(h.manager.loadModel({ modelPath: '/models/not-a-model.bin' })).rejects.toMatchObject(
-        { code: 'local_model_invalid' }
-      );
+      await expect(
+        h.manager.loadModel({ modelPath: '/models/not-a-model.bin' })
+      ).rejects.toMatchObject({ code: 'local_model_invalid' });
       expect(h.manager.getStatus().error).toMatch(/\.gguf/);
       expect(h.manager.getStatus().loaded).toBe(false);
       expect(h.loadModule).not.toHaveBeenCalled();
@@ -738,9 +902,7 @@ describe('LocalLlama', () => {
         moduleOptions: { failLoadModel: new Error('failed to load weights') },
       });
 
-      await expect(
-        h.manager.loadModel({ modelPath: MODEL_PATH })
-      ).rejects.toMatchObject({
+      await expect(h.manager.loadModel({ modelPath: MODEL_PATH })).rejects.toMatchObject({
         code: 'local_llama_load_failed',
         message: 'failed to load weights',
       });
@@ -775,9 +937,9 @@ describe('LocalLlama', () => {
 
     it('handles missing getLlama and loader failures', async () => {
       const noGetLlama = makeHarness({ moduleOptions: { omitGetLlama: true } });
-      await expect(
-        noGetLlama.manager.loadModel({ modelPath: MODEL_PATH })
-      ).rejects.toMatchObject({ code: 'local_llama_load_failed' });
+      await expect(noGetLlama.manager.loadModel({ modelPath: MODEL_PATH })).rejects.toMatchObject({
+        code: 'local_llama_load_failed',
+      });
       expect(noGetLlama.manager.getStatus().available).toBe(false);
 
       const loaderFails = makeHarness({
@@ -785,9 +947,7 @@ describe('LocalLlama', () => {
           throw new Error('cannot import node-llama-cpp');
         }),
       });
-      await expect(
-        loaderFails.manager.loadModel({ modelPath: MODEL_PATH })
-      ).rejects.toMatchObject({
+      await expect(loaderFails.manager.loadModel({ modelPath: MODEL_PATH })).rejects.toMatchObject({
         code: 'local_llama_load_failed',
         message: 'cannot import node-llama-cpp',
       });
@@ -1326,12 +1486,7 @@ describe('LocalLlama', () => {
       await reload.manager.embed(['hello']);
       expect(reload.state.disposeOrder).toEqual([]);
       await reload.manager.loadModel({ modelPath: '/models/other.gguf' });
-      expect(reload.state.disposeOrder).toEqual([
-        'embeddingContext',
-        'context',
-        'model',
-        'llama',
-      ]);
+      expect(reload.state.disposeOrder).toEqual(['embeddingContext', 'context', 'model', 'llama']);
     });
 
     it('wraps embedding errors gracefully and keeps the model loaded', async () => {
