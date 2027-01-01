@@ -413,7 +413,7 @@ Selected theme persists in `<userData>/settings.json` (`theme`, default `atomone
 - **Jest** — 204 suites, 4,233 tests total: 4,231 passed, 2 skipped; 0 failures.
 - **ESLint** — clean across `src` and `tests`; CI runs `npm audit --omit=dev --audit-level=high`.
 - **Electron E2E smoke** — 43/43 checks under Xvfb: axe-core 4.14.1 with 0 critical/serious violations, accessibility tree, keyboard/focus trap, English↔Hindi DOM switch, PDF viewer/search, Office preview, Local GGUF dialog, batch jobs real conversions, v5 persistent hybrid RAG IPC retrieval, security storage status + local-only remote block, structured document review IPC (paragraph/table/report), backup status + web-capture URL guard IPC, redaction verification IPC (cover-only reported not verified), AI provider ↔ Local GGUF model sync IPC, AI chat streaming IPC validation, AI settings Local GGUF provider + context field, chat panel axe, all dialogs axe, sidebar resizer/panels/status bar/toolbar/tab accents.
-- **Local release artifacts** — local v5.1.3 build produced `dist/pageweaver_5.1.3_amd64.deb` (248 MB) and `dist/PageWeaver-5.1.3.AppImage` (318 MB). GitHub Release v5.1.3 is produced by pushing tag `v5.1.3`; the release workflow attaches GitHub Artifact Attestations to the platform assets and publishes `SHA256SUMS.txt`.
+- **Local release artifacts** — local v5.1.5 build produced `dist/pageweaver_5.1.5_amd64.deb` (248 MB) and `dist/PageWeaver-5.1.5.AppImage` (318 MB). GitHub Release v5.1.5 includes GPG-signed assets (`*.asc`, `SHA256SUMS.txt.asc`, `pageweaver-release-key.asc`), GitHub Artifact Attestations and `SHA256SUMS.txt`; the release workflow attaches GitHub Artifact Attestations to the platform assets and publishes `SHA256SUMS.txt`.
 
 ---
 
