@@ -418,6 +418,53 @@ async function runChecks(pdfPath, batchFixture) {
     JSON.stringify(sidebarCheck)
   );
 
+  // 1a3. Sidebar panel resize handle: pointer drag, keyboard step, reset, collapse.
+  let resizeCheck = null;
+  try {
+    resizeCheck = await evaluate(`(() => {
+      const sidebar = document.getElementById('sidebar');
+      const handle = document.getElementById('sidebar-resizer');
+      const explorer = document.querySelector('.sidebar-icon[data-panel="explorer"]');
+      if (!sidebar || !handle || !explorer) return { error: 'missing sidebar elements' };
+      const readWidth = () =>
+        parseInt(sidebar.style.getPropertyValue('--sidebar-panel-width'), 10) ||
+        parseInt(getComputedStyle(sidebar).getPropertyValue('--sidebar-panel-width'), 10);
+      explorer.click();
+      const expanded = !sidebar.classList.contains('collapsed');
+      const before = readWidth();
+      handle.dispatchEvent(
+        new MouseEvent('mousedown', { bubbles: true, clientX: 300, button: 0 })
+      );
+      document.dispatchEvent(new MouseEvent('mousemove', { bubbles: true, clientX: 420 }));
+      document.dispatchEvent(new MouseEvent('mouseup', { bubbles: true, clientX: 420 }));
+      const afterDrag = readWidth();
+      handle.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowLeft', bubbles: true }));
+      const afterKey = readWidth();
+      const ariaNow = Number(handle.getAttribute('aria-valuenow'));
+      handle.dispatchEvent(new MouseEvent('dblclick', { bubbles: true }));
+      const afterReset = readWidth();
+      explorer.click();
+      const collapsed = sidebar.classList.contains('collapsed');
+      return { expanded, before, afterDrag, afterKey, ariaNow, afterReset, collapsed };
+    })()`);
+  } catch (error) {
+    resizeCheck = { error: error.message };
+  }
+  record(
+    'Sidebar panel resizes by drag/keyboard, resets on double-click and hides when collapsed',
+    Boolean(
+      resizeCheck &&
+        !resizeCheck.error &&
+        resizeCheck.expanded &&
+        resizeCheck.afterDrag === resizeCheck.before + 120 &&
+        resizeCheck.afterKey === resizeCheck.afterDrag - 16 &&
+        resizeCheck.ariaNow === resizeCheck.afterKey &&
+        resizeCheck.afterReset === 280 &&
+        resizeCheck.collapsed
+    ),
+    JSON.stringify(resizeCheck)
+  );
+
   // 1b. Keyboard skip link reaches the editor (screen-reader/keyboard path).
   await evaluate(`(() => {
     if (document.activeElement && typeof document.activeElement.blur === 'function') {

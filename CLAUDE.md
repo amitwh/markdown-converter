@@ -28,7 +28,7 @@ The earlier React + Tauri + PWA design was **not** executed as written: the v5 r
 | `src/preload.js` — IPC bridge                         | 834                      |
 | `src/index.html` — single-page UI                     | 2,761                    |
 | `src/**` total (JS/HTML/CSS, excl. generated bundles) | ~115,955                  |
-| Tests                                                 | 192 suites · 4,031 cases |
+| Tests                                                 | 193 suites · 4,042 cases |
 
 ## Architecture
 
@@ -51,7 +51,7 @@ Exposes `window.electronAPI` through `contextBridge.exposeInMainWorld` to **both
 
 - `src/renderer.js`: bundled by esbuild (`scripts/build-renderer.js` → `src/renderer/app.bundle.js`, loading via `<script src="renderer/app.bundle.js">`) because the sandboxed main window has no Node `require`. `electron`, `fs` and `path` aliases resolve to `src/renderer/shims/`; JSON imports use the esbuild JSON loader; the PDF.js worker is copied to `src/pdf.worker.mjs` and loaded from the local page origin. `TabManager` (tabs `Map`, preview cache, debounce timers), preview pipeline (`marked` → `DOMPurify` → TOC → KaTeX → Mermaid → PlantUML → wiki-links → footnotes), autosave/session persistence, toolbar/find-replace, export/PDF/table/ASCII dialogs. Lazy `get*` accessors keep optional modules out of startup.
 - `src/renderer/`: `autosave-client`, `ascii-controller`, `batch-jobs-dialog`, `document-compare-dialog`, `export-presets`, `footnote-preview`, `i18n-dom` (in-place English↔Hindi DOM translator backed by `src/i18n/phrases-hi.json` and `src/i18n/phrases-hi-patterns.json`), `inline-ai-controller`, `media-operations-dialog`, `pdf-batch-dialog`, `template-manager-dialog` (Templates + Snippets tabs), plus the generated `flowchart-editor.bundle.js`. Built-in plugins are statically re-exported by `src/plugins/built-in/index.js` instead of dynamic fs discovery.
-- `src/sidebar/`: `SidebarManager` + explorer, search, git, outline, backlinks, history, daily-notes, daily-templates, snippets, templates, flowchart panels. Panels are re-rendered from scratch on expand (stateless).
+- `src/sidebar/`: `SidebarManager` + explorer, search, git, outline, backlinks, history, daily-notes, daily-templates, snippets, templates, flowchart panels. Panels are re-rendered from scratch on expand (stateless). `sidebar-resizer.js` wires the draggable/keyboard right-edge separator (`--sidebar-panel-width` on `.sidebar`, 200–720 px clamped to viewport, localStorage `mc-sidebar-panel-width`, double-click reset; active = no borders/pills, coloured Lucide strokes only).
 - `src/editor/`: `codemirror-setup.js` (markdown, history, autocomplete, folding, Vim compartment, snippet-Tab) and `smart-paste.js` (CSV/TSV → table, URL → `[title](url)`).
 - `src/flowchart-editor/`: maxGraph-based Visio-style editor (`shapes.js`, `model.js`, `exports.js`, `mermaid.js`, `index.js`). `scripts/build-flowchart-editor.js` bundles it with esbuild into `src/renderer/flowchart-editor.bundle.js`; regenerate with `npm run build:flowchart-editor`.
 - `src/flowchart/`: pure Mermaid interop (`flowchart-mermaid`, `flowchart-mermaid-parse`), Visio export (`flowchart-vsdx-export`), and Visio import (`flowchart-vsdx-import`, JSZip multi-page VSDX parser with `fromVsdx({ pageIndex | pageName })` / `listVsdxPages`, wired into the flowchart editor's Import VSDX button and page chooser).
@@ -142,8 +142,8 @@ Config: `electron-builder.config.js` (**not** inline in `package.json`). Output 
 
 ```bash
 npm start                  # Electron dev launch (rebuilds renderer bundle first)
-npm test                   # Jest (192 suites, 4,031 tests)
-npm run test:e2e           # CDP + Xvfb Electron smoke (33 checks incl. axe-core, keyboard/AX tree, chat/sidebar)
+npm test                   # Jest (193 suites, 4,042 tests)
+npm run test:e2e           # CDP + Xvfb Electron smoke (34 checks incl. axe-core, keyboard/AX tree, chat/sidebar/resizer)
 npm run build:renderer     # esbuild bundle src/renderer.js → src/renderer/app.bundle.js
 npm run test:watch | test:coverage
 npm run lint | lint:fix    # ESLint flat config (src + tests)
@@ -174,7 +174,7 @@ only when GitHub Releases are intentionally re-enabled.
 - No automated E2E; `tests/smoke-e2e-monospace.js` is a manual script.
 - `tests/lint-quality.test.js` fails on any ESLint "warning" text; `tests/no-diagnostic-logs.test.js` scans only `src/main.js` + `src/renderer.js`.
 - ESLint 10 flat config uses `sourceType: 'commonjs'` and `ecmaVersion: 'latest'`; `eslint-plugin-prettier` is installed but unused.
-- **Local baseline (2027-01-01, v4.19.3 + UI/AI pass):** 192 suites, 4,031 passed / 2 skipped, 0 failures; E2E 33/33. `npm run test:e2e` runs axe-core 4.14.1 plus Chromium accessibility-tree and keyboard/focus checks against the live main window, v5 dialogs and the AI chat panel, sidebar icon colour/Lucide checks, and attachment IPC validation (see `docs/accessibility/2027-01-01-accessibility-audit.md`).
+- **Local baseline (2027-01-01, v4.19.6):** 193 suites, 4,042 passed / 2 skipped, 0 failures; E2E 34/34. `npm run test:e2e` runs axe-core 4.14.1 plus Chromium accessibility-tree and keyboard/focus checks against the live main window, v5 dialogs and the AI chat panel, sidebar icon colour/Lucide checks, and attachment IPC validation (see `docs/accessibility/2027-01-01-accessibility-audit.md`).
 - `npm audit --omit=dev` is clean (0 vulnerabilities). `npm audit` still reports 23 moderate advisories confined to the `electron-builder`/Jest dev toolchain (transitive `minimatch`/`glob`); they do not ship in the app.
 
 ## Known Gotchas / Drift
@@ -224,7 +224,7 @@ Full detail is in git history; this is the shape of the product.
 
 ## v5 Progress (01/01/2027)
 
-Phases 0–3 and the v5 M1–M7 scope are implemented (see `docs/plans/2026-12-31-v5-roadmap.md` status table, `docs/upgrades/2027-01-01-markdown-converter-upgrade.md`, and `docs/accessibility/2027-01-01-accessibility-audit.md`): hardened main window (preload + contextIsolation + sandbox + strict CSP + esbuild renderer bundle), PathGuards, E2E harness in CI (33 checks incl. axe-core, keyboard/AX-tree, dynamic Hindi, sidebar icon and AI chat panel checks), Preferences + customizable shortcuts, chat streaming/cancel, local GGUF/GPU AI, AI chat folder context + vision image attachments, colour-coded Lucide sidebar icons, refreshed chat UI, offline Help → User Guide & Features window, local embeddings, PDF annotations/signature/redaction/enhanced viewer, Office preview + native ODP + DOCX→PDF fallback, publish bundles/Gist, persistent batch jobs UI/runner, template + snippet manager with JSON import/export, multi-page VSDX flowchart import, diagnostics, Git conflicts/graph, flowchart templates, ASCII history/custom fonts, `packages/core`, plugin manifest validation, English/Hindi DOM i18n (1,710 exact phrases + 403 dynamic patterns), and formal automated accessibility + accessibility-tree/keyboard audit. Remaining: platform speech-output verification (NVDA/VoiceOver) on desktop release hosts and optional web parity.
+Phases 0–3 and the v5 M1–M7 scope are implemented (see `docs/plans/2026-12-31-v5-roadmap.md` status table, `docs/upgrades/2027-01-01-markdown-converter-upgrade.md`, and `docs/accessibility/2027-01-01-accessibility-audit.md`): hardened main window (preload + contextIsolation + sandbox + strict CSP + esbuild renderer bundle), PathGuards, E2E harness in CI (34 checks incl. axe-core, keyboard/AX-tree, dynamic Hindi, sidebar icon/resize and AI chat panel checks), Preferences + customizable shortcuts, chat streaming/cancel, local GGUF/GPU AI, AI chat folder context + vision image attachments, colour-only Lucide sidebar icons, resizable sidebar panel, refreshed chat UI, offline Help → User Guide & Features window, local embeddings, PDF annotations/signature/redaction/enhanced viewer, Office preview + native ODP + DOCX→PDF fallback, publish bundles/Gist, persistent batch jobs UI/runner, template + snippet manager with JSON import/export, multi-page VSDX flowchart import, diagnostics, Git conflicts/graph, flowchart templates, ASCII history/custom fonts, `packages/core`, plugin manifest validation, English/Hindi DOM i18n (1,710 exact phrases + 403 dynamic patterns), and formal automated accessibility + accessibility-tree/keyboard audit. Remaining: platform speech-output verification (NVDA/VoiceOver) on desktop release hosts and optional web parity.
 
 ## Planned Work (not started)
 

@@ -39,6 +39,7 @@ A local-first Markdown studio, AI writing workspace, PDF toolkit and universal d
 - **Command Palette (Ctrl+Shift+P)** — run any registered command by name: editor actions, dialogs, tools, panel toggles and AI commands.
 - **37 editor themes** — light, dark and high-contrast themes; the app shell (header, toolbar, tabs, sidebar, dialogs, status bar) independently follows **View → Appearance → Light / Dark / Follow System** and persists the choice.
 - **Colour-coded Lucide sidebar icons** — every rail function (Explorer, Git, Snippets, Templates, Outline, Backlinks, History, Search & Ask, Daily Notes, AI Chat, Comments, Writing Studio and more) uses a colour-stroked Lucide icon with no border or pill background, a heavier stroke with a soft glow when active, an accessible name and a tooltip in both light and dark shells.
+- **Resizable sidebar** — drag the sidebar panel's right edge (or focus the handle and use Left/Right/Home/End) to widen or narrow it; especially useful for the AI chat. Double-click resets to 280 px; width persists across restarts and stays clamped so the editor keeps usable space.
 - **Preferences (Ctrl+,)** — app appearance, editor theme, monospace font (JetBrains Mono / Fira Code) and ligatures, interface language, Vim keybindings, scroll sync, spell check, writing goal, AI metadata cleaning on export, plus shortcuts and AI settings shortcuts.
 - **Autosave & crash recovery** — 30-second autosave; after an unexpected exit the app offers to restore open tabs and unsaved buffers.
 - **Find & Replace** — plain-text search with next/previous navigation, replace-one and replace-all as a single undoable edit.
@@ -220,8 +221,8 @@ Build output goes to `dist/`. Linux produces deb + AppImage + snap; Windows prod
 ## Development
 
 ```bash
-npm test                        # Jest — 192 suites, 4,031 tests (2 skipped)
-npm run test:e2e                # Electron E2E under Xvfb — 33 checks incl. axe-core, AX-tree, keyboard, Hindi, chat & sidebar
+npm test                        # Jest — 193 suites, 4,042 tests (2 skipped)
+npm run test:e2e                # Electron E2E under Xvfb — 34 checks incl. axe-core, AX-tree, keyboard, Hindi, chat & sidebar resize
 npm run test:watch | test:coverage
 npm run lint                    # ESLint (flat config)
 npm run format                  # Prettier

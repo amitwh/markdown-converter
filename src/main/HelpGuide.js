@@ -42,6 +42,10 @@ const GUIDE_SECTIONS = [
         label: 'Preferences',
         text: 'Ctrl+, opens Preferences: app appearance, editor theme, monospace font and ligatures, interface language, Vim keybindings, scroll sync, spell check, writing goal, AI metadata cleaning on export, and shortcut/AI settings buttons.',
       },
+      {
+        label: 'Resizable sidebar',
+        text: 'Drag the sidebar panel’s right edge to widen or narrow it (handy for longer AI chats and code-heavy panels). With the handle focused, Left/Right adjust by 16 px and Home/End jump to the limits; double-click resets to 280 px. The width is remembered and clamped so the editor always keeps room.',
+      },
     ],
   },
   {

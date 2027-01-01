@@ -1,3 +1,5 @@
+const { initSidebarResizer } = require('./sidebar-resizer');
+
 class SidebarManager {
   constructor() {
     this.sidebar = document.getElementById('sidebar');
@@ -6,6 +8,10 @@ class SidebarManager {
     this.activePanel = null;
     this.panels = new Map();
     this.setupEventListeners();
+    this.resizer = initSidebarResizer({
+      sidebar: this.sidebar,
+      handle: document.getElementById('sidebar-resizer'),
+    });
   }
 
   setupEventListeners() {

@@ -110537,9 +110537,160 @@ Please report this to https://github.com/markedjs/marked.`;
     }
   });
 
+  // src/sidebar/sidebar-resizer.js
+  var require_sidebar_resizer = __commonJS({
+    "src/sidebar/sidebar-resizer.js"(exports, module) {
+      var DEFAULT_PANEL_WIDTH = 280;
+      var MIN_PANEL_WIDTH = 200;
+      var MAX_PANEL_WIDTH = 720;
+      var KEYBOARD_STEP = 16;
+      var MIN_EDITOR_WIDTH = 360;
+      var STORAGE_KEY = "mc-sidebar-panel-width";
+      function clampWidth(value2, { minWidth = MIN_PANEL_WIDTH, maxWidth = MAX_PANEL_WIDTH } = {}) {
+        const numeric2 = Number(value2);
+        if (!Number.isFinite(numeric2)) {
+          return Math.min(maxWidth, Math.max(minWidth, DEFAULT_PANEL_WIDTH));
+        }
+        const lower5 = Math.min(minWidth, maxWidth);
+        const upper3 = Math.max(minWidth, maxWidth);
+        return Math.round(Math.min(upper3, Math.max(lower5, numeric2)));
+      }
+      function maxWidthForViewport(viewportWidth, maxWidth = MAX_PANEL_WIDTH) {
+        if (!Number.isFinite(viewportWidth) || viewportWidth <= 0) return maxWidth;
+        return Math.min(maxWidth, Math.max(MIN_PANEL_WIDTH, Math.round(viewportWidth - MIN_EDITOR_WIDTH)));
+      }
+      function getSafeStorage() {
+        try {
+          if (typeof localStorage !== "undefined" && localStorage) return localStorage;
+        } catch {
+        }
+        return null;
+      }
+      function initSidebarResizer({
+        sidebar,
+        handle,
+        storageKey = STORAGE_KEY,
+        minWidth = MIN_PANEL_WIDTH,
+        maxWidth = MAX_PANEL_WIDTH,
+        getViewportWidth
+      } = {}) {
+        if (!sidebar || !handle) return null;
+        const viewportWidth = typeof getViewportWidth === "function" ? getViewportWidth : () => typeof window !== "undefined" && Number.isFinite(window.innerWidth) ? window.innerWidth : 1200;
+        const storage = getSafeStorage();
+        let currentWidth = DEFAULT_PANEL_WIDTH;
+        let dragging = false;
+        let startX = 0;
+        let startWidth = DEFAULT_PANEL_WIDTH;
+        function effectiveMax() {
+          const viewportMax = maxWidthForViewport(viewportWidth(), maxWidth);
+          return Math.max(minWidth, Math.min(maxWidth, viewportMax));
+        }
+        function applyWidth(value2, { persist = false } = {}) {
+          const max2 = effectiveMax();
+          currentWidth = clampWidth(value2, { minWidth, maxWidth: max2 });
+          sidebar.style.setProperty("--sidebar-panel-width", `${currentWidth}px`);
+          handle.setAttribute("aria-valuenow", String(currentWidth));
+          handle.setAttribute("aria-valuemin", String(minWidth));
+          handle.setAttribute("aria-valuemax", String(max2));
+          if (persist && storage) {
+            try {
+              storage.setItem(storageKey, String(currentWidth));
+            } catch {
+            }
+          }
+          return currentWidth;
+        }
+        let stored = NaN;
+        if (storage) {
+          try {
+            stored = Number(storage.getItem(storageKey));
+          } catch {
+            stored = NaN;
+          }
+        }
+        applyWidth(Number.isFinite(stored) && stored > 0 ? stored : DEFAULT_PANEL_WIDTH);
+        function onMouseMove(event) {
+          if (!dragging) return;
+          applyWidth(startWidth + (event.clientX - startX));
+        }
+        function onMouseUp() {
+          if (!dragging) return;
+          dragging = false;
+          document.removeEventListener("mousemove", onMouseMove);
+          document.removeEventListener("mouseup", onMouseUp);
+          document.body.classList.remove("sidebar-resizing");
+          applyWidth(currentWidth, { persist: true });
+        }
+        function onMouseDown(event) {
+          if (event.button !== void 0 && event.button !== 0) return;
+          event.preventDefault();
+          dragging = true;
+          startX = event.clientX;
+          startWidth = currentWidth;
+          document.body.classList.add("sidebar-resizing");
+          document.addEventListener("mousemove", onMouseMove);
+          document.addEventListener("mouseup", onMouseUp);
+        }
+        function onKeyDown(event) {
+          if (event.key === "ArrowLeft") {
+            event.preventDefault();
+            applyWidth(currentWidth - KEYBOARD_STEP, { persist: true });
+          } else if (event.key === "ArrowRight") {
+            event.preventDefault();
+            applyWidth(currentWidth + KEYBOARD_STEP, { persist: true });
+          } else if (event.key === "Home") {
+            event.preventDefault();
+            applyWidth(minWidth, { persist: true });
+          } else if (event.key === "End") {
+            event.preventDefault();
+            applyWidth(effectiveMax(), { persist: true });
+          }
+        }
+        function onDoubleClick() {
+          applyWidth(DEFAULT_PANEL_WIDTH, { persist: true });
+        }
+        function onWindowResize() {
+          applyWidth(currentWidth);
+        }
+        handle.addEventListener("mousedown", onMouseDown);
+        handle.addEventListener("keydown", onKeyDown);
+        handle.addEventListener("dblclick", onDoubleClick);
+        if (typeof window !== "undefined" && typeof window.addEventListener === "function") {
+          window.addEventListener("resize", onWindowResize);
+        }
+        return {
+          getWidth: () => currentWidth,
+          applyWidth,
+          destroy() {
+            handle.removeEventListener("mousedown", onMouseDown);
+            handle.removeEventListener("keydown", onKeyDown);
+            handle.removeEventListener("dblclick", onDoubleClick);
+            if (typeof window !== "undefined" && typeof window.removeEventListener === "function") {
+              window.removeEventListener("resize", onWindowResize);
+            }
+            document.removeEventListener("mousemove", onMouseMove);
+            document.removeEventListener("mouseup", onMouseUp);
+            document.body.classList.remove("sidebar-resizing");
+          }
+        };
+      }
+      module.exports = {
+        DEFAULT_PANEL_WIDTH,
+        MIN_PANEL_WIDTH,
+        MAX_PANEL_WIDTH,
+        KEYBOARD_STEP,
+        STORAGE_KEY,
+        clampWidth,
+        maxWidthForViewport,
+        initSidebarResizer
+      };
+    }
+  });
+
   // src/sidebar/sidebar-manager.js
   var require_sidebar_manager = __commonJS({
     "src/sidebar/sidebar-manager.js"(exports, module) {
+      var { initSidebarResizer } = require_sidebar_resizer();
       var SidebarManager = class {
         constructor() {
           this.sidebar = document.getElementById("sidebar");
@@ -110548,6 +110699,10 @@ Please report this to https://github.com/markedjs/marked.`;
           this.activePanel = null;
           this.panels = /* @__PURE__ */ new Map();
           this.setupEventListeners();
+          this.resizer = initSidebarResizer({
+            sidebar: this.sidebar,
+            handle: document.getElementById("sidebar-resizer")
+          });
         }
         setupEventListeners() {
           document.querySelectorAll(".sidebar-icon").forEach((btn) => {
@@ -301090,6 +301245,54 @@ ${appended}` : appended,
               }
             });
             ;
+            class SourceLocation {
+              // End offset, zero-based exclusive.
+              constructor(lexer, start, end2) {
+                this.lexer = void 0;
+                this.start = void 0;
+                this.end = void 0;
+                this.lexer = lexer;
+                this.start = start;
+                this.end = end2;
+              }
+              /**
+               * Merges two `SourceLocation`s from location providers, given they are
+               * provided in order of appearance.
+               * - Returns the first one's location if only the first is provided.
+               * - Returns a merged range of the first and the last if both are provided
+               *   and their lexers match.
+               * - Otherwise, returns null.
+               */
+              static range(first, second) {
+                if (!second) {
+                  return first && first.loc;
+                } else if (!first || !first.loc || !second.loc || first.loc.lexer !== second.loc.lexer) {
+                  return null;
+                } else {
+                  return new SourceLocation(first.loc.lexer, first.loc.start, second.loc.end);
+                }
+              }
+            }
+            ;
+            class Token {
+              // used in \noexpand
+              constructor(text7, loc) {
+                this.text = void 0;
+                this.loc = void 0;
+                this.noexpand = void 0;
+                this.treatAsRelax = void 0;
+                this.text = text7;
+                this.loc = loc;
+              }
+              /**
+               * Given a pair of tokens (this and endToken), compute a `Token` encompassing
+               * the whole input range enclosed by these two.
+               */
+              range(endToken, text7) {
+                return new Token(text7, SourceLocation.range(this, endToken));
+              }
+            }
+            ;
             const globalMap = {
               "\\global": "\\global",
               "\\long": "\\\\globallong",
@@ -301147,7 +301350,7 @@ ${appended}` : appended,
                 const token = parser.fetch();
                 if (globalMap[token.text]) {
                   if (funcName === "\\global" || funcName === "\\\\globallong") {
-                    token.text = globalMap[token.text];
+                    parser.nextToken = new Token(globalMap[token.text], token.loc);
                   }
                   return assertNodeType(parser.parseFunction(), "internal");
                 }
@@ -302324,54 +302527,6 @@ ${appended}` : appended,
             const _macros = {};
             function defineMacro(name, body) {
               _macros[name] = body;
-            }
-            ;
-            class SourceLocation {
-              // End offset, zero-based exclusive.
-              constructor(lexer, start, end2) {
-                this.lexer = void 0;
-                this.start = void 0;
-                this.end = void 0;
-                this.lexer = lexer;
-                this.start = start;
-                this.end = end2;
-              }
-              /**
-               * Merges two `SourceLocation`s from location providers, given they are
-               * provided in order of appearance.
-               * - Returns the first one's location if only the first is provided.
-               * - Returns a merged range of the first and the last if both are provided
-               *   and their lexers match.
-               * - Otherwise, returns null.
-               */
-              static range(first, second) {
-                if (!second) {
-                  return first && first.loc;
-                } else if (!first || !first.loc || !second.loc || first.loc.lexer !== second.loc.lexer) {
-                  return null;
-                } else {
-                  return new SourceLocation(first.loc.lexer, first.loc.start, second.loc.end);
-                }
-              }
-            }
-            ;
-            class Token {
-              // used in \noexpand
-              constructor(text7, loc) {
-                this.text = void 0;
-                this.loc = void 0;
-                this.noexpand = void 0;
-                this.treatAsRelax = void 0;
-                this.text = text7;
-                this.loc = loc;
-              }
-              /**
-               * Given a pair of tokens (this and endToken), compute a `Token` encompassing
-               * the whole input range enclosed by these two.
-               */
-              range(endToken, text7) {
-                return new Token(text7, SourceLocation.range(this, endToken));
-              }
             }
             ;
             function getHLines(parser) {
@@ -308482,7 +308637,7 @@ ${appended}` : appended,
                 return renderError(error, expression, settings);
               }
             };
-            const version2 = "0.19.7";
+            const version2 = "0.19.8";
             const __domTree = {
               Span,
               Anchor,
