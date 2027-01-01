@@ -1841,23 +1841,12 @@
   var InternalMouseEvent_default = InternalMouseEvent;
 
   // node_modules/@maxgraph/core/lib/esm/view/event/InternalEvent.js
-  var supportsPassive = false;
-  try {
-    document.addEventListener("test", () => {
-      return;
-    }, Object.defineProperty && Object.defineProperty({}, "passive", {
-      get: () => {
-        supportsPassive = true;
-      }
-    }));
-  } catch (e) {
-  }
   var InternalEvent = class _InternalEvent {
     /**
      * Binds the function to the specified event on the given element.
      */
     static addListener(element, eventName, funct) {
-      element.addEventListener(eventName, funct, supportsPassive ? { passive: false } : false);
+      element.addEventListener(eventName, funct, { passive: false });
       if (!element.mxListenerList) {
         element.mxListenerList = [];
       }
@@ -7138,38 +7127,34 @@
       }
     },
     scaleCell(cell, dx, dy, recurse = false) {
-      let geo = cell.getGeometry();
-      if (geo) {
-        const style = this.getCurrentCellStyle(cell);
-        geo = geo.clone();
-        const { x } = geo;
-        const { y } = geo;
-        const w = geo.width;
-        const h = geo.height;
-        geo.scale(dx, dy, style.aspect === "fixed");
-        if (style.resizeWidth) {
-          geo.width = w * dx;
-        } else if (!style.resizeWidth) {
-          geo.width = w;
-        }
-        if (style.resizeHeight) {
-          geo.height = h * dy;
-        } else if (!style.resizeHeight) {
-          geo.height = h;
-        }
-        if (!this.isCellMovable(cell)) {
-          geo.x = x;
-          geo.y = y;
-        }
-        if (!this.isCellResizable(cell)) {
-          geo.width = w;
-          geo.height = h;
-        }
-        if (cell.isVertex()) {
-          this.cellResized(cell, geo, true, recurse);
-        } else {
-          this.getDataModel().setGeometry(cell, geo);
-        }
+      const originalGeo = cell.getGeometry();
+      if (!originalGeo) {
+        return;
+      }
+      const style = this.getCurrentCellStyle(cell);
+      const geo = originalGeo.clone();
+      const { x, y } = geo;
+      const w = geo.width;
+      const h = geo.height;
+      geo.scale(dx, dy, style.aspect === "fixed");
+      if (!isNullish(style.resizeWidth)) {
+        geo.width = style.resizeWidth ? w * dx : w;
+      }
+      if (!isNullish(style.resizeHeight)) {
+        geo.height = style.resizeHeight ? h * dy : h;
+      }
+      if (!this.isCellMovable(cell)) {
+        geo.x = x;
+        geo.y = y;
+      }
+      if (!this.isCellResizable(cell)) {
+        geo.width = w;
+        geo.height = h;
+      }
+      if (cell.isVertex()) {
+        this.cellResized(cell, geo, true, recurse);
+      } else {
+        this.getDataModel().setGeometry(cell, geo);
       }
     },
     extendParent(cell) {
@@ -7913,7 +7898,7 @@
         const cx = new Point_default(bounds.getCenterX(), bounds.getCenterY());
         const direction = vertex.style.direction;
         let r1 = 0;
-        if (vertex.style.anchorPointDirection) {
+        if (vertex.style.anchorPointDirection ?? true) {
           switch (direction) {
             case "north": {
               r1 += 270;
@@ -8446,1019 +8431,6 @@
     },
     setCellsEditable(value) {
       this.cellsEditable = value;
-    }
-  };
-
-  // node_modules/@maxgraph/core/lib/esm/view/mixin/EventsMixin.js
-  var EventsMixin = {
-    // TODO: Document me!
-    lastTouchEvent: null,
-    doubleClickCounter: 0,
-    lastTouchCell: null,
-    fireDoubleClick: null,
-    tapAndHoldThread: null,
-    lastMouseX: null,
-    lastMouseY: null,
-    isMouseTrigger: null,
-    ignoreMouseEvents: null,
-    mouseMoveRedirect: null,
-    mouseUpRedirect: null,
-    lastEvent: null,
-    // FIXME: Check if this can be more specific - DOM events or mxEventObjects!
-    escapeEnabled: true,
-    invokesStopCellEditing: true,
-    enterStopsCellEditing: false,
-    isMouseDown: false,
-    nativeDblClickEnabled: true,
-    doubleTapEnabled: true,
-    doubleTapTimeout: 500,
-    doubleTapTolerance: 25,
-    lastTouchX: 0,
-    lastTouchY: 0,
-    lastTouchTime: 0,
-    tapAndHoldEnabled: true,
-    tapAndHoldDelay: 500,
-    tapAndHoldInProgress: false,
-    tapAndHoldValid: false,
-    initialTouchX: 0,
-    initialTouchY: 0,
-    tolerance: 4,
-    isNativeDblClickEnabled() {
-      return this.nativeDblClickEnabled;
-    },
-    getEventTolerance() {
-      return this.tolerance;
-    },
-    setEventTolerance(tolerance) {
-      this.tolerance = tolerance;
-    },
-    escape(evt) {
-      this.fireEvent(new EventObject_default(InternalEvent_default.ESCAPE, { event: evt }));
-    },
-    click(me) {
-      const evt = me.getEvent();
-      let cell = me.getCell();
-      const mxe = new EventObject_default(InternalEvent_default.CLICK, { event: evt, cell });
-      if (me.isConsumed()) {
-        mxe.consume();
-      }
-      this.fireEvent(mxe);
-      if (this.isEnabled() && !isConsumed(evt) && !mxe.isConsumed()) {
-        if (cell) {
-          if (this.isTransparentClickEvent(evt)) {
-            let active = false;
-            const tmp = this.getCellAt(me.graphX, me.graphY, null, false, false, (state) => {
-              const selected = this.isCellSelected(state.cell);
-              active = active || selected;
-              return !active || selected || state.cell !== cell && state.cell.isAncestor(cell);
-            });
-            if (tmp) {
-              cell = tmp;
-            }
-          }
-        } else if (this.isSwimlaneSelectionEnabled()) {
-          cell = this.getSwimlaneAt(me.getGraphX(), me.getGraphY());
-          if (cell != null && (!this.isToggleEvent(evt) || !isAltDown(evt))) {
-            let temp = cell;
-            let swimlanes = [];
-            while (temp != null) {
-              temp = temp.getParent();
-              const state = this.getView().getState(temp);
-              if (this.isSwimlane(temp) && state != null) {
-                swimlanes.push(temp);
-              }
-            }
-            if (swimlanes.length > 0) {
-              swimlanes = swimlanes.reverse();
-              swimlanes.splice(0, 0, cell);
-              swimlanes.push(cell);
-              for (let i = 0; i < swimlanes.length - 1; i += 1) {
-                if (this.isCellSelected(swimlanes[i])) {
-                  cell = swimlanes[this.isToggleEvent(evt) ? i : i + 1];
-                }
-              }
-            }
-          }
-        }
-        if (cell) {
-          this.selectCellForEvent(cell, evt);
-        } else if (!this.isToggleEvent(evt)) {
-          this.clearSelection();
-        }
-      }
-      return false;
-    },
-    dblClick(evt, cell = null) {
-      const mxe = new EventObject_default(InternalEvent_default.DOUBLE_CLICK, { event: evt, cell });
-      this.fireEvent(mxe);
-      if (this.isEnabled() && !isConsumed(evt) && !mxe.isConsumed() && cell && this.isCellEditable(cell) && !this.isEditing(cell)) {
-        this.startEditingAtCell(cell, evt);
-        InternalEvent_default.consume(evt);
-      }
-    },
-    tapAndHold(me) {
-      const evt = me.getEvent();
-      const mxe = new EventObject_default(InternalEvent_default.TAP_AND_HOLD, {
-        event: evt,
-        cell: me.getCell()
-      });
-      const panningHandler = this.getPlugin("PanningHandler");
-      const connectionHandler = this.getPlugin("ConnectionHandler");
-      this.fireEvent(mxe);
-      if (mxe.isConsumed()) {
-        panningHandler && (panningHandler.panningTrigger = false);
-      }
-      if (this.isEnabled() && !isConsumed(evt) && !mxe.isConsumed() && connectionHandler && connectionHandler.isEnabled()) {
-        const cell = connectionHandler.marker.getCell(me);
-        if (cell) {
-          const state = this.getView().getState(cell);
-          if (state) {
-            connectionHandler.marker.currentColor = connectionHandler.marker.validColor;
-            connectionHandler.marker.markedState = state;
-            connectionHandler.marker.mark();
-            connectionHandler.first = new Point_default(me.getGraphX(), me.getGraphY());
-            connectionHandler.edgeState = connectionHandler.createEdgeState(me);
-            connectionHandler.previous = state;
-            connectionHandler.fireEvent(new EventObject_default(InternalEvent_default.START, { state: connectionHandler.previous }));
-          }
-        }
-      }
-    },
-    addMouseListener(listener) {
-      this.mouseListeners.push(listener);
-    },
-    removeMouseListener(listener) {
-      for (let i = 0; i < this.mouseListeners.length; i += 1) {
-        if (this.mouseListeners[i] === listener) {
-          this.mouseListeners.splice(i, 1);
-          break;
-        }
-      }
-    },
-    updateMouseEvent(me, evtName) {
-      const pt = convertPoint(this.getContainer(), me.getX(), me.getY());
-      me.graphX = pt.x - this.getPanDx();
-      me.graphY = pt.y - this.getPanDy();
-      if (!me.getCell() && this.isMouseDown && evtName === InternalEvent_default.MOUSE_MOVE) {
-        const cell = this.getCellAt(pt.x, pt.y, null, true, true, (state) => {
-          return !state.shape || state.shape.paintBackground !== this.paintBackground || state.style.pointerEvents || state.shape.fill !== NONE;
-        });
-        me.state = cell ? this.getView().getState(cell) : null;
-      }
-      return me;
-    },
-    getStateForTouchEvent(evt) {
-      const x = getClientX(evt);
-      const y = getClientY(evt);
-      const pt = convertPoint(this.getContainer(), x, y);
-      const cell = this.getCellAt(pt.x, pt.y);
-      return cell ? this.getView().getState(cell) : null;
-    },
-    isEventIgnored(evtName, me, sender) {
-      const mouseEvent = isMouseEvent(me.getEvent());
-      let result = false;
-      if (me.getEvent() === this.lastEvent) {
-        result = true;
-      } else {
-        this.lastEvent = me.getEvent();
-      }
-      const eventSource = this.getEventSource();
-      if (eventSource && evtName !== InternalEvent_default.MOUSE_MOVE) {
-        InternalEvent_default.removeGestureListeners(eventSource, null, this.mouseMoveRedirect, this.mouseUpRedirect);
-        this.mouseMoveRedirect = null;
-        this.mouseUpRedirect = null;
-        this.setEventSource(null);
-      } else if (!Client_default.IS_GC && eventSource && me.getSource() !== eventSource) {
-        result = true;
-      } else if (eventSource && Client_default.IS_TOUCH && evtName === InternalEvent_default.MOUSE_DOWN && !mouseEvent && !isPenEvent(me.getEvent())) {
-        this.setEventSource(me.getSource());
-        this.mouseMoveRedirect = (evt) => {
-          this.fireMouseEvent(InternalEvent_default.MOUSE_MOVE, new InternalMouseEvent_default(evt, this.getStateForTouchEvent(evt)));
-        };
-        this.mouseUpRedirect = (evt) => {
-          this.fireMouseEvent(InternalEvent_default.MOUSE_UP, new InternalMouseEvent_default(evt, this.getStateForTouchEvent(evt)));
-        };
-        InternalEvent_default.addGestureListeners(eventSource, null, this.mouseMoveRedirect, this.mouseUpRedirect);
-      }
-      if (this.isSyntheticEventIgnored(evtName, me, sender)) {
-        result = true;
-      }
-      if (!isPopupTrigger(this.lastEvent) && evtName !== InternalEvent_default.MOUSE_MOVE && this.lastEvent.detail === 2) {
-        return true;
-      }
-      if (evtName === InternalEvent_default.MOUSE_UP && this.isMouseDown) {
-        this.isMouseDown = false;
-      } else if (evtName === InternalEvent_default.MOUSE_DOWN && !this.isMouseDown) {
-        this.isMouseDown = true;
-        this.isMouseTrigger = mouseEvent;
-      } else if (!result && ((!Client_default.IS_FF || evtName !== InternalEvent_default.MOUSE_MOVE) && this.isMouseDown && this.isMouseTrigger !== mouseEvent || evtName === InternalEvent_default.MOUSE_DOWN && this.isMouseDown || evtName === InternalEvent_default.MOUSE_UP && !this.isMouseDown)) {
-        result = true;
-      }
-      if (!result && evtName === InternalEvent_default.MOUSE_DOWN) {
-        this.lastMouseX = me.getX();
-        this.lastMouseY = me.getY();
-      }
-      return result;
-    },
-    isSyntheticEventIgnored(evtName, me, sender) {
-      let result = false;
-      const mouseEvent = isMouseEvent(me.getEvent());
-      if (this.ignoreMouseEvents && mouseEvent && evtName !== InternalEvent_default.MOUSE_MOVE) {
-        this.ignoreMouseEvents = evtName !== InternalEvent_default.MOUSE_UP;
-        result = true;
-      } else if (Client_default.IS_FF && !mouseEvent && evtName === InternalEvent_default.MOUSE_UP) {
-        this.ignoreMouseEvents = true;
-      }
-      return result;
-    },
-    isEventSourceIgnored(evtName, me) {
-      const source = me.getSource();
-      if (!source)
-        return true;
-      const name = source.nodeName ? source.nodeName.toLowerCase() : "";
-      const candidate = !isMouseEvent(me.getEvent()) || isLeftMouseButton(me.getEvent());
-      return evtName === InternalEvent_default.MOUSE_DOWN && candidate && (name === "select" || name === "option" || name === "input" && // @ts-ignore type could exist
-      source.type !== "checkbox" && // @ts-ignore type could exist
-      source.type !== "radio" && // @ts-ignore type could exist
-      source.type !== "button" && // @ts-ignore type could exist
-      source.type !== "submit" && // @ts-ignore type could exist
-      source.type !== "file");
-    },
-    getEventState(state) {
-      return state;
-    },
-    fireMouseEvent(evtName, me, sender) {
-      sender = sender ?? this;
-      if (this.isEventSourceIgnored(evtName, me)) {
-        const tooltipHandler = this.getPlugin("TooltipHandler");
-        if (tooltipHandler) {
-          tooltipHandler.hide();
-        }
-        return;
-      }
-      me = this.updateMouseEvent(me, evtName);
-      if (!this.nativeDblClickEnabled && !isPopupTrigger(me.getEvent()) || this.doubleTapEnabled && Client_default.IS_TOUCH && (isTouchEvent(me.getEvent()) || isPenEvent(me.getEvent()))) {
-        const currentTime = (/* @__PURE__ */ new Date()).getTime();
-        if (evtName === InternalEvent_default.MOUSE_DOWN) {
-          if (this.lastTouchEvent && this.lastTouchEvent !== me.getEvent() && currentTime - this.lastTouchTime < this.doubleTapTimeout && Math.abs(this.lastTouchX - me.getX()) < this.doubleTapTolerance && Math.abs(this.lastTouchY - me.getY()) < this.doubleTapTolerance && this.doubleClickCounter < 2) {
-            this.doubleClickCounter += 1;
-            let doubleClickFired = false;
-            if (evtName === InternalEvent_default.MOUSE_UP) {
-              if (me.getCell() === this.lastTouchCell && this.lastTouchCell) {
-                this.lastTouchTime = 0;
-                const cell = this.lastTouchCell;
-                this.lastTouchCell = null;
-                this.dblClick(me.getEvent(), cell);
-                doubleClickFired = true;
-              }
-            } else {
-              this.fireDoubleClick = true;
-              this.lastTouchTime = 0;
-            }
-            if (doubleClickFired) {
-              InternalEvent_default.consume(me.getEvent());
-              return;
-            }
-          } else if (!this.lastTouchEvent || this.lastTouchEvent !== me.getEvent()) {
-            this.lastTouchCell = me.getCell();
-            this.lastTouchX = me.getX();
-            this.lastTouchY = me.getY();
-            this.lastTouchTime = currentTime;
-            this.lastTouchEvent = me.getEvent();
-            this.doubleClickCounter = 0;
-          }
-        } else if ((this.isMouseDown || evtName === InternalEvent_default.MOUSE_UP) && this.fireDoubleClick) {
-          this.fireDoubleClick = false;
-          const cell = this.lastTouchCell;
-          this.lastTouchCell = null;
-          this.isMouseDown = false;
-          const valid = cell || (isTouchEvent(me.getEvent()) || isPenEvent(me.getEvent())) && (Client_default.IS_GC || Client_default.IS_SF);
-          if (valid && Math.abs(this.lastTouchX - me.getX()) < this.doubleTapTolerance && Math.abs(this.lastTouchY - me.getY()) < this.doubleTapTolerance) {
-            this.dblClick(me.getEvent(), cell);
-          } else {
-            InternalEvent_default.consume(me.getEvent());
-          }
-          return;
-        }
-      }
-      if (!this.isEventIgnored(evtName, me, sender)) {
-        const state = me.getState();
-        me.state = state ? this.getEventState(state) : null;
-        this.fireEvent(new EventObject_default(InternalEvent_default.FIRE_MOUSE_EVENT, { eventName: evtName, event: me }));
-        if (Client_default.IS_SF || Client_default.IS_GC || me.getEvent().target !== this.getContainer()) {
-          const container = this.getContainer();
-          if (evtName === InternalEvent_default.MOUSE_MOVE && this.isMouseDown && this.isAutoScroll() && !isMultiTouchEvent(me.getEvent())) {
-            this.scrollPointToVisible(me.getGraphX(), me.getGraphY(), this.isAutoExtend());
-          } else if (evtName === InternalEvent_default.MOUSE_UP && this.isIgnoreScrollbars() && this.isTranslateToScrollPosition() && (container.scrollLeft !== 0 || container.scrollTop !== 0)) {
-            const s = this.getView().scale;
-            const tr = this.getView().translate;
-            this.getView().setTranslate(tr.x - container.scrollLeft / s, tr.y - container.scrollTop / s);
-            container.scrollLeft = 0;
-            container.scrollTop = 0;
-          }
-          const mouseListeners = this.mouseListeners;
-          if (!me.getEvent().preventDefault) {
-            me.getEvent().returnValue = true;
-          }
-          for (const l of mouseListeners) {
-            switch (evtName) {
-              case InternalEvent_default.MOUSE_DOWN: {
-                l.mouseDown(sender, me);
-                break;
-              }
-              case InternalEvent_default.MOUSE_MOVE: {
-                l.mouseMove(sender, me);
-                break;
-              }
-              case InternalEvent_default.MOUSE_UP: {
-                l.mouseUp(sender, me);
-                break;
-              }
-            }
-          }
-          if (evtName === InternalEvent_default.MOUSE_UP) {
-            this.click(me);
-          }
-        }
-        if ((isTouchEvent(me.getEvent()) || isPenEvent(me.getEvent())) && evtName === InternalEvent_default.MOUSE_DOWN && this.tapAndHoldEnabled && !this.tapAndHoldInProgress) {
-          this.tapAndHoldInProgress = true;
-          this.initialTouchX = me.getGraphX();
-          this.initialTouchY = me.getGraphY();
-          const handler = () => {
-            if (this.tapAndHoldValid) {
-              this.tapAndHold(me);
-            }
-            this.tapAndHoldInProgress = false;
-            this.tapAndHoldValid = false;
-          };
-          if (this.tapAndHoldThread) {
-            window.clearTimeout(this.tapAndHoldThread);
-          }
-          this.tapAndHoldThread = window.setTimeout(handler, this.tapAndHoldDelay);
-          this.tapAndHoldValid = true;
-        } else if (evtName === InternalEvent_default.MOUSE_UP) {
-          this.tapAndHoldInProgress = false;
-          this.tapAndHoldValid = false;
-        } else if (this.tapAndHoldValid) {
-          this.tapAndHoldValid = Math.abs(this.initialTouchX - me.getGraphX()) < this.tolerance && Math.abs(this.initialTouchY - me.getGraphY()) < this.tolerance;
-        }
-        const cellEditorHandler = this.getPlugin("CellEditorHandler");
-        if (evtName === InternalEvent_default.MOUSE_DOWN && this.isEditing() && !cellEditorHandler?.isEventSource(me.getEvent())) {
-          this.stopEditing(!this.isInvokesStopCellEditing());
-        }
-        this.consumeMouseEvent(evtName, me, sender);
-      }
-    },
-    consumeMouseEvent(evtName, me, sender) {
-      if (evtName === InternalEvent_default.MOUSE_DOWN && isTouchEvent(me.getEvent())) {
-        me.consume(false);
-      }
-    },
-    fireGestureEvent(evt, cell = null) {
-      this.lastTouchTime = 0;
-      this.fireEvent(new EventObject_default(InternalEvent_default.GESTURE, { event: evt, cell }));
-    },
-    sizeDidChange() {
-      const bounds = this.getGraphBounds();
-      const border = this.getBorder();
-      let width = Math.max(0, bounds.x) + bounds.width + 2 * border;
-      let height = Math.max(0, bounds.y) + bounds.height + 2 * border;
-      const minimumContainerSize = this.getMinimumContainerSize();
-      if (minimumContainerSize) {
-        width = Math.max(width, minimumContainerSize.width);
-        height = Math.max(height, minimumContainerSize.height);
-      }
-      if (this.isResizeContainer()) {
-        this.doResizeContainer(width, height);
-      }
-      if (this.isPreferPageSize() || this.isPageVisible()) {
-        const size = this.getPreferredPageSize(bounds, Math.max(1, width), Math.max(1, height));
-        width = size.width * this.getView().scale;
-        height = size.height * this.getView().scale;
-      }
-      const minimumGraphSize = this.getMinimumGraphSize();
-      if (minimumGraphSize) {
-        width = Math.max(width, minimumGraphSize.width * this.getView().scale);
-        height = Math.max(height, minimumGraphSize.height * this.getView().scale);
-      }
-      width = Math.ceil(width);
-      height = Math.ceil(height);
-      const root = this.getView().getDrawPane().ownerSVGElement;
-      if (root) {
-        root.style.minWidth = `${Math.max(1, width)}px`;
-        root.style.minHeight = `${Math.max(1, height)}px`;
-        root.style.width = "100%";
-        root.style.height = "100%";
-      }
-      this.updatePageBreaks(this.isPageBreaksVisible(), width, height);
-      this.fireEvent(new EventObject_default(InternalEvent_default.SIZE, { bounds }));
-    },
-    isCloneEvent(evt) {
-      return isControlDown(evt);
-    },
-    isTransparentClickEvent(evt) {
-      return false;
-    },
-    isToggleEvent(evt) {
-      return Client_default.IS_MAC ? isMetaDown(evt) : isControlDown(evt);
-    },
-    isGridEnabledEvent(evt) {
-      return !isAltDown(evt);
-    },
-    isConstrainedEvent(evt) {
-      return isShiftDown(evt);
-    },
-    isIgnoreTerminalEvent(_evt) {
-      return false;
-    },
-    getPointForEvent(evt, addOffset = true) {
-      const p = convertPoint(this.getContainer(), getClientX(evt), getClientY(evt));
-      const s = this.getView().scale;
-      const tr = this.getView().translate;
-      const off = addOffset ? this.getGridSize() / 2 : 0;
-      p.x = this.snap(p.x / s - tr.x - off);
-      p.y = this.snap(p.y / s - tr.y - off);
-      return p;
-    },
-    isEscapeEnabled() {
-      return this.escapeEnabled;
-    },
-    setEscapeEnabled(value) {
-      this.escapeEnabled = value;
-    },
-    isInvokesStopCellEditing() {
-      return this.invokesStopCellEditing;
-    },
-    setInvokesStopCellEditing(value) {
-      this.invokesStopCellEditing = value;
-    },
-    isEnterStopsCellEditing() {
-      return this.enterStopsCellEditing;
-    },
-    setEnterStopsCellEditing(value) {
-      this.enterStopsCellEditing = value;
-    },
-    getCursorForMouseEvent(me) {
-      const cell = me.getCell();
-      return cell ? this.getCursorForCell(cell) : null;
-    }
-  };
-
-  // node_modules/@maxgraph/core/lib/esm/internal/i18n-utils.js
-  function isI18nEnabled() {
-    return GlobalConfig.i18n.isEnabled();
-  }
-  function translate(key, params, defaultValue) {
-    return GlobalConfig.i18n.get(key, params, defaultValue);
-  }
-
-  // node_modules/@maxgraph/core/lib/esm/view/mixin/FoldingMixin.js
-  var FoldingMixin = {
-    collapseExpandResource: isI18nEnabled() ? "collapse-expand" : "",
-    getCollapseExpandResource() {
-      return this.collapseExpandResource;
-    },
-    isFoldingEnabled() {
-      return this.options.foldingEnabled;
-    },
-    getFoldableCells(cells, collapse = false) {
-      return this.getDataModel().filterCells(cells, (cell) => {
-        return this.isCellFoldable(cell, collapse);
-      });
-    },
-    isCellFoldable(cell, _collapse) {
-      return cell.getChildCount() > 0 && (this.getCurrentCellStyle(cell).foldable ?? true);
-    },
-    getFoldingImage(state) {
-      if (state != null && this.isFoldingEnabled() && !state.cell.isEdge()) {
-        const tmp = state.cell.isCollapsed();
-        if (this.isCellFoldable(state.cell, !tmp)) {
-          return tmp ? this.options.collapsedImage : this.options.expandedImage;
-        }
-      }
-      return null;
-    },
-    foldCells(collapse = false, recurse = false, cells = null, checkFoldable = false, _evt = null) {
-      if (cells == null) {
-        cells = this.getFoldableCells(this.getSelectionCells(), collapse);
-      }
-      this.stopEditing(false);
-      this.batchUpdate(() => {
-        this.cellsFolded(cells, collapse, recurse, checkFoldable);
-        this.fireEvent(new EventObject_default(InternalEvent_default.FOLD_CELLS, "collapse", collapse, "recurse", recurse, "cells", cells));
-      });
-      return cells;
-    },
-    cellsFolded(cells = null, collapse = false, recurse = false, checkFoldable = false) {
-      if (cells != null && cells.length > 0) {
-        this.batchUpdate(() => {
-          for (const cell of cells) {
-            if ((!checkFoldable || this.isCellFoldable(cell, collapse)) && collapse !== cell.isCollapsed()) {
-              this.getDataModel().setCollapsed(cell, collapse);
-              this.swapBounds(cell, collapse);
-              if (this.isExtendParent(cell)) {
-                this.extendParent(cell);
-              }
-              if (recurse) {
-                const children = cell.getChildren();
-                this.cellsFolded(children, collapse, recurse);
-              }
-              this.constrainChild(cell);
-            }
-          }
-          this.fireEvent(new EventObject_default(InternalEvent_default.CELLS_FOLDED, { cells, collapse, recurse }));
-        });
-      }
-    },
-    swapBounds(cell, willCollapse = false) {
-      let geo = cell.getGeometry();
-      if (geo != null) {
-        geo = geo.clone();
-        this.updateAlternateBounds(cell, geo, willCollapse);
-        geo.swap();
-        this.getDataModel().setGeometry(cell, geo);
-      }
-    },
-    updateAlternateBounds(cell = null, geo = null, _willCollapse = false) {
-      if (cell != null && geo != null) {
-        const style = this.getCurrentCellStyle(cell);
-        if (geo.alternateBounds == null) {
-          let bounds = geo;
-          if (this.options.collapseToPreferredSize) {
-            const tmp = this.getPreferredSizeForCell(cell);
-            if (tmp != null) {
-              bounds = tmp;
-              const startSize = style.startSize ?? 0;
-              if (startSize > 0) {
-                bounds.height = Math.max(bounds.height, startSize);
-              }
-            }
-          }
-          geo.alternateBounds = new Rectangle_default(0, 0, bounds.width, bounds.height);
-        }
-        if (geo.alternateBounds != null) {
-          geo.alternateBounds.x = geo.x;
-          geo.alternateBounds.y = geo.y;
-          const alpha = toRadians(style.rotation || 0);
-          if (alpha !== 0) {
-            const dx = geo.alternateBounds.getCenterX() - geo.getCenterX();
-            const dy = geo.alternateBounds.getCenterY() - geo.getCenterY();
-            const cos = Math.cos(alpha);
-            const sin = Math.sin(alpha);
-            const dx2 = cos * dx - sin * dy;
-            const dy2 = sin * dx + cos * dy;
-            geo.alternateBounds.x += dx2 - dx;
-            geo.alternateBounds.y += dy2 - dy;
-          }
-        }
-      }
-    }
-  };
-
-  // node_modules/@maxgraph/core/lib/esm/view/mixin/GroupingMixin.js
-  var GroupingMixin = {
-    groupCells(group, border = 0, cells) {
-      if (!cells)
-        cells = sortCells(this.getSelectionCells(), true);
-      if (!cells)
-        cells = this.getCellsForGroup(cells);
-      if (group == null) {
-        group = this.createGroupCell(cells);
-      }
-      const bounds = this.getBoundsForGroup(group, cells, border);
-      if (cells.length > 1 && bounds != null) {
-        let parent = group.getParent();
-        if (parent == null) {
-          parent = cells[0].getParent();
-        }
-        this.batchUpdate(() => {
-          if (group.getGeometry() == null) {
-            this.getDataModel().setGeometry(group, new Geometry_default());
-          }
-          let index = parent.getChildCount();
-          this.cellsAdded([group], parent, index, null, null, false, false, false);
-          index = group.getChildCount();
-          this.cellsAdded(cells, group, index, null, null, false, false, false);
-          this.cellsMoved(cells, -bounds.x, -bounds.y, false, false, false);
-          this.cellsResized([group], [bounds], false);
-          this.fireEvent(new EventObject_default(InternalEvent_default.GROUP_CELLS, { group, border, cells }));
-        });
-      }
-      return group;
-    },
-    getCellsForGroup(cells) {
-      const result = [];
-      if (cells != null && cells.length > 0) {
-        const parent = cells[0].getParent();
-        result.push(cells[0]);
-        for (let i = 1; i < cells.length; i += 1) {
-          if (cells[i].getParent() === parent) {
-            result.push(cells[i]);
-          }
-        }
-      }
-      return result;
-    },
-    getBoundsForGroup(group, children, border) {
-      const result = this.getBoundingBoxFromGeometry(children, true);
-      if (result != null) {
-        if (this.isSwimlane(group)) {
-          const size = this.getStartSize(group);
-          result.x -= size.width;
-          result.y -= size.height;
-          result.width += size.width;
-          result.height += size.height;
-        }
-        if (border != null) {
-          result.x -= border;
-          result.y -= border;
-          result.width += 2 * border;
-          result.height += 2 * border;
-        }
-      }
-      return result;
-    },
-    createGroupCell(cells) {
-      const group = new Cell_default("");
-      group.setVertex(true);
-      group.setConnectable(false);
-      return group;
-    },
-    ungroupCells(cells) {
-      let result = [];
-      if (cells == null) {
-        cells = this.getCellsForUngroup();
-      }
-      if (cells != null && cells.length > 0) {
-        this.batchUpdate(() => {
-          const _cells = cells;
-          for (const cell of _cells) {
-            let children = cell.getChildren();
-            if (children != null && children.length > 0) {
-              children = children.slice();
-              const parent = cell.getParent();
-              const index = parent.getChildCount();
-              this.cellsAdded(children, parent, index, null, null, true);
-              result = result.concat(children);
-              for (const child of children) {
-                const state = this.getView().getState(child);
-                let geo = child.getGeometry();
-                if (state != null && geo != null && geo.relative) {
-                  geo = geo.clone();
-                  geo.x = state.origin.x;
-                  geo.y = state.origin.y;
-                  geo.relative = false;
-                  this.getDataModel().setGeometry(child, geo);
-                }
-              }
-            }
-          }
-          this.removeCellsAfterUngroup(_cells);
-          this.fireEvent(new EventObject_default(InternalEvent_default.UNGROUP_CELLS, { cells }));
-        });
-      }
-      return result;
-    },
-    getCellsForUngroup() {
-      return this.getSelectionCells().filter((cell) => cell.isVertex() && cell.getChildCount() > 0);
-    },
-    removeCellsAfterUngroup(cells) {
-      this.cellsRemoved(this.addAllEdges(cells));
-    },
-    removeCellsFromParent(cells) {
-      if (cells == null) {
-        cells = this.getSelectionCells();
-      }
-      this.batchUpdate(() => {
-        const parent = this.getDefaultParent();
-        const index = parent.getChildCount();
-        this.cellsAdded(cells, parent, index, null, null, true);
-        this.fireEvent(new EventObject_default(InternalEvent_default.REMOVE_CELLS_FROM_PARENT, { cells }));
-      });
-      return cells;
-    },
-    updateGroupBounds(cells, border = 0, moveGroup = false, topBorder = 0, rightBorder = 0, bottomBorder = 0, leftBorder = 0) {
-      if (cells == null) {
-        cells = this.getSelectionCells();
-      }
-      border = border != null ? border : 0;
-      moveGroup = moveGroup != null ? moveGroup : false;
-      topBorder = topBorder != null ? topBorder : 0;
-      rightBorder = rightBorder != null ? rightBorder : 0;
-      bottomBorder = bottomBorder != null ? bottomBorder : 0;
-      leftBorder = leftBorder != null ? leftBorder : 0;
-      this.batchUpdate(() => {
-        for (let i = cells.length - 1; i >= 0; i--) {
-          let geo = cells[i].getGeometry();
-          if (geo == null) {
-            continue;
-          }
-          const children = this.getChildCells(cells[i]);
-          if (children != null && children.length > 0) {
-            const bounds = this.getBoundingBoxFromGeometry(children, true);
-            if (bounds != null && bounds.width > 0 && bounds.height > 0) {
-              const size = this.isSwimlane(cells[i]) ? this.getActualStartSize(cells[i], true) : new Rectangle_default();
-              geo = geo.clone();
-              if (moveGroup) {
-                geo.x = Math.round(geo.x + bounds.x - border - size.x - leftBorder);
-                geo.y = Math.round(geo.y + bounds.y - border - size.y - topBorder);
-              }
-              geo.width = Math.round(bounds.width + 2 * border + size.x + leftBorder + rightBorder + size.width);
-              geo.height = Math.round(bounds.height + 2 * border + size.y + topBorder + bottomBorder + size.height);
-              this.getDataModel().setGeometry(cells[i], geo);
-              this.moveCells(children, border + size.x - bounds.x + leftBorder, border + size.y - bounds.y + topBorder);
-            }
-          }
-        }
-      });
-      return cells;
-    },
-    /*****************************************************************************
-     * Group: Drilldown
-     *****************************************************************************/
-    enterGroup(cell) {
-      cell = cell || this.getSelectionCell();
-      if (cell != null && this.isValidRoot(cell)) {
-        this.getView().setCurrentRoot(cell);
-        this.clearSelection();
-      }
-    },
-    exitGroup() {
-      const root = this.getDataModel().getRoot();
-      const current = this.getCurrentRoot();
-      if (current != null) {
-        let next = current.getParent();
-        while (next !== root && !this.isValidRoot(next) && next.getParent() !== root) {
-          next = next.getParent();
-        }
-        if (next === root || next.getParent() === root) {
-          this.getView().setCurrentRoot(null);
-        } else {
-          this.getView().setCurrentRoot(next);
-        }
-        const state = this.getView().getState(current);
-        if (state != null) {
-          this.setSelectionCell(current);
-        }
-      }
-    }
-  };
-
-  // node_modules/@maxgraph/core/lib/esm/view/mixin/LabelMixin.js
-  var LabelMixin = {
-    getLabel(cell) {
-      let result = "";
-      if (this.isLabelsVisible() && cell) {
-        const style = this.getCurrentCellStyle(cell);
-        if (!(style.noLabel ?? false)) {
-          result = this.convertValueToString(cell);
-        }
-      }
-      return result;
-    },
-    isHtmlLabel(_cell) {
-      return this.isHtmlLabels();
-    },
-    labelsVisible: true,
-    isLabelsVisible() {
-      return this.labelsVisible;
-    },
-    htmlLabels: false,
-    isHtmlLabels() {
-      return this.htmlLabels;
-    },
-    setHtmlLabels(value) {
-      this.htmlLabels = value;
-    },
-    isWrapping(cell) {
-      return this.getCurrentCellStyle(cell).whiteSpace === "wrap";
-    },
-    isLabelClipped(cell) {
-      return this.getCurrentCellStyle(cell).overflow === "hidden";
-    },
-    isLabelMovable(cell) {
-      return !this.isCellLocked(cell) && (cell.isEdge() && this.isEdgeLabelsMovable() || cell.isVertex() && this.isVertexLabelsMovable());
-    }
-  };
-
-  // node_modules/@maxgraph/core/lib/esm/view/mixin/OrderMixin.js
-  var OrderMixin = {
-    orderCells(back = false, cells) {
-      if (!cells)
-        cells = this.getSelectionCells();
-      if (!cells) {
-        cells = sortCells(this.getSelectionCells(), true);
-      }
-      this.batchUpdate(() => {
-        this.cellsOrdered(cells, back);
-        const event = new EventObject_default(InternalEvent_default.ORDER_CELLS, "back", back, "cells", cells);
-        this.fireEvent(event);
-      });
-      return cells;
-    },
-    cellsOrdered(cells, back = false) {
-      this.batchUpdate(() => {
-        for (let i = 0; i < cells.length; i += 1) {
-          const parent = cells[i].getParent();
-          if (back) {
-            this.getDataModel().add(parent, cells[i], i);
-          } else {
-            this.getDataModel().add(parent, cells[i], parent ? parent.getChildCount() - 1 : 0);
-          }
-        }
-        this.fireEvent(new EventObject_default(InternalEvent_default.CELLS_ORDERED, { back, cells }));
-      });
-    }
-  };
-
-  // node_modules/@maxgraph/core/lib/esm/view/cell/CellOverlay.js
-  var CellOverlay = class extends EventSource_default {
-    /**
-     * Constructs a new overlay using the given image and tooltip.
-     *
-     * @param image {@link ImageBox} that represents the icon to be displayed.
-     * @param tooltip Optional string that specifies the tooltip.
-     * @param align Optional horizontal alignment for the overlay. Possible values are 'left', 'center' and 'right' (default).
-     * @param verticalAlign Vertical alignment for the overlay. Possible values are 'top', 'middle' and 'bottom' (default).
-     * @param offset Optional offset for positioning the overlay relative to its alignment. Scaled according to the current graph scale. Default is `new Point()`.
-     * @param cursor Optional CSS cursor for the overlay. Default is `'help'`.
-     */
-    constructor(image, tooltip = null, align = "right", verticalAlign = "bottom", offset = new Point_default(), cursor = "help") {
-      super();
-      this.align = "right";
-      this.verticalAlign = "bottom";
-      this.offset = new Point_default();
-      this.cursor = "help";
-      this.defaultOverlap = 0.5;
-      this.image = image;
-      this.tooltip = tooltip;
-      this.align = align;
-      this.verticalAlign = verticalAlign;
-      this.offset = offset;
-      this.cursor = cursor;
-    }
-    /**
-     * Returns the bounds of the overlay for the given {@link CellState} as an {@link Rectangle}.
-     * This should be overridden when using multiple overlays per cell so that the overlays do not overlap.
-     *
-     * The following example will place the overlay along an edge (where x=[-1..1] from the start to the end of the edge
-     * and y is the orthogonal offset in px).
-     *
-     * ```javascript
-     * const overlayBounds = overlay.getBounds;
-     * overlay.getBounds = function(state) {
-     *   const bounds = overlayBounds.call(this, state);
-     *
-     *   if (state.view.graph.getDataModel().isEdge(state.cell)) {
-     *     const pt = state.view.getPoint(state, {x: 0, y: 0, relative: true});
-     *
-     *     bounds.x = pt.x - bounds.width / 2;
-     *     bounds.y = pt.y - bounds.height / 2;
-     *   }
-     *
-     *   return bounds;
-     * };
-     * ```
-     *
-     * @param state {@link CellState} that represents the current state of the associated cell.
-     */
-    getBounds(state) {
-      const isEdge = state.cell.isEdge();
-      const s = state.view.scale;
-      let pt;
-      const image = this.image;
-      const w = image.width;
-      const h = image.height;
-      if (isEdge) {
-        const pts = state.absolutePoints;
-        if (pts.length % 2 === 1) {
-          pt = pts[Math.floor(pts.length / 2)];
-        } else {
-          const idx = pts.length / 2;
-          const p0 = pts[idx - 1];
-          const p1 = pts[idx];
-          pt = new Point_default(p0.x + (p1.x - p0.x) / 2, p0.y + (p1.y - p0.y) / 2);
-        }
-      } else {
-        pt = new Point_default();
-        switch (this.align) {
-          case "left": {
-            pt.x = state.x;
-            break;
-          }
-          case "center": {
-            pt.x = state.x + state.width / 2;
-            break;
-          }
-          case "right": {
-            pt.x = state.x + state.width;
-            break;
-          }
-          default: {
-            throw new Error();
-          }
-        }
-        switch (this.verticalAlign) {
-          case "top": {
-            pt.y = state.y;
-            break;
-          }
-          case "middle": {
-            pt.y = state.y + state.height / 2;
-            break;
-          }
-          case "bottom": {
-            pt.y = state.y + state.height;
-            break;
-          }
-          default: {
-            throw new Error();
-          }
-        }
-      }
-      return new Rectangle_default(Math.round(pt.x - (w * this.defaultOverlap - this.offset.x) * s), Math.round(pt.y - (h * this.defaultOverlap - this.offset.y) * s), w * s, h * s);
-    }
-    /**
-     * Returns the textual representation of the overlay to be used as the tooltip.
-     *
-     * This implementation returns {@link tooltip}.
-     */
-    toString() {
-      return this.tooltip;
-    }
-  };
-  var CellOverlay_default = CellOverlay;
-
-  // node_modules/@maxgraph/core/lib/esm/view/mixin/OverlaysMixin.js
-  var OverlaysMixin = {
-    addCellOverlay(cell, overlay) {
-      cell.overlays.push(overlay);
-      const state = this.getView().getState(cell);
-      if (state) {
-        this.getCellRenderer().redraw(state);
-      }
-      this.fireEvent(new EventObject_default(InternalEvent_default.ADD_OVERLAY, { cell, overlay }));
-      return overlay;
-    },
-    getCellOverlays(cell) {
-      return cell.overlays;
-    },
-    removeCellOverlay(cell, overlay = null) {
-      if (!overlay) {
-        this.removeCellOverlays(cell);
-      } else {
-        const index = cell.overlays.indexOf(overlay);
-        if (index >= 0) {
-          cell.overlays.splice(index, 1);
-          const state = this.getView().getState(cell);
-          if (state) {
-            this.getCellRenderer().redraw(state);
-          }
-          this.fireEvent(new EventObject_default(InternalEvent_default.REMOVE_OVERLAY, { cell, overlay }));
-        } else {
-          overlay = null;
-        }
-      }
-      return overlay;
-    },
-    removeCellOverlays(cell) {
-      const { overlays } = cell;
-      cell.overlays = [];
-      const state = this.getView().getState(cell);
-      if (state) {
-        this.getCellRenderer().redraw(state);
-      }
-      for (const overlay of overlays) {
-        this.fireEvent(new EventObject_default(InternalEvent_default.REMOVE_OVERLAY, "cell", cell, "overlay", overlay));
-      }
-      return overlays;
-    },
-    clearCellOverlays(cell = null) {
-      cell = cell ?? this.getDataModel().getRoot();
-      if (!cell)
-        return;
-      this.removeCellOverlays(cell);
-      const childCount = cell.getChildCount();
-      for (let i = 0; i < childCount; i += 1) {
-        const child = cell.getChildAt(i);
-        this.clearCellOverlays(child);
-      }
-    },
-    setCellWarning(cell, warning = null, img, isSelect = false) {
-      img = img ?? this.getWarningImage();
-      if (warning && warning.length > 0) {
-        const overlay = new CellOverlay_default(img, `<font color=red>${warning}</font>`);
-        if (isSelect) {
-          overlay.addListener(InternalEvent_default.CLICK, (sender, evt) => {
-            if (this.isEnabled()) {
-              this.setSelectionCell(cell);
-            }
-          });
-        }
-        return this.addCellOverlay(cell, overlay);
-      }
-      this.removeCellOverlays(cell);
-      return null;
     }
   };
 
@@ -11636,6 +10608,1078 @@
     }
   };
   var Shape_default = Shape;
+
+  // node_modules/@maxgraph/core/lib/esm/view/shape/node/RectangleShape.js
+  var RectangleShape = class extends Shape_default {
+    constructor(bounds, fill, stroke, strokeWidth = 1) {
+      super();
+      this.bounds = bounds;
+      this.fill = fill;
+      this.stroke = stroke;
+      this.strokeWidth = strokeWidth;
+    }
+    /**
+     * Returns true for non-rounded, non-rotated shapes with no glass gradient.
+     */
+    isHtmlAllowed() {
+      let events = true;
+      if (this.style && this.style.pointerEvents != null) {
+        events = this.style.pointerEvents;
+      }
+      return !this.isRounded && !this.glass && this.rotation === 0 && (events || this.fill !== NONE);
+    }
+    /**
+     * Generic background painting implementation.
+     */
+    paintBackground(c, x, y, w, h) {
+      let events = true;
+      if (this.style && this.style.pointerEvents != null) {
+        events = this.style.pointerEvents;
+      }
+      if (events || this.fill !== NONE || this.stroke !== NONE) {
+        if (!events && this.fill === NONE) {
+          c.pointerEvents = false;
+        }
+        if (this.isRounded) {
+          const r = this.getArcSize(w, h);
+          c.roundrect(x, y, w, h, r, r);
+        } else {
+          c.rect(x, y, w, h);
+        }
+        c.fillAndStroke();
+      }
+    }
+    /**
+     * Adds roundable support.
+     */
+    isRoundable(c, x, y, w, h) {
+      return true;
+    }
+    /**
+     * Generic background painting implementation.
+     */
+    paintForeground(c, x, y, w, h) {
+      if (this.glass && !this.outline && this.fill !== NONE) {
+        this.paintGlassEffect(c, x, y, w, h, this.getArcSize(w + this.strokeWidth, h + this.strokeWidth));
+      }
+    }
+  };
+  var RectangleShape_default = RectangleShape;
+
+  // node_modules/@maxgraph/core/lib/esm/view/mixin/EventsMixin.js
+  var EventsMixin = {
+    // TODO: Document me!
+    lastTouchEvent: null,
+    doubleClickCounter: 0,
+    lastTouchCell: null,
+    fireDoubleClick: null,
+    tapAndHoldThread: null,
+    lastMouseX: null,
+    lastMouseY: null,
+    isMouseTrigger: null,
+    ignoreMouseEvents: null,
+    mouseMoveRedirect: null,
+    mouseUpRedirect: null,
+    lastEvent: null,
+    // FIXME: Check if this can be more specific - DOM events or mxEventObjects!
+    escapeEnabled: true,
+    invokesStopCellEditing: true,
+    enterStopsCellEditing: false,
+    isMouseDown: false,
+    nativeDblClickEnabled: true,
+    doubleTapEnabled: true,
+    doubleTapTimeout: 500,
+    doubleTapTolerance: 25,
+    lastTouchX: 0,
+    lastTouchY: 0,
+    lastTouchTime: 0,
+    tapAndHoldEnabled: true,
+    tapAndHoldDelay: 500,
+    tapAndHoldInProgress: false,
+    tapAndHoldValid: false,
+    initialTouchX: 0,
+    initialTouchY: 0,
+    tolerance: 4,
+    isNativeDblClickEnabled() {
+      return this.nativeDblClickEnabled;
+    },
+    getEventTolerance() {
+      return this.tolerance;
+    },
+    setEventTolerance(tolerance) {
+      this.tolerance = tolerance;
+    },
+    escape(evt) {
+      this.fireEvent(new EventObject_default(InternalEvent_default.ESCAPE, { event: evt }));
+    },
+    click(me) {
+      const evt = me.getEvent();
+      let cell = me.getCell();
+      const mxe = new EventObject_default(InternalEvent_default.CLICK, { event: evt, cell });
+      if (me.isConsumed()) {
+        mxe.consume();
+      }
+      this.fireEvent(mxe);
+      if (this.isEnabled() && !isConsumed(evt) && !mxe.isConsumed()) {
+        if (cell) {
+          if (this.isTransparentClickEvent(evt)) {
+            let active = false;
+            const tmp = this.getCellAt(me.graphX, me.graphY, null, false, false, (state) => {
+              const selected = this.isCellSelected(state.cell);
+              active = active || selected;
+              return !active || selected || state.cell !== cell && state.cell.isAncestor(cell);
+            });
+            if (tmp) {
+              cell = tmp;
+            }
+          }
+        } else if (this.isSwimlaneSelectionEnabled()) {
+          cell = this.getSwimlaneAt(me.getGraphX(), me.getGraphY());
+          if (cell != null && (!this.isToggleEvent(evt) || !isAltDown(evt))) {
+            let temp = cell;
+            let swimlanes = [];
+            while (temp != null) {
+              temp = temp.getParent();
+              const state = this.getView().getState(temp);
+              if (this.isSwimlane(temp) && state != null) {
+                swimlanes.push(temp);
+              }
+            }
+            if (swimlanes.length > 0) {
+              swimlanes = swimlanes.reverse();
+              swimlanes.splice(0, 0, cell);
+              swimlanes.push(cell);
+              for (let i = 0; i < swimlanes.length - 1; i += 1) {
+                if (this.isCellSelected(swimlanes[i])) {
+                  cell = swimlanes[this.isToggleEvent(evt) ? i : i + 1];
+                }
+              }
+            }
+          }
+        }
+        if (cell) {
+          this.selectCellForEvent(cell, evt);
+        } else if (!this.isToggleEvent(evt)) {
+          this.clearSelection();
+        }
+      }
+      return false;
+    },
+    dblClick(evt, cell = null) {
+      const mxe = new EventObject_default(InternalEvent_default.DOUBLE_CLICK, { event: evt, cell });
+      this.fireEvent(mxe);
+      if (this.isEnabled() && !isConsumed(evt) && !mxe.isConsumed() && cell && this.isCellEditable(cell) && !this.isEditing(cell)) {
+        this.startEditingAtCell(cell, evt);
+        InternalEvent_default.consume(evt);
+      }
+    },
+    tapAndHold(me) {
+      const evt = me.getEvent();
+      const mxe = new EventObject_default(InternalEvent_default.TAP_AND_HOLD, {
+        event: evt,
+        cell: me.getCell()
+      });
+      const panningHandler = this.getPlugin("PanningHandler");
+      const connectionHandler = this.getPlugin("ConnectionHandler");
+      this.fireEvent(mxe);
+      if (mxe.isConsumed()) {
+        panningHandler && (panningHandler.panningTrigger = false);
+      }
+      if (this.isEnabled() && !isConsumed(evt) && !mxe.isConsumed() && connectionHandler && connectionHandler.isEnabled()) {
+        const cell = connectionHandler.marker.getCell(me);
+        if (cell) {
+          const state = this.getView().getState(cell);
+          if (state) {
+            connectionHandler.marker.currentColor = connectionHandler.marker.validColor;
+            connectionHandler.marker.markedState = state;
+            connectionHandler.marker.mark();
+            connectionHandler.first = new Point_default(me.getGraphX(), me.getGraphY());
+            connectionHandler.edgeState = connectionHandler.createEdgeState(me);
+            connectionHandler.previous = state;
+            connectionHandler.fireEvent(new EventObject_default(InternalEvent_default.START, { state: connectionHandler.previous }));
+          }
+        }
+      }
+    },
+    addMouseListener(listener) {
+      this.mouseListeners.push(listener);
+    },
+    removeMouseListener(listener) {
+      for (let i = 0; i < this.mouseListeners.length; i += 1) {
+        if (this.mouseListeners[i] === listener) {
+          this.mouseListeners.splice(i, 1);
+          break;
+        }
+      }
+    },
+    updateMouseEvent(me, evtName) {
+      const pt = convertPoint(this.getContainer(), me.getX(), me.getY());
+      me.graphX = pt.x - this.getPanDx();
+      me.graphY = pt.y - this.getPanDy();
+      if (!me.getCell() && this.isMouseDown && evtName === InternalEvent_default.MOUSE_MOVE) {
+        const isDisplayShifted = !(this.useScrollbarsForPanning && hasScrollbars(this.getContainer()));
+        const searchPoint = isDisplayShifted ? new Point_default(me.graphX, me.graphY) : pt;
+        const cell = this.getCellAt(searchPoint.x, searchPoint.y, null, true, true, (state) => {
+          return !state.shape || state.shape.paintBackground !== RectangleShape_default.prototype.paintBackground || (state.style.pointerEvents ?? true) || !isNullish(state.shape.fill) && state.shape.fill !== NONE;
+        });
+        me.state = cell ? this.getView().getState(cell) : null;
+      }
+      return me;
+    },
+    getStateForTouchEvent(evt) {
+      const x = getClientX(evt);
+      const y = getClientY(evt);
+      const pt = convertPoint(this.getContainer(), x, y);
+      const cell = this.getCellAt(pt.x, pt.y);
+      return cell ? this.getView().getState(cell) : null;
+    },
+    isEventIgnored(evtName, me, sender) {
+      const mouseEvent = isMouseEvent(me.getEvent());
+      let result = false;
+      if (me.getEvent() === this.lastEvent) {
+        result = true;
+      } else {
+        this.lastEvent = me.getEvent();
+      }
+      const eventSource = this.getEventSource();
+      if (eventSource && evtName !== InternalEvent_default.MOUSE_MOVE) {
+        InternalEvent_default.removeGestureListeners(eventSource, null, this.mouseMoveRedirect, this.mouseUpRedirect);
+        this.mouseMoveRedirect = null;
+        this.mouseUpRedirect = null;
+        this.setEventSource(null);
+      } else if (!Client_default.IS_GC && eventSource && me.getSource() !== eventSource) {
+        result = true;
+      } else if (eventSource && Client_default.IS_TOUCH && evtName === InternalEvent_default.MOUSE_DOWN && !mouseEvent && !isPenEvent(me.getEvent())) {
+        this.setEventSource(me.getSource());
+        this.mouseMoveRedirect = (evt) => {
+          this.fireMouseEvent(InternalEvent_default.MOUSE_MOVE, new InternalMouseEvent_default(evt, this.getStateForTouchEvent(evt)));
+        };
+        this.mouseUpRedirect = (evt) => {
+          this.fireMouseEvent(InternalEvent_default.MOUSE_UP, new InternalMouseEvent_default(evt, this.getStateForTouchEvent(evt)));
+        };
+        InternalEvent_default.addGestureListeners(eventSource, null, this.mouseMoveRedirect, this.mouseUpRedirect);
+      }
+      if (this.isSyntheticEventIgnored(evtName, me, sender)) {
+        result = true;
+      }
+      if (!isPopupTrigger(this.lastEvent) && evtName !== InternalEvent_default.MOUSE_MOVE && this.lastEvent.detail === 2) {
+        return true;
+      }
+      if (evtName === InternalEvent_default.MOUSE_UP && this.isMouseDown) {
+        this.isMouseDown = false;
+      } else if (evtName === InternalEvent_default.MOUSE_DOWN && !this.isMouseDown) {
+        this.isMouseDown = true;
+        this.isMouseTrigger = mouseEvent;
+      } else if (!result && ((!Client_default.IS_FF || evtName !== InternalEvent_default.MOUSE_MOVE) && this.isMouseDown && this.isMouseTrigger !== mouseEvent || evtName === InternalEvent_default.MOUSE_DOWN && this.isMouseDown || evtName === InternalEvent_default.MOUSE_UP && !this.isMouseDown)) {
+        result = true;
+      }
+      if (!result && evtName === InternalEvent_default.MOUSE_DOWN) {
+        this.lastMouseX = me.getX();
+        this.lastMouseY = me.getY();
+      }
+      return result;
+    },
+    isSyntheticEventIgnored(evtName, me, sender) {
+      let result = false;
+      const mouseEvent = isMouseEvent(me.getEvent());
+      if (this.ignoreMouseEvents && mouseEvent && evtName !== InternalEvent_default.MOUSE_MOVE) {
+        this.ignoreMouseEvents = evtName !== InternalEvent_default.MOUSE_UP;
+        result = true;
+      } else if (Client_default.IS_FF && !mouseEvent && evtName === InternalEvent_default.MOUSE_UP) {
+        this.ignoreMouseEvents = true;
+      }
+      return result;
+    },
+    isEventSourceIgnored(evtName, me) {
+      const source = me.getSource();
+      if (!source)
+        return true;
+      const name = source.nodeName ? source.nodeName.toLowerCase() : "";
+      const candidate = !isMouseEvent(me.getEvent()) || isLeftMouseButton(me.getEvent());
+      return evtName === InternalEvent_default.MOUSE_DOWN && candidate && (name === "select" || name === "option" || name === "input" && // @ts-ignore type could exist
+      source.type !== "checkbox" && // @ts-ignore type could exist
+      source.type !== "radio" && // @ts-ignore type could exist
+      source.type !== "button" && // @ts-ignore type could exist
+      source.type !== "submit" && // @ts-ignore type could exist
+      source.type !== "file");
+    },
+    getEventState(state) {
+      return state;
+    },
+    fireMouseEvent(evtName, me, sender) {
+      sender = sender ?? this;
+      if (this.isEventSourceIgnored(evtName, me)) {
+        const tooltipHandler = this.getPlugin("TooltipHandler");
+        if (tooltipHandler) {
+          tooltipHandler.hide();
+        }
+        return;
+      }
+      me = this.updateMouseEvent(me, evtName);
+      if (!this.nativeDblClickEnabled && !isPopupTrigger(me.getEvent()) || this.doubleTapEnabled && Client_default.IS_TOUCH && (isTouchEvent(me.getEvent()) || isPenEvent(me.getEvent()))) {
+        const currentTime = (/* @__PURE__ */ new Date()).getTime();
+        if (evtName === InternalEvent_default.MOUSE_DOWN) {
+          if (this.lastTouchEvent && this.lastTouchEvent !== me.getEvent() && currentTime - this.lastTouchTime < this.doubleTapTimeout && Math.abs(this.lastTouchX - me.getX()) < this.doubleTapTolerance && Math.abs(this.lastTouchY - me.getY()) < this.doubleTapTolerance && this.doubleClickCounter < 2) {
+            this.doubleClickCounter += 1;
+            let doubleClickFired = false;
+            if (evtName === InternalEvent_default.MOUSE_UP) {
+              if (me.getCell() === this.lastTouchCell && this.lastTouchCell) {
+                this.lastTouchTime = 0;
+                const cell = this.lastTouchCell;
+                this.lastTouchCell = null;
+                this.dblClick(me.getEvent(), cell);
+                doubleClickFired = true;
+              }
+            } else {
+              this.fireDoubleClick = true;
+              this.lastTouchTime = 0;
+            }
+            if (doubleClickFired) {
+              InternalEvent_default.consume(me.getEvent());
+              return;
+            }
+          } else if (!this.lastTouchEvent || this.lastTouchEvent !== me.getEvent()) {
+            this.lastTouchCell = me.getCell();
+            this.lastTouchX = me.getX();
+            this.lastTouchY = me.getY();
+            this.lastTouchTime = currentTime;
+            this.lastTouchEvent = me.getEvent();
+            this.doubleClickCounter = 0;
+          }
+        } else if ((this.isMouseDown || evtName === InternalEvent_default.MOUSE_UP) && this.fireDoubleClick) {
+          this.fireDoubleClick = false;
+          const cell = this.lastTouchCell;
+          this.lastTouchCell = null;
+          this.isMouseDown = false;
+          const valid = cell || (isTouchEvent(me.getEvent()) || isPenEvent(me.getEvent())) && (Client_default.IS_GC || Client_default.IS_SF);
+          if (valid && Math.abs(this.lastTouchX - me.getX()) < this.doubleTapTolerance && Math.abs(this.lastTouchY - me.getY()) < this.doubleTapTolerance) {
+            this.dblClick(me.getEvent(), cell);
+          } else {
+            InternalEvent_default.consume(me.getEvent());
+          }
+          return;
+        }
+      }
+      if (!this.isEventIgnored(evtName, me, sender)) {
+        const state = me.getState();
+        me.state = state ? this.getEventState(state) : null;
+        this.fireEvent(new EventObject_default(InternalEvent_default.FIRE_MOUSE_EVENT, { eventName: evtName, event: me }));
+        if (Client_default.IS_SF || Client_default.IS_GC || me.getEvent().target !== this.getContainer()) {
+          const container = this.getContainer();
+          if (evtName === InternalEvent_default.MOUSE_MOVE && this.isMouseDown && this.isAutoScroll() && !isMultiTouchEvent(me.getEvent())) {
+            this.scrollPointToVisible(me.getGraphX(), me.getGraphY(), this.isAutoExtend());
+          } else if (evtName === InternalEvent_default.MOUSE_UP && this.isIgnoreScrollbars() && this.isTranslateToScrollPosition() && (container.scrollLeft !== 0 || container.scrollTop !== 0)) {
+            const s = this.getView().scale;
+            const tr = this.getView().translate;
+            this.getView().setTranslate(tr.x - container.scrollLeft / s, tr.y - container.scrollTop / s);
+            container.scrollLeft = 0;
+            container.scrollTop = 0;
+          }
+          const mouseListeners = this.mouseListeners;
+          if (!me.getEvent().preventDefault) {
+            me.getEvent().returnValue = true;
+          }
+          for (const l of mouseListeners) {
+            switch (evtName) {
+              case InternalEvent_default.MOUSE_DOWN: {
+                l.mouseDown(sender, me);
+                break;
+              }
+              case InternalEvent_default.MOUSE_MOVE: {
+                l.mouseMove(sender, me);
+                break;
+              }
+              case InternalEvent_default.MOUSE_UP: {
+                l.mouseUp(sender, me);
+                break;
+              }
+            }
+          }
+          if (evtName === InternalEvent_default.MOUSE_UP) {
+            this.click(me);
+          }
+        }
+        if ((isTouchEvent(me.getEvent()) || isPenEvent(me.getEvent())) && evtName === InternalEvent_default.MOUSE_DOWN && this.tapAndHoldEnabled && !this.tapAndHoldInProgress) {
+          this.tapAndHoldInProgress = true;
+          this.initialTouchX = me.getGraphX();
+          this.initialTouchY = me.getGraphY();
+          const handler = () => {
+            if (this.tapAndHoldValid) {
+              this.tapAndHold(me);
+            }
+            this.tapAndHoldInProgress = false;
+            this.tapAndHoldValid = false;
+          };
+          if (this.tapAndHoldThread) {
+            window.clearTimeout(this.tapAndHoldThread);
+          }
+          this.tapAndHoldThread = window.setTimeout(handler, this.tapAndHoldDelay);
+          this.tapAndHoldValid = true;
+        } else if (evtName === InternalEvent_default.MOUSE_UP) {
+          this.tapAndHoldInProgress = false;
+          this.tapAndHoldValid = false;
+        } else if (this.tapAndHoldValid) {
+          this.tapAndHoldValid = Math.abs(this.initialTouchX - me.getGraphX()) < this.tolerance && Math.abs(this.initialTouchY - me.getGraphY()) < this.tolerance;
+        }
+        const cellEditorHandler = this.getPlugin("CellEditorHandler");
+        if (evtName === InternalEvent_default.MOUSE_DOWN && this.isEditing() && !cellEditorHandler?.isEventSource(me.getEvent())) {
+          this.stopEditing(!this.isInvokesStopCellEditing());
+        }
+        this.consumeMouseEvent(evtName, me, sender);
+      }
+    },
+    consumeMouseEvent(evtName, me, sender) {
+      if (evtName === InternalEvent_default.MOUSE_DOWN && isTouchEvent(me.getEvent())) {
+        me.consume(false);
+      }
+    },
+    fireGestureEvent(evt, cell = null) {
+      this.lastTouchTime = 0;
+      this.fireEvent(new EventObject_default(InternalEvent_default.GESTURE, { event: evt, cell }));
+    },
+    sizeDidChange() {
+      const bounds = this.getGraphBounds();
+      const border = this.getBorder();
+      let width = Math.max(0, bounds.x) + bounds.width + 2 * border;
+      let height = Math.max(0, bounds.y) + bounds.height + 2 * border;
+      const minimumContainerSize = this.getMinimumContainerSize();
+      if (minimumContainerSize) {
+        width = Math.max(width, minimumContainerSize.width);
+        height = Math.max(height, minimumContainerSize.height);
+      }
+      if (this.isResizeContainer()) {
+        this.doResizeContainer(width, height);
+      }
+      if (this.isPreferPageSize() || this.isPageVisible()) {
+        const size = this.getPreferredPageSize(bounds, Math.max(1, width), Math.max(1, height));
+        width = size.width * this.getView().scale;
+        height = size.height * this.getView().scale;
+      }
+      const minimumGraphSize = this.getMinimumGraphSize();
+      if (minimumGraphSize) {
+        width = Math.max(width, minimumGraphSize.width * this.getView().scale);
+        height = Math.max(height, minimumGraphSize.height * this.getView().scale);
+      }
+      width = Math.ceil(width);
+      height = Math.ceil(height);
+      const root = this.getView().getDrawPane().ownerSVGElement;
+      if (root) {
+        root.style.minWidth = `${Math.max(1, width)}px`;
+        root.style.minHeight = `${Math.max(1, height)}px`;
+        root.style.width = "100%";
+        root.style.height = "100%";
+      }
+      this.updatePageBreaks(this.isPageBreaksVisible(), width, height);
+      this.fireEvent(new EventObject_default(InternalEvent_default.SIZE, { bounds }));
+    },
+    isCloneEvent(evt) {
+      return isControlDown(evt);
+    },
+    isTransparentClickEvent(evt) {
+      return false;
+    },
+    isToggleEvent(evt) {
+      return Client_default.IS_MAC ? isMetaDown(evt) : isControlDown(evt);
+    },
+    isGridEnabledEvent(evt) {
+      return !isAltDown(evt);
+    },
+    isConstrainedEvent(evt) {
+      return isShiftDown(evt);
+    },
+    isIgnoreTerminalEvent(_evt) {
+      return false;
+    },
+    getPointForEvent(evt, addOffset = true) {
+      const p = convertPoint(this.getContainer(), getClientX(evt), getClientY(evt));
+      const s = this.getView().scale;
+      const tr = this.getView().translate;
+      const off = addOffset ? this.getGridSize() / 2 : 0;
+      p.x = this.snap(p.x / s - tr.x - off);
+      p.y = this.snap(p.y / s - tr.y - off);
+      return p;
+    },
+    isEscapeEnabled() {
+      return this.escapeEnabled;
+    },
+    setEscapeEnabled(value) {
+      this.escapeEnabled = value;
+    },
+    isInvokesStopCellEditing() {
+      return this.invokesStopCellEditing;
+    },
+    setInvokesStopCellEditing(value) {
+      this.invokesStopCellEditing = value;
+    },
+    isEnterStopsCellEditing() {
+      return this.enterStopsCellEditing;
+    },
+    setEnterStopsCellEditing(value) {
+      this.enterStopsCellEditing = value;
+    },
+    getCursorForMouseEvent(me) {
+      const cell = me.getCell();
+      return cell ? this.getCursorForCell(cell) : null;
+    }
+  };
+
+  // node_modules/@maxgraph/core/lib/esm/internal/i18n-utils.js
+  function isI18nEnabled() {
+    return GlobalConfig.i18n.isEnabled();
+  }
+  function translate(key, params, defaultValue) {
+    return GlobalConfig.i18n.get(key, params, defaultValue);
+  }
+
+  // node_modules/@maxgraph/core/lib/esm/view/mixin/FoldingMixin.js
+  var FoldingMixin = {
+    collapseExpandResource: isI18nEnabled() ? "collapse-expand" : "",
+    getCollapseExpandResource() {
+      return this.collapseExpandResource;
+    },
+    isFoldingEnabled() {
+      return this.options.foldingEnabled;
+    },
+    getFoldableCells(cells, collapse = false) {
+      return this.getDataModel().filterCells(cells, (cell) => {
+        return this.isCellFoldable(cell, collapse);
+      });
+    },
+    isCellFoldable(cell, _collapse) {
+      return cell.getChildCount() > 0 && (this.getCurrentCellStyle(cell).foldable ?? true);
+    },
+    getFoldingImage(state) {
+      if (state != null && this.isFoldingEnabled() && !state.cell.isEdge()) {
+        const tmp = state.cell.isCollapsed();
+        if (this.isCellFoldable(state.cell, !tmp)) {
+          return tmp ? this.options.collapsedImage : this.options.expandedImage;
+        }
+      }
+      return null;
+    },
+    foldCells(collapse = false, recurse = false, cells = null, checkFoldable = false, _evt = null) {
+      if (cells == null) {
+        cells = this.getFoldableCells(this.getSelectionCells(), collapse);
+      }
+      this.stopEditing(false);
+      this.batchUpdate(() => {
+        this.cellsFolded(cells, collapse, recurse, checkFoldable);
+        this.fireEvent(new EventObject_default(InternalEvent_default.FOLD_CELLS, "collapse", collapse, "recurse", recurse, "cells", cells));
+      });
+      return cells;
+    },
+    cellsFolded(cells = null, collapse = false, recurse = false, checkFoldable = false) {
+      if (cells != null && cells.length > 0) {
+        this.batchUpdate(() => {
+          for (const cell of cells) {
+            if ((!checkFoldable || this.isCellFoldable(cell, collapse)) && collapse !== cell.isCollapsed()) {
+              this.getDataModel().setCollapsed(cell, collapse);
+              this.swapBounds(cell, collapse);
+              if (this.isExtendParent(cell)) {
+                this.extendParent(cell);
+              }
+              if (recurse) {
+                const children = cell.getChildren();
+                this.cellsFolded(children, collapse, recurse);
+              }
+              this.constrainChild(cell);
+            }
+          }
+          this.fireEvent(new EventObject_default(InternalEvent_default.CELLS_FOLDED, { cells, collapse, recurse }));
+        });
+      }
+    },
+    swapBounds(cell, willCollapse = false) {
+      let geo = cell.getGeometry();
+      if (geo != null) {
+        geo = geo.clone();
+        this.updateAlternateBounds(cell, geo, willCollapse);
+        geo.swap();
+        this.getDataModel().setGeometry(cell, geo);
+      }
+    },
+    updateAlternateBounds(cell = null, geo = null, _willCollapse = false) {
+      if (cell != null && geo != null) {
+        const style = this.getCurrentCellStyle(cell);
+        if (geo.alternateBounds == null) {
+          let bounds = geo;
+          if (this.options.collapseToPreferredSize) {
+            const tmp = this.getPreferredSizeForCell(cell);
+            if (tmp != null) {
+              bounds = tmp;
+              const startSize = style.startSize ?? 0;
+              if (startSize > 0) {
+                bounds.height = Math.max(bounds.height, startSize);
+              }
+            }
+          }
+          geo.alternateBounds = new Rectangle_default(0, 0, bounds.width, bounds.height);
+        }
+        if (geo.alternateBounds != null) {
+          geo.alternateBounds.x = geo.x;
+          geo.alternateBounds.y = geo.y;
+          const alpha = toRadians(style.rotation || 0);
+          if (alpha !== 0) {
+            const dx = geo.alternateBounds.getCenterX() - geo.getCenterX();
+            const dy = geo.alternateBounds.getCenterY() - geo.getCenterY();
+            const cos = Math.cos(alpha);
+            const sin = Math.sin(alpha);
+            const dx2 = cos * dx - sin * dy;
+            const dy2 = sin * dx + cos * dy;
+            geo.alternateBounds.x += dx2 - dx;
+            geo.alternateBounds.y += dy2 - dy;
+          }
+        }
+      }
+    }
+  };
+
+  // node_modules/@maxgraph/core/lib/esm/view/mixin/GroupingMixin.js
+  var GroupingMixin = {
+    groupCells(group, border = 0, cells) {
+      if (!cells)
+        cells = sortCells(this.getSelectionCells(), true);
+      if (!cells)
+        cells = this.getCellsForGroup(cells);
+      if (group == null) {
+        group = this.createGroupCell(cells);
+      }
+      const bounds = this.getBoundsForGroup(group, cells, border);
+      if (cells.length > 1 && bounds != null) {
+        let parent = group.getParent();
+        if (parent == null) {
+          parent = cells[0].getParent();
+        }
+        this.batchUpdate(() => {
+          if (group.getGeometry() == null) {
+            this.getDataModel().setGeometry(group, new Geometry_default());
+          }
+          let index = parent.getChildCount();
+          this.cellsAdded([group], parent, index, null, null, false, false, false);
+          index = group.getChildCount();
+          this.cellsAdded(cells, group, index, null, null, false, false, false);
+          this.cellsMoved(cells, -bounds.x, -bounds.y, false, false, false);
+          this.cellsResized([group], [bounds], false);
+          this.fireEvent(new EventObject_default(InternalEvent_default.GROUP_CELLS, { group, border, cells }));
+        });
+      }
+      return group;
+    },
+    getCellsForGroup(cells) {
+      const result = [];
+      if (cells != null && cells.length > 0) {
+        const parent = cells[0].getParent();
+        result.push(cells[0]);
+        for (let i = 1; i < cells.length; i += 1) {
+          if (cells[i].getParent() === parent) {
+            result.push(cells[i]);
+          }
+        }
+      }
+      return result;
+    },
+    getBoundsForGroup(group, children, border) {
+      const result = this.getBoundingBoxFromGeometry(children, true);
+      if (result != null) {
+        if (this.isSwimlane(group)) {
+          const size = this.getStartSize(group);
+          result.x -= size.width;
+          result.y -= size.height;
+          result.width += size.width;
+          result.height += size.height;
+        }
+        if (border != null) {
+          result.x -= border;
+          result.y -= border;
+          result.width += 2 * border;
+          result.height += 2 * border;
+        }
+      }
+      return result;
+    },
+    createGroupCell(cells) {
+      const group = new Cell_default("");
+      group.setVertex(true);
+      group.setConnectable(false);
+      return group;
+    },
+    ungroupCells(cells) {
+      let result = [];
+      if (cells == null) {
+        cells = this.getCellsForUngroup();
+      }
+      if (cells != null && cells.length > 0) {
+        this.batchUpdate(() => {
+          const _cells = cells;
+          for (const cell of _cells) {
+            let children = cell.getChildren();
+            if (children != null && children.length > 0) {
+              children = children.slice();
+              const parent = cell.getParent();
+              const index = parent.getChildCount();
+              this.cellsAdded(children, parent, index, null, null, true);
+              result = result.concat(children);
+              for (const child of children) {
+                const state = this.getView().getState(child);
+                let geo = child.getGeometry();
+                if (state != null && geo != null && geo.relative) {
+                  geo = geo.clone();
+                  geo.x = state.origin.x;
+                  geo.y = state.origin.y;
+                  geo.relative = false;
+                  this.getDataModel().setGeometry(child, geo);
+                }
+              }
+            }
+          }
+          this.removeCellsAfterUngroup(_cells);
+          this.fireEvent(new EventObject_default(InternalEvent_default.UNGROUP_CELLS, { cells }));
+        });
+      }
+      return result;
+    },
+    getCellsForUngroup() {
+      return this.getSelectionCells().filter((cell) => cell.isVertex() && cell.getChildCount() > 0);
+    },
+    removeCellsAfterUngroup(cells) {
+      this.cellsRemoved(this.addAllEdges(cells));
+    },
+    removeCellsFromParent(cells) {
+      if (cells == null) {
+        cells = this.getSelectionCells();
+      }
+      this.batchUpdate(() => {
+        const parent = this.getDefaultParent();
+        const index = parent.getChildCount();
+        this.cellsAdded(cells, parent, index, null, null, true);
+        this.fireEvent(new EventObject_default(InternalEvent_default.REMOVE_CELLS_FROM_PARENT, { cells }));
+      });
+      return cells;
+    },
+    updateGroupBounds(cells, border = 0, moveGroup = false, topBorder = 0, rightBorder = 0, bottomBorder = 0, leftBorder = 0) {
+      if (cells == null) {
+        cells = this.getSelectionCells();
+      }
+      border = border != null ? border : 0;
+      moveGroup = moveGroup != null ? moveGroup : false;
+      topBorder = topBorder != null ? topBorder : 0;
+      rightBorder = rightBorder != null ? rightBorder : 0;
+      bottomBorder = bottomBorder != null ? bottomBorder : 0;
+      leftBorder = leftBorder != null ? leftBorder : 0;
+      this.batchUpdate(() => {
+        for (let i = cells.length - 1; i >= 0; i--) {
+          let geo = cells[i].getGeometry();
+          if (geo == null) {
+            continue;
+          }
+          const children = this.getChildCells(cells[i]);
+          if (children != null && children.length > 0) {
+            const bounds = this.getBoundingBoxFromGeometry(children, true);
+            if (bounds != null && bounds.width > 0 && bounds.height > 0) {
+              const size = this.isSwimlane(cells[i]) ? this.getActualStartSize(cells[i], true) : new Rectangle_default();
+              geo = geo.clone();
+              if (moveGroup) {
+                geo.x = Math.round(geo.x + bounds.x - border - size.x - leftBorder);
+                geo.y = Math.round(geo.y + bounds.y - border - size.y - topBorder);
+              }
+              geo.width = Math.round(bounds.width + 2 * border + size.x + leftBorder + rightBorder + size.width);
+              geo.height = Math.round(bounds.height + 2 * border + size.y + topBorder + bottomBorder + size.height);
+              this.getDataModel().setGeometry(cells[i], geo);
+              this.moveCells(children, border + size.x - bounds.x + leftBorder, border + size.y - bounds.y + topBorder);
+            }
+          }
+        }
+      });
+      return cells;
+    },
+    /*****************************************************************************
+     * Group: Drilldown
+     *****************************************************************************/
+    enterGroup(cell) {
+      cell = cell || this.getSelectionCell();
+      if (cell != null && this.isValidRoot(cell)) {
+        this.getView().setCurrentRoot(cell);
+        this.clearSelection();
+      }
+    },
+    exitGroup() {
+      const root = this.getDataModel().getRoot();
+      const current = this.getCurrentRoot();
+      if (current != null) {
+        let next = current.getParent();
+        while (next !== root && !this.isValidRoot(next) && next.getParent() !== root) {
+          next = next.getParent();
+        }
+        if (next === root || next.getParent() === root) {
+          this.getView().setCurrentRoot(null);
+        } else {
+          this.getView().setCurrentRoot(next);
+        }
+        const state = this.getView().getState(current);
+        if (state != null) {
+          this.setSelectionCell(current);
+        }
+      }
+    }
+  };
+
+  // node_modules/@maxgraph/core/lib/esm/view/mixin/LabelMixin.js
+  var LabelMixin = {
+    getLabel(cell) {
+      let result = "";
+      if (this.isLabelsVisible() && cell) {
+        const style = this.getCurrentCellStyle(cell);
+        if (!(style.noLabel ?? false)) {
+          result = this.convertValueToString(cell);
+        }
+      }
+      return result;
+    },
+    isHtmlLabel(_cell) {
+      return this.isHtmlLabels();
+    },
+    labelsVisible: true,
+    isLabelsVisible() {
+      return this.labelsVisible;
+    },
+    htmlLabels: false,
+    isHtmlLabels() {
+      return this.htmlLabels;
+    },
+    setHtmlLabels(value) {
+      this.htmlLabels = value;
+    },
+    isWrapping(cell) {
+      return this.getCurrentCellStyle(cell).whiteSpace === "wrap";
+    },
+    isLabelClipped(cell) {
+      return this.getCurrentCellStyle(cell).overflow === "hidden";
+    },
+    isLabelMovable(cell) {
+      return !this.isCellLocked(cell) && (cell.isEdge() && this.isEdgeLabelsMovable() || cell.isVertex() && this.isVertexLabelsMovable());
+    }
+  };
+
+  // node_modules/@maxgraph/core/lib/esm/view/mixin/OrderMixin.js
+  var OrderMixin = {
+    orderCells(back = false, cells) {
+      if (!cells)
+        cells = this.getSelectionCells();
+      if (!cells) {
+        cells = sortCells(this.getSelectionCells(), true);
+      }
+      this.batchUpdate(() => {
+        this.cellsOrdered(cells, back);
+        const event = new EventObject_default(InternalEvent_default.ORDER_CELLS, "back", back, "cells", cells);
+        this.fireEvent(event);
+      });
+      return cells;
+    },
+    cellsOrdered(cells, back = false) {
+      this.batchUpdate(() => {
+        for (let i = 0; i < cells.length; i += 1) {
+          const parent = cells[i].getParent();
+          if (back) {
+            this.getDataModel().add(parent, cells[i], i);
+          } else {
+            this.getDataModel().add(parent, cells[i], parent ? parent.getChildCount() - 1 : 0);
+          }
+        }
+        this.fireEvent(new EventObject_default(InternalEvent_default.CELLS_ORDERED, { back, cells }));
+      });
+    }
+  };
+
+  // node_modules/@maxgraph/core/lib/esm/view/cell/CellOverlay.js
+  var CellOverlay = class extends EventSource_default {
+    /**
+     * Constructs a new overlay using the given image and tooltip.
+     *
+     * @param image {@link ImageBox} that represents the icon to be displayed.
+     * @param tooltip Optional string that specifies the tooltip.
+     * @param align Optional horizontal alignment for the overlay. Possible values are 'left', 'center' and 'right' (default).
+     * @param verticalAlign Vertical alignment for the overlay. Possible values are 'top', 'middle' and 'bottom' (default).
+     * @param offset Optional offset for positioning the overlay relative to its alignment. Scaled according to the current graph scale. Default is `new Point()`.
+     * @param cursor Optional CSS cursor for the overlay. Default is `'help'`.
+     */
+    constructor(image, tooltip = null, align = "right", verticalAlign = "bottom", offset = new Point_default(), cursor = "help") {
+      super();
+      this.align = "right";
+      this.verticalAlign = "bottom";
+      this.offset = new Point_default();
+      this.cursor = "help";
+      this.defaultOverlap = 0.5;
+      this.image = image;
+      this.tooltip = tooltip;
+      this.align = align;
+      this.verticalAlign = verticalAlign;
+      this.offset = offset;
+      this.cursor = cursor;
+    }
+    /**
+     * Returns the bounds of the overlay for the given {@link CellState} as an {@link Rectangle}.
+     * This should be overridden when using multiple overlays per cell so that the overlays do not overlap.
+     *
+     * The following example will place the overlay along an edge (where x=[-1..1] from the start to the end of the edge
+     * and y is the orthogonal offset in px).
+     *
+     * ```javascript
+     * const overlayBounds = overlay.getBounds;
+     * overlay.getBounds = function(state) {
+     *   const bounds = overlayBounds.call(this, state);
+     *
+     *   if (state.view.graph.getDataModel().isEdge(state.cell)) {
+     *     const pt = state.view.getPoint(state, {x: 0, y: 0, relative: true});
+     *
+     *     bounds.x = pt.x - bounds.width / 2;
+     *     bounds.y = pt.y - bounds.height / 2;
+     *   }
+     *
+     *   return bounds;
+     * };
+     * ```
+     *
+     * @param state {@link CellState} that represents the current state of the associated cell.
+     */
+    getBounds(state) {
+      const isEdge = state.cell.isEdge();
+      const s = state.view.scale;
+      let pt;
+      const image = this.image;
+      const w = image.width;
+      const h = image.height;
+      if (isEdge) {
+        const pts = state.absolutePoints;
+        if (pts.length % 2 === 1) {
+          pt = pts[Math.floor(pts.length / 2)];
+        } else {
+          const idx = pts.length / 2;
+          const p0 = pts[idx - 1];
+          const p1 = pts[idx];
+          pt = new Point_default(p0.x + (p1.x - p0.x) / 2, p0.y + (p1.y - p0.y) / 2);
+        }
+      } else {
+        pt = new Point_default();
+        switch (this.align) {
+          case "left": {
+            pt.x = state.x;
+            break;
+          }
+          case "center": {
+            pt.x = state.x + state.width / 2;
+            break;
+          }
+          case "right": {
+            pt.x = state.x + state.width;
+            break;
+          }
+          default: {
+            throw new Error();
+          }
+        }
+        switch (this.verticalAlign) {
+          case "top": {
+            pt.y = state.y;
+            break;
+          }
+          case "middle": {
+            pt.y = state.y + state.height / 2;
+            break;
+          }
+          case "bottom": {
+            pt.y = state.y + state.height;
+            break;
+          }
+          default: {
+            throw new Error();
+          }
+        }
+      }
+      return new Rectangle_default(Math.round(pt.x - (w * this.defaultOverlap - this.offset.x) * s), Math.round(pt.y - (h * this.defaultOverlap - this.offset.y) * s), w * s, h * s);
+    }
+    /**
+     * Returns the textual representation of the overlay to be used as the tooltip.
+     *
+     * This implementation returns {@link tooltip}.
+     */
+    toString() {
+      return this.tooltip;
+    }
+  };
+  var CellOverlay_default = CellOverlay;
+
+  // node_modules/@maxgraph/core/lib/esm/view/mixin/OverlaysMixin.js
+  var OverlaysMixin = {
+    addCellOverlay(cell, overlay) {
+      cell.overlays.push(overlay);
+      const state = this.getView().getState(cell);
+      if (state) {
+        this.getCellRenderer().redraw(state);
+      }
+      this.fireEvent(new EventObject_default(InternalEvent_default.ADD_OVERLAY, { cell, overlay }));
+      return overlay;
+    },
+    getCellOverlays(cell) {
+      return cell.overlays;
+    },
+    removeCellOverlay(cell, overlay = null) {
+      if (!overlay) {
+        this.removeCellOverlays(cell);
+      } else {
+        const index = cell.overlays.indexOf(overlay);
+        if (index >= 0) {
+          cell.overlays.splice(index, 1);
+          const state = this.getView().getState(cell);
+          if (state) {
+            this.getCellRenderer().redraw(state);
+          }
+          this.fireEvent(new EventObject_default(InternalEvent_default.REMOVE_OVERLAY, { cell, overlay }));
+        } else {
+          overlay = null;
+        }
+      }
+      return overlay;
+    },
+    removeCellOverlays(cell) {
+      const { overlays } = cell;
+      cell.overlays = [];
+      const state = this.getView().getState(cell);
+      if (state) {
+        this.getCellRenderer().redraw(state);
+      }
+      for (const overlay of overlays) {
+        this.fireEvent(new EventObject_default(InternalEvent_default.REMOVE_OVERLAY, "cell", cell, "overlay", overlay));
+      }
+      return overlays;
+    },
+    clearCellOverlays(cell = null) {
+      cell = cell ?? this.getDataModel().getRoot();
+      if (!cell)
+        return;
+      this.removeCellOverlays(cell);
+      const childCount = cell.getChildCount();
+      for (let i = 0; i < childCount; i += 1) {
+        const child = cell.getChildAt(i);
+        this.clearCellOverlays(child);
+      }
+    },
+    setCellWarning(cell, warning = null, img, isSelect = false) {
+      img = img ?? this.getWarningImage();
+      if (warning && warning.length > 0) {
+        const overlay = new CellOverlay_default(img, `<font color=red>${warning}</font>`);
+        if (isSelect) {
+          overlay.addListener(InternalEvent_default.CLICK, (sender, evt) => {
+            if (this.isEnabled()) {
+              this.setSelectionCell(cell);
+            }
+          });
+        }
+        return this.addCellOverlay(cell, overlay);
+      }
+      this.removeCellOverlays(cell);
+      return null;
+    }
+  };
 
   // node_modules/@maxgraph/core/lib/esm/view/shape/edge/PolylineShape.js
   var PolylineShape = class extends Shape_default {
@@ -14336,63 +14380,6 @@
   };
   var GraphDataModel_default = GraphDataModel;
 
-  // node_modules/@maxgraph/core/lib/esm/view/shape/node/RectangleShape.js
-  var RectangleShape = class extends Shape_default {
-    constructor(bounds, fill, stroke, strokeWidth = 1) {
-      super();
-      this.bounds = bounds;
-      this.fill = fill;
-      this.stroke = stroke;
-      this.strokeWidth = strokeWidth;
-    }
-    /**
-     * Returns true for non-rounded, non-rotated shapes with no glass gradient.
-     */
-    isHtmlAllowed() {
-      let events = true;
-      if (this.style && this.style.pointerEvents != null) {
-        events = this.style.pointerEvents;
-      }
-      return !this.isRounded && !this.glass && this.rotation === 0 && (events || this.fill !== NONE);
-    }
-    /**
-     * Generic background painting implementation.
-     */
-    paintBackground(c, x, y, w, h) {
-      let events = true;
-      if (this.style && this.style.pointerEvents != null) {
-        events = this.style.pointerEvents;
-      }
-      if (events || this.fill !== NONE || this.stroke !== NONE) {
-        if (!events && this.fill === NONE) {
-          c.pointerEvents = false;
-        }
-        if (this.isRounded) {
-          const r = this.getArcSize(w, h);
-          c.roundrect(x, y, w, h, r, r);
-        } else {
-          c.rect(x, y, w, h);
-        }
-        c.fillAndStroke();
-      }
-    }
-    /**
-     * Adds roundable support.
-     */
-    isRoundable(c, x, y, w, h) {
-      return true;
-    }
-    /**
-     * Generic background painting implementation.
-     */
-    paintForeground(c, x, y, w, h) {
-      if (this.glass && !this.outline && this.fill !== NONE) {
-        this.paintGlassEffect(c, x, y, w, h, this.getArcSize(w + this.strokeWidth, h + this.strokeWidth));
-      }
-    }
-  };
-  var RectangleShape_default = RectangleShape;
-
   // node_modules/@maxgraph/core/lib/esm/view/style/marker/EdgeMarkerRegistry.js
   var EdgeMarkerRegistryImpl = class extends BaseRegistry {
     createMarker(canvas, shape, type, pe, unitX, unitY, size, source, sw, filled) {
@@ -14754,8 +14741,8 @@
       const h = this.style?.labelPosition ?? "center";
       const v = this.style?.verticalLabelPosition ?? "middle";
       if (!this.ignoreStringSize && node && this.overflow !== "fill" && (!this.clipped || !this.ignoreClippedStringSize || h !== "center" || v !== "middle")) {
-        let ow = null;
-        let oh = null;
+        let ow = 0;
+        let oh = 0;
         if (node.firstChild && node.firstChild.firstChild && node.firstChild.firstChild.nodeName === "foreignObject") {
           node = node.firstChild.firstChild.firstChild.firstChild;
           oh = node.offsetHeight * this.scale;
@@ -14778,7 +14765,7 @@
           } catch (e) {
           }
         }
-        if (ow && oh) {
+        if (ow > 0 && oh > 0) {
           this.boundingBox = new Rectangle_default(this.bounds.x, this.bounds.y, ow, oh);
         }
       }
@@ -26209,7 +26196,7 @@
       this.graph.getDataModel().addListener(InternalEvent_default.CHANGE, this.refreshHandler);
       this.graph.addListener(InternalEvent_default.REFRESH, this.refreshHandler);
       this.keyHandler = (e) => {
-        if (this.graph.container != null && this.graph.container.style.visibility !== "hidden" && this.first != null && !this.suspended) {
+        if (this.graph.container != null && this.graph.container.style.visibility !== "hidden" && this.first != null && (this.shape || this.livePreviewUsed) && !this.suspended) {
           const clone3 = this.graph.isCloneEvent(e) && this.graph.isCellsCloneable() && this.isCloneEnabled();
           if (clone3 !== this.cloning) {
             this.cloning = clone3;
@@ -27362,10 +27349,10 @@
       this.panningManager = new PanningManager_default(graph2);
     }
     /**
-     * Returns true if the handler is currently active.
+     * Returns `true` while panning or during a pinch gesture.
      */
     isActive() {
-      return this.active || this.initialScale !== null;
+      return this.active || this.initialScale !== 0;
     }
     /**
      * Returns <panningEnabled>.
@@ -28028,12 +28015,16 @@
       }
     }
     /**
-     * Draws the overlays for the given state. This is called if <includeOverlays>
-     * is true.
+     * Draws the overlays for the given state. This is called if {@link includeOverlays} is true.
+     *
+     * Each overlay is painted between {@link AbstractCanvas2D.save} and {@link AbstractCanvas2D.restore},
+     * since painting a shape scales the canvas state.
      */
     drawOverlays(state, canvas) {
       state.overlays?.forEach((shape) => {
+        canvas.save();
         shape.paint(canvas);
+        canvas.restore();
       });
     }
   };

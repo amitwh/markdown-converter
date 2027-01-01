@@ -17,7 +17,9 @@
   var createSVGElement = ([tag, attrs, children]) => {
     const element = document.createElementNS("http://www.w3.org/2000/svg", tag);
     Object.keys(attrs).forEach((name) => {
-      element.setAttribute(name, String(attrs[name]));
+      if (attrs[name] != null) {
+        element.setAttribute(name, String(attrs[name]));
+      }
     });
     if (children?.length) {
       children.forEach((child) => {
@@ -113,7 +115,7 @@
       );
     }
     const elementAttrs = getAttrs(element);
-    const ariaProps = hasA11yProp(elementAttrs) ? {} : { "aria-hidden": "true" };
+    const ariaProps = hasA11yProp(elementAttrs) || hasA11yProp(attrs) ? {} : { "aria-hidden": "true" };
     const iconAttrs = {
       ...defaultAttributes,
       "data-lucide": iconName,
@@ -261,7 +263,7 @@
   // node_modules/lucide/dist/esm/icons/circle-question-mark.mjs
   var CircleQuestionMark = [
     ["circle", { cx: "12", cy: "12", r: "10" }],
-    ["path", { d: "M9 9.5a3 2.5 0 016 0c0 2-2 2-3 3.5" }],
+    ["path", { d: "M9 9.5a3 2.5 0 0 1 6 0c0 2-2 2-3 3.5" }],
     ["path", { d: "M12 17h.01" }]
   ];
 
@@ -277,10 +279,10 @@
 
   // node_modules/lucide/dist/esm/icons/clipboard-paste.mjs
   var ClipboardPaste = [
-    ["path", { d: "M11 14h10" }],
-    ["path", { d: "M16 4h2a2 2 0 0 1 2 2v1.344" }],
-    ["path", { d: "m17 18 4-4-4-4" }],
-    ["path", { d: "M8 4H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 1.793-1.113" }],
+    ["path", { d: "M12 14h8" }],
+    ["path", { d: "M16 4h2a2 2 0 0 1 2 2v2.37" }],
+    ["path", { d: "m17 17 3-3-3-3" }],
+    ["path", { d: "M8 4H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-.37" }],
     ["rect", { x: "8", y: "2", width: "8", height: "4", rx: "1" }]
   ];
 
@@ -333,7 +335,7 @@
     [
       "path",
       {
-        d: "M12 22a7 7 0 0 0 7-7c0-2-1-3.9-3-5.5s-3.5-4-4-6.5c-.5 2.5-2 4.9-4 6.5C6 11.1 5 13 5 15a7 7 0 0 0 7 7z"
+        d: "M12 22a7 7 0 0 0 7-7c0-2-1-3.9-3-5.5s-3.5-4-4-6.5c-.5 2.5-2 4.9-4 6.5S5 13 5 15a7 7 0 0 0 7 7"
       }
     ]
   ];
@@ -366,7 +368,7 @@
   // node_modules/lucide/dist/esm/icons/face-slightly-smiling.mjs
   var FaceSlightlySmiling = [
     ["path", { d: "M15 10V9" }],
-    ["path", { d: "M16.472 15a6 6 0 01-8.943 0" }],
+    ["path", { d: "M16.472 15a6 6 0 0 1-8.943 0" }],
     ["path", { d: "M9 10V9" }],
     ["circle", { cx: "12", cy: "12", r: "10" }]
   ];
@@ -571,18 +573,18 @@
 
   // node_modules/lucide/dist/esm/icons/letter-b.mjs
   var LetterB = [
-    ["path", { d: "M6 12h9a4 4 0 010 8H7a1 1 0 01-1-1V5a1 1 0 011-1h7a4 4 0 010 8" }]
+    ["path", { d: "M6 12h9a4 4 0 0 1 0 8H7a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1h7a4 4 0 0 1 0 8" }]
   ];
 
   // node_modules/lucide/dist/esm/icons/letter-h.mjs
   var LetterH = [
     ["path", { d: "M18 20V4" }],
-    ["path", { d: "M6 12H18" }],
+    ["path", { d: "M6 12h12" }],
     ["path", { d: "M6 20V4" }]
   ];
 
-  // node_modules/lucide/dist/esm/icons/link-2.mjs
-  var Link2 = [
+  // node_modules/lucide/dist/esm/icons/link-horizontal.mjs
+  var LinkHorizontal = [
     ["path", { d: "M9 17H7A5 5 0 0 1 7 7h2" }],
     ["path", { d: "M15 7h2a5 5 0 1 1 0 10h-2" }],
     ["line", { x1: "8", x2: "16", y1: "12", y2: "12" }]
@@ -590,8 +592,9 @@
 
   // node_modules/lucide/dist/esm/icons/link.mjs
   var Link = [
-    ["path", { d: "M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71" }],
-    ["path", { d: "M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71" }]
+    ["path", { d: "m11 6 1.5-1.5a5 5 0 0 1 8.415 3.51A5 5 0 0 1 19.5 11.5L18 13" }],
+    ["path", { d: "m13 18-1.5 1.5a5 5 0 0 1-8.415-3.51A5 5 0 0 1 4.5 12.5L6 11" }],
+    ["path", { d: "m9 15 6-6" }]
   ];
 
   // node_modules/lucide/dist/esm/icons/list-checks.mjs
@@ -642,16 +645,16 @@
   // node_modules/lucide/dist/esm/icons/loader-circle.mjs
   var LoaderCircle = [["path", { d: "M21 12a9 9 0 1 1-6.219-8.56" }]];
 
-  // node_modules/lucide/dist/esm/icons/lock.mjs
-  var Lock = [
-    ["rect", { width: "18", height: "11", x: "3", y: "11", rx: "2", ry: "2" }],
-    ["path", { d: "M7 11V7a5 5 0 0 1 10 0v4" }]
-  ];
-
   // node_modules/lucide/dist/esm/icons/lock-open.mjs
   var LockOpen = [
     ["rect", { width: "18", height: "11", x: "3", y: "11", rx: "2", ry: "2" }],
     ["path", { d: "M7 11V7a5 5 0 0 1 9.9-1" }]
+  ];
+
+  // node_modules/lucide/dist/esm/icons/lock.mjs
+  var Lock = [
+    ["rect", { width: "18", height: "11", x: "3", y: "11", rx: "2", ry: "2" }],
+    ["path", { d: "M7 11V7a5 5 0 0 1 10 0v4" }]
   ];
 
   // node_modules/lucide/dist/esm/icons/mail.mjs
@@ -795,7 +798,7 @@
   // node_modules/lucide/dist/esm/icons/redo-2.mjs
   var Redo2 = [
     ["path", { d: "m15 14 5-5-5-5" }],
-    ["path", { d: "M20 9H9.5A5.5 5.5 0 0 0 4 14.5A5.5 5.5 0 0 0 9.5 20H13" }]
+    ["path", { d: "M20 9H9.5A5.5 5.5 0 0 0 4 14.5 5.5 5.5 0 0 0 9.5 20H13" }]
   ];
 
   // node_modules/lucide/dist/esm/icons/refresh-cw.mjs
@@ -934,7 +937,7 @@
     [
       "path",
       {
-        d: "M11.525 2.295a.53.53 0 0 1 .95 0l2.31 4.679a2.123 2.123 0 0 0 1.595 1.16l5.166.756a.53.53 0 0 1 .294.904l-3.736 3.638a2.123 2.123 0 0 0-.611 1.878l.882 5.14a.53.53 0 0 1-.771.56l-4.618-2.428a2.122 2.122 0 0 0-1.973 0L6.396 21.01a.53.53 0 0 1-.77-.56l.881-5.139a2.122 2.122 0 0 0-.611-1.879L2.16 9.795a.53.53 0 0 1 .294-.906l5.165-.755a2.122 2.122 0 0 0 1.597-1.16z"
+        d: "M11.525 2.295a.53.53 0 0 1 .95 0l2.31 4.679a2.12 2.12 0 0 0 1.595 1.16l5.166.756a.53.53 0 0 1 .294.904l-3.736 3.638a2.12 2.12 0 0 0-.611 1.878l.882 5.14a.53.53 0 0 1-.771.56l-4.618-2.428a2.12 2.12 0 0 0-1.973 0L6.396 21.01a.53.53 0 0 1-.77-.56l.881-5.139a2.12 2.12 0 0 0-.611-1.879L2.16 9.795a.53.53 0 0 1 .294-.906l5.165-.755a2.12 2.12 0 0 0 1.597-1.16z"
       }
     ]
   ];
@@ -948,14 +951,12 @@
 
   // node_modules/lucide/dist/esm/icons/subscript.mjs
   var Subscript = [
-    ["path", { d: "m4 5 8 8" }],
-    ["path", { d: "m12 5-8 8" }],
+    ["path", { d: "M13 17 3 7" }],
     [
       "path",
-      {
-        d: "M20 19h-4c0-1.5.44-2 1.5-2.5S20 15.33 20 14c0-.47-.17-.93-.48-1.29a2.11 2.11 0 0 0-2.62-.44c-.42.24-.74.62-.9 1.07"
-      }
-    ]
+      { d: "M21 22h-3.5a.5.5 0 0 1-.5-.5c0-2.68 4-2.932 4-5.5a2 2 0 0 0-2-2 2.5 2.5 0 0 0-2 1" }
+    ],
+    ["path", { d: "M3 17 13 7" }]
   ];
 
   // node_modules/lucide/dist/esm/icons/sun.mjs
@@ -973,14 +974,12 @@
 
   // node_modules/lucide/dist/esm/icons/superscript.mjs
   var Superscript = [
-    ["path", { d: "m4 19 8-8" }],
-    ["path", { d: "m12 19-8-8" }],
+    ["path", { d: "M13 17 3 7" }],
     [
       "path",
-      {
-        d: "M20 12h-4c0-1.5.442-2 1.5-2.5S20 8.334 20 7.002c0-.472-.17-.93-.484-1.29a2.105 2.105 0 0 0-2.617-.436c-.42.239-.738.614-.899 1.06"
-      }
-    ]
+      { d: "M21 10h-3.5a.5.5 0 0 1-.5-.5c0-2.68 4-2.932 4-5.5a2 2 0 0 0-2-2 2.5 2.5 0 0 0-2 1" }
+    ],
+    ["path", { d: "M3 17 13 7" }]
   ];
 
   // node_modules/lucide/dist/esm/icons/table-2.mjs
@@ -1061,16 +1060,16 @@
     ["path", { d: "M9 20h6" }]
   ];
 
+  // node_modules/lucide/dist/esm/icons/undo-2.mjs
+  var Undo2 = [
+    ["path", { d: "M9 14 4 9l5-5" }],
+    ["path", { d: "M4 9h10.5a5.5 5.5 0 0 1 5.5 5.5 5.5 5.5 0 0 1-5.5 5.5H11" }]
+  ];
+
   // node_modules/lucide/dist/esm/icons/underline.mjs
   var Underline = [
     ["path", { d: "M6 4v6a6 6 0 0 0 12 0V4" }],
     ["line", { x1: "4", x2: "20", y1: "20", y2: "20" }]
-  ];
-
-  // node_modules/lucide/dist/esm/icons/undo-2.mjs
-  var Undo2 = [
-    ["path", { d: "M9 14 4 9l5-5" }],
-    ["path", { d: "M4 9h10.5a5.5 5.5 0 0 1 5.5 5.5a5.5 5.5 0 0 1-5.5 5.5H11" }]
   ];
 
   // node_modules/lucide/dist/esm/icons/upload.mjs
@@ -1230,7 +1229,7 @@
     Keyboard,
     LayoutTemplate,
     Link,
-    Link2,
+    Link2: LinkHorizontal,
     List,
     ListChecks,
     ListFilter,
