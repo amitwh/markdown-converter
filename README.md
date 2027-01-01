@@ -6,7 +6,7 @@
 
 A powerful cross-platform Markdown editor and document converter powered by Pandoc, built with Electron 45 and Node 24. 100% open-source with no proprietary dependencies.
 
-**Current release: v4.19.2** — AI setup fixes: switching providers in AI Assistant settings now clears stale LM Studio base URL/model/key, the chat badge and Send state refresh live after Save, provider/model validation surfaces inline errors, and Cmd+K inline AI works again in the packaged main window (bridge namespaces, streaming payloads, remote `ai-assist-stream:*` errors and CAMS2 first-use confirmation). Also includes provider compatibility fixes (keyless OpenAI-compatible endpoints, `/v1` base URL normalisation, JSON fallback when streaming is ignored, missing-model validation), settings-store fixes so boolean/zero values persist (monospace ligatures, clean-metadata-on-export), CAMS2 confirmation dialogs replacing native `confirm()`, Quick Switcher recent/workspace listings, plus the full 4.19.0 feature set: rich-text formatting and toolbar, image embedding, interactive preview task checkboxes, ConcreteInfo brand templates for HTML/PDF/DOCX/PPTX/XLSX/Markdown exports with embedded monospace fonts, Word template theming, the AI Slop Checker, unified CAMS2 modals, and security hardening with zero `npm audit` findings.
+**Current release: v4.19.3** — v5 completion wave: hardened sandboxed main window with contextBridge preload, esbuild renderer bundle and strict CSP; persistent Batch Jobs dialog/runner; chat-panel streaming with cancel; multi-page Visio `.vsdx` import with page chooser; Template Manager Snippets tab with JSON import/export; English/Hindi UI covering static, dialog and dynamic renderer strings via 1,683 exact phrases + 402 parameterised patterns; accessibility fixes verified by axe-core 4.14.1 plus Chromium accessibility-tree and keyboard-only E2E checks; and Quick Note hardening on the sandboxed preload bridge.
 
 ![MarkdownConverter editor with rich-text toolbar and live preview, CAMS2 light appearance](docs/screenshots/editor-light.png)
 
@@ -429,4 +429,4 @@ Other open-source projects by ConcreteInfo:
 
 ## Version
 
-v4.19.2
+v4.19.3
