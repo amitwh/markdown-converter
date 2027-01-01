@@ -309,6 +309,10 @@ const ALLOWED_SEND_CHANNELS = [
   'rag:status',
   'rag:clear',
 
+  // Security / privacy (v5)
+  'security:storage-status',
+  'security:confirm-remote-context',
+
   // Smart-paste: URL → page title
   'url-title:fetch',
 

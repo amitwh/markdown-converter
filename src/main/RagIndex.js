@@ -95,6 +95,10 @@ function loadIndex(indexPath, fsImpl = fs) {
           size: Number(fileEntry.size) || 0,
           title: typeof fileEntry.title === 'string' ? fileEntry.title : '',
           error: typeof fileEntry.error === 'string' ? fileEntry.error : '',
+          embeddingBackend:
+            typeof fileEntry.embeddingBackend === 'string' && fileEntry.embeddingBackend
+              ? fileEntry.embeddingBackend
+              : 'local-hash',
           chunks: fileEntry.chunks
             .filter(
               (c) =>
@@ -146,9 +150,11 @@ function saveIndex(indexPath, index, fsImpl = fs) {
 
 /** Encode a Float32 vector as base64 (little-endian bytes). */
 function encodeVector(vector) {
-  if (!(vector instanceof Float32Array)) return '';
-  const buf = Buffer.alloc(vector.length * 4);
-  for (let i = 0; i < vector.length; i += 1) buf.writeFloatLE(vector[i], i * 4);
+  if (!(vector instanceof Float32Array) && !Array.isArray(vector)) return '';
+  const values = vector instanceof Float32Array ? vector : new Float32Array(vector);
+  if (!values.length) return '';
+  const buf = Buffer.alloc(values.length * 4);
+  for (let i = 0; i < values.length; i += 1) buf.writeFloatLE(values[i], i * 4);
   return buf.toString('base64');
 }
 
@@ -216,22 +222,76 @@ async function extractTextForFile(filePath, { fsImpl, extractors, size }) {
   return '';
 }
 
-function buildFileEntry(filePath, text, title) {
+function isHashedBackend(backend) {
+  return !backend || backend === 'local-hash';
+}
+
+async function buildFileEntry(filePath, text, title, { embedder = null, embeddingBackend = 'local-hash' } = {}) {
   const chunks = chunkDocument({ path: filePath, title, text }).slice(0, MAX_CHUNKS_PER_FILE);
+  const backend = isHashedBackend(embeddingBackend) ? 'local-hash' : embeddingBackend;
+  let vectors = null;
+  if (backend !== 'local-hash') {
+    if (typeof embedder !== 'function') {
+      throw new Error(`Embedding backend ${backend} is not available.`);
+    }
+    vectors = await embedder(chunks.map((chunk) => chunk.text));
+    if (!Array.isArray(vectors) || vectors.length !== chunks.length) {
+      throw new Error(`Embedding backend ${backend} returned ${Array.isArray(vectors) ? vectors.length : 0} vectors for ${chunks.length} chunks.`);
+    }
+  }
   const out = [];
-  for (const chunk of chunks) {
-    const vector = hashEmbedText(chunk.text, { dimensions: DEFAULT_DIMENSIONS });
+  for (let i = 0; i < chunks.length; i += 1) {
+    const chunk = chunks[i];
+    const vector =
+      backend === 'local-hash'
+        ? hashEmbedText(chunk.text, { dimensions: DEFAULT_DIMENSIONS })
+        : vectors[i];
+    if (!vector || typeof vector.length !== 'number' || vector.length === 0) continue;
     const entry = {
       startLine: chunk.startLine,
       offset: charOffsetForLine(text, chunk.startLine),
       text: chunk.text,
       vector: encodeVector(vector),
+      vectorBackend: backend,
     };
     if (chunk.heading) entry.heading = chunk.heading;
     if (chunk.tags && chunk.tags.length) entry.tags = chunk.tags.slice();
     out.push(entry);
   }
-  return out;
+  return { chunks: out, embeddingBackend: backend };
+}
+
+/** Compile user glob patterns (one per line/array entry) into matchers. */
+function compileExclusions(patterns) {
+  if (!patterns) return [];
+  const list = Array.isArray(patterns)
+    ? patterns
+    : String(patterns).split(/\r?\n|,/);
+  const matchers = [];
+  for (const raw of list) {
+    let pattern = String(raw || '').trim();
+    if (!pattern || pattern.startsWith('#')) continue;
+    pattern = pattern.replace(/\\/g, '/').replace(/^\.\//, '');
+    if (!pattern) continue;
+    const escaped = pattern.replace(/[.+^${}()|[\]\\]/g, '\\$&');
+    const glob = escaped.replace(/\*/g, '.*').replace(/\?/g, '.');
+    try {
+      matchers.push(new RegExp(`^${glob}$`, 'i'));
+    } catch {
+      // ignore malformed pattern
+    }
+  }
+  return matchers;
+}
+
+function isExcludedPath(filePath, dir, matchers) {
+  if (!matchers || !matchers.length) return false;
+  const rel = String(filePath || '')
+    .slice(String(dir || '').length)
+    .replace(/^[\\/]+/, '')
+    .replace(/\\/g, '/');
+  const base = pathUtil.basename(String(filePath || ''));
+  return matchers.some((re) => re.test(rel) || re.test(base));
 }
 
 /**
@@ -255,6 +315,9 @@ async function indexFolder({
   extractors = {},
   maxFiles = DEFAULT_MAX_FILES,
   index: preloadedIndex,
+  embedder = null,
+  embeddingBackend = null,
+  excludedPatterns = null,
 } = {}) {
   if (typeof dir !== 'string' || !dir) {
     return {
@@ -277,6 +340,13 @@ async function indexFolder({
   } catch {
     listed = [];
   }
+  const exclusionMatchers = compileExclusions(excludedPatterns);
+  let excludedFiles = 0;
+  if (exclusionMatchers.length) {
+    const before = listed.length;
+    listed = listed.filter((item) => !isExcludedPath(item.path, dir, exclusionMatchers));
+    excludedFiles = before - listed.length;
+  }
 
   let indexedFiles = 0;
   let reusedFiles = 0;
@@ -293,11 +363,23 @@ async function indexFolder({
       continue;
     }
     const existing = previousFiles[filePath];
+    const previousBackend =
+      existing && typeof existing.embeddingBackend === 'string' && existing.embeddingBackend
+        ? existing.embeddingBackend
+        : 'local-hash';
+    const targetBackend =
+      embeddingBackend && typeof embeddingBackend === 'string'
+        ? isHashedBackend(embeddingBackend)
+          ? 'local-hash'
+          : embeddingBackend
+        : previousBackend;
+    const backendMatches = !embeddingBackend || previousBackend === targetBackend;
     if (
       existing &&
       existing.mtimeMs === stat.mtimeMs &&
       existing.size === stat.size &&
-      Array.isArray(existing.chunks)
+      Array.isArray(existing.chunks) &&
+      backendMatches
     ) {
       files[filePath] = existing;
       reusedFiles += 1;
@@ -307,15 +389,19 @@ async function indexFolder({
     const title = item.name || pathUtil.basename(filePath);
     try {
       const text = await extractTextForFile(filePath, { fsImpl, extractors, size: stat.size });
-      const chunks = buildFileEntry(filePath, text, title);
+      const built = await buildFileEntry(filePath, text, title, {
+        embedder,
+        embeddingBackend: targetBackend,
+      });
       files[filePath] = {
         mtimeMs: stat.mtimeMs,
         size: stat.size,
         title,
         error: '',
-        chunks,
+        embeddingBackend: built.embeddingBackend,
+        chunks: built.chunks,
       };
-      chunkCount += chunks.length;
+      chunkCount += built.chunks.length;
       indexedFiles += 1;
     } catch (err) {
       errors += 1;
@@ -324,6 +410,7 @@ async function indexFolder({
         size: stat.size,
         title,
         error: err && err.message ? err.message : 'extract failed',
+        embeddingBackend: targetBackend,
         chunks: [],
       };
       indexedFiles += 1;
@@ -352,6 +439,7 @@ async function indexFolder({
       indexedFiles,
       reusedFiles,
       removedFiles,
+      excludedFiles,
       errors,
     },
     persisted: Boolean(changed && indexPath),
@@ -393,6 +481,7 @@ function normalizeEngine(name) {
   if (key === 'local' || key === 'local-hash' || key === 'hashing' || key === 'semantic') {
     return 'local';
   }
+  if (key === 'neural' || key === 'local-gguf' || key === 'gguf') return 'neural';
   return DEFAULT_ENGINE;
 }
 
@@ -419,10 +508,15 @@ function matchesFilters(chunk, filter) {
   return true;
 }
 
-function extraDocumentCandidates(extraDocuments, titleFallback = 'Current Document') {
+async function extraDocumentCandidates(
+  extraDocuments,
+  titleFallback = 'Current Document',
+  { embedder = null, embeddingBackend = 'local-hash' } = {}
+) {
   if (!Array.isArray(extraDocuments)) return { chunks: [], replacedPaths: new Set() };
   const replacedPaths = new Set();
   const candidates = [];
+  const backend = isHashedBackend(embeddingBackend) ? 'local-hash' : embeddingBackend;
   for (const doc of extraDocuments.slice(0, MAX_EXTRA_DOCS)) {
     if (!isPlainObject(doc)) continue;
     const rawText = typeof doc.text === 'string' ? doc.text : '';
@@ -436,7 +530,28 @@ function extraDocumentCandidates(extraDocuments, titleFallback = 'Current Docume
           ? pathUtil.basename(filePath)
           : titleFallback;
     if (filePath) replacedPaths.add(filePath);
-    for (const chunk of chunkDocument({ path: filePath || 'current-document.md', title, text })) {
+    const docChunks = chunkDocument({ path: filePath || 'current-document.md', title, text }).slice(
+      0,
+      MAX_CHUNKS_PER_FILE
+    );
+    let vectors = null;
+    if (backend !== 'local-hash' && typeof embedder === 'function' && docChunks.length) {
+      try {
+        vectors = await embedder(docChunks.map((chunk) => chunk.text));
+      } catch {
+        vectors = null;
+      }
+    }
+    for (let i = 0; i < docChunks.length; i += 1) {
+      const chunk = docChunks[i];
+      let vector = null;
+      let vectorBackend = 'local-hash';
+      if (backend !== 'local-hash' && vectors && vectors[i] && vectors[i].length) {
+        vector = vectors[i];
+        vectorBackend = backend;
+      } else {
+        vector = hashEmbedText(chunk.text, { dimensions: DEFAULT_DIMENSIONS });
+      }
       candidates.push({
         filePath: chunk.path,
         title: chunk.title,
@@ -445,13 +560,41 @@ function extraDocumentCandidates(extraDocuments, titleFallback = 'Current Docume
         text: chunk.text,
         heading: chunk.heading,
         tags: chunk.tags,
-        vector: hashEmbedText(chunk.text, { dimensions: DEFAULT_DIMENSIONS }),
+        vector,
+        vectorBackend,
         mtimeMs: 0,
         extra: true,
       });
     }
   }
   return { chunks: candidates, replacedPaths };
+}
+
+function candidatesForStats({ entry, extra, filters }) {
+  const candidates = [];
+  for (const [filePath, fileEntry] of Object.entries(entry.files || {})) {
+    if (extra.replacedPaths.has(filePath)) continue;
+    for (const chunk of fileEntry.chunks || []) {
+      candidates.push({
+        filePath,
+        title: fileEntry.title || pathUtil.basename(filePath),
+        startLine: chunk.startLine,
+        offset: chunk.offset || 0,
+        text: chunk.text,
+        heading: chunk.heading,
+        tags: chunk.tags,
+        vector: chunk.vector,
+        vectorBackend:
+          typeof fileEntry.embeddingBackend === 'string' && fileEntry.embeddingBackend
+            ? fileEntry.embeddingBackend
+            : 'local-hash',
+        mtimeMs: fileEntry.mtimeMs || 0,
+        extra: false,
+      });
+    }
+  }
+  for (const chunk of extra.chunks) candidates.push(chunk);
+  return filters ? candidates.filter((chunk) => matchesFilters(chunk, filters)) : candidates;
 }
 
 /**
@@ -480,6 +623,9 @@ async function query({
   now = () => Date.now(),
   extractors = {},
   maxFiles = DEFAULT_MAX_FILES,
+  embedder = null,
+  embeddingBackend = null,
+  excludedPatterns = null,
 } = {}) {
   const question = typeof rawQuery === 'string' ? rawQuery.trim().slice(0, MAX_QUERY_CHARS) : '';
   const engine = normalizeEngine(engineName);
@@ -494,20 +640,40 @@ async function query({
         reusedFiles: 0,
         queriedChunks: 0,
         engine,
+        embeddingBackend: isHashedBackend(embeddingBackend) ? 'local-hash' : embeddingBackend,
       },
     };
   }
+  let activeBackend =
+    engine === 'lexical'
+      ? 'local-hash'
+      : isHashedBackend(embeddingBackend)
+        ? 'local-hash'
+        : embeddingBackend;
+  let activeEmbedder = activeBackend !== 'local-hash' ? embedder : null;
+  let backendWarning = '';
+  if (activeBackend !== 'local-hash' && typeof activeEmbedder !== 'function') {
+    backendWarning = `Embedding backend ${activeBackend} unavailable; using local-hash embeddings.`;
+    activeBackend = 'local-hash';
+    activeEmbedder = null;
+  }
 
-  const { entry, stats } = await indexFolder({
+  let { entry, stats } = await indexFolder({
     dir,
     indexPath,
     fsImpl,
     now,
     extractors,
     maxFiles,
+    embedder: activeEmbedder,
+    embeddingBackend: engine === 'lexical' ? null : activeBackend,
+    excludedPatterns,
   });
 
-  const extra = extraDocumentCandidates(extraDocuments);
+  let extra = await extraDocumentCandidates(extraDocuments, 'Current Document', {
+    embedder: activeEmbedder,
+    embeddingBackend: activeBackend,
+  });
   const candidates = [];
   for (const [filePath, fileEntry] of Object.entries(entry.files)) {
     if (extra.replacedPaths.has(filePath)) continue;
@@ -521,6 +687,10 @@ async function query({
         heading: chunk.heading,
         tags: chunk.tags,
         vector: chunk.vector,
+        vectorBackend:
+          typeof fileEntry.embeddingBackend === 'string' && fileEntry.embeddingBackend
+            ? fileEntry.embeddingBackend
+            : 'local-hash',
         mtimeMs: fileEntry.mtimeMs || 0,
         extra: false,
       });
@@ -534,7 +704,13 @@ async function query({
   if (!filteredCandidates.length) {
     return {
       chunks: [],
-      stats: { ...stats, queriedChunks: 0, engine },
+      stats: {
+        ...stats,
+        queriedChunks: 0,
+        engine,
+        embeddingBackend: activeBackend,
+        ...(backendWarning ? { embeddingWarning: backendWarning } : {}),
+      },
     };
   }
 
@@ -544,13 +720,50 @@ async function query({
   const phraseTokens = normalizedQuery.split(' ').filter(Boolean);
   const phrase = phraseTokens.length >= 2 ? normalizedQuery : '';
   const queryTokens = tokenize(question);
-  const queryVec = hashEmbedText(question, { dimensions: DEFAULT_DIMENSIONS });
+
+  let queryVec = null;
+  if (activeBackend !== 'local-hash' && typeof activeEmbedder === 'function') {
+    try {
+      const vecs = await activeEmbedder([question]);
+      if (Array.isArray(vecs) && vecs[0] && vecs[0].length) queryVec = vecs[0];
+    } catch (error) {
+      backendWarning = `Embedding backend ${activeBackend} failed (${error && error.message ? error.message : 'error'}); using local-hash embeddings.`;
+      activeBackend = 'local-hash';
+      activeEmbedder = null;
+      // Rebuild/reuse the folder index for hashed vectors if needed.
+      const rebuilt = await indexFolder({
+        dir,
+        indexPath,
+        fsImpl,
+        now,
+        extractors,
+        maxFiles,
+        embedder: null,
+        embeddingBackend: 'local-hash',
+        excludedPatterns,
+      });
+      entry = rebuilt.entry;
+      stats = rebuilt.stats;
+      extra = await extraDocumentCandidates(extraDocuments, 'Current Document', {
+        embedder: null,
+        embeddingBackend: 'local-hash',
+      });
+    }
+  }
+  if (!queryVec) {
+    queryVec = hashEmbedText(question, { dimensions: DEFAULT_DIMENSIONS });
+  }
   const useLexical = engine === 'hybrid' || engine === 'lexical';
-  const useEmbedding = engine === 'hybrid' || engine === 'local';
+  const useEmbedding = engine === 'hybrid' || engine === 'local' || engine === 'neural';
+
+  // Recompute candidates when the index was rebuilt after an embedder error.
+  const finalCandidates = filters
+    ? candidatesForStats({ entry, extra, filters })
+    : candidatesForStats({ entry, extra, filters: null });
 
   const scored = [];
   let maxLexical = 0;
-  for (const candidate of filteredCandidates) {
+  for (const candidate of finalCandidates) {
     const lexicalRaw = useLexical
       ? scoreChunk(
           {
@@ -571,10 +784,18 @@ async function query({
 
   for (const item of scored) {
     if (!useEmbedding) continue;
-    let vec = Buffer.isBuffer(item.candidate.vector) || item.candidate.vector instanceof Float32Array
-      ? item.candidate.vector
-      : decodeVector(item.candidate.vector);
-    if (!vec) vec = hashEmbedText(item.candidate.text, { dimensions: DEFAULT_DIMENSIONS });
+    const cand = item.candidate;
+    let vec = null;
+    const chunkBackend = cand.vectorBackend || 'local-hash';
+    if (chunkBackend === activeBackend) {
+      vec =
+        Buffer.isBuffer(cand.vector) || cand.vector instanceof Float32Array
+          ? cand.vector
+          : decodeVector(cand.vector);
+    } else if (activeBackend === 'local-hash') {
+      vec = hashEmbedText(cand.text, { dimensions: DEFAULT_DIMENSIONS });
+    }
+    if (!vec || !vec.length) continue;
     const cosine = Math.max(0, Math.min(1, cosineSimilarity(queryVec, vec)));
     item.embeddingRaw = cosine;
   }
@@ -585,7 +806,7 @@ async function query({
     const cosine = item.embeddingRaw;
     let finalScore = 0;
     if (engine === 'lexical') finalScore = normLexical;
-    else if (engine === 'local') finalScore = cosine;
+    else if (engine === 'local' || engine === 'neural') finalScore = cosine;
     else finalScore = LEXICAL_WEIGHT * normLexical + EMBEDDING_WEIGHT * cosine;
 
     const hasSignal =
@@ -620,7 +841,13 @@ async function query({
 
   return {
     chunks: hits.slice(0, limit),
-    stats: { ...stats, queriedChunks: filteredCandidates.length, engine },
+    stats: {
+      ...stats,
+      queriedChunks: finalCandidates.length,
+      engine,
+      embeddingBackend: activeBackend,
+      ...(backendWarning ? { embeddingWarning: backendWarning } : {}),
+    },
   };
 }
 
@@ -687,4 +914,7 @@ module.exports = {
   clear,
   normalizeEngine,
   matchesFilters,
+  compileExclusions,
+  isExcludedPath,
+  isHashedBackend,
 };

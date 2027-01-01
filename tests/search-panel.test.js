@@ -15,6 +15,8 @@ function mountPanel(deps = {}) {
     search: deps.search || jest.fn().mockResolvedValue([]),
     ask: deps.ask || jest.fn().mockResolvedValue({ question: '', chunks: [] }),
     answer: deps.answer,
+    getIndexStatus: deps.getIndexStatus,
+    clearIndex: deps.clearIndex,
     getCurrentDir: deps.getCurrentDir || (() => '/notes'),
     onOpenFile: deps.onOpenFile || jest.fn(),
   });
@@ -179,6 +181,7 @@ describe('renderSearchPanel — Ask mode', () => {
       question: 'how does rust async work',
       dir: '/notes',
       topK: 5,
+      engine: 'hybrid',
     });
   });
 
@@ -258,6 +261,7 @@ describe('renderSearchPanel — grounded AI answer', () => {
       question: 'how does curing work?',
       dir: '/notes',
       topK: 6,
+      engine: 'hybrid',
     });
     const card = container.querySelector('.search-answer-card');
     expect(card).not.toBeNull();
@@ -311,6 +315,57 @@ describe('renderSearchPanel — grounded AI answer', () => {
   });
 });
 
+
+describe('renderSearchPanel — index controls and engine selection', () => {
+  test('Ask mode shows engine selector and index status; engine is sent with ask/answer', async () => {
+    const ask = jest.fn().mockResolvedValue({ question: 'q', chunks: [], stats: { engine: 'lexical' } });
+    const getIndexStatus = jest.fn().mockResolvedValue({
+      files: 3,
+      chunks: 9,
+      embeddingBackend: 'local-hash',
+    });
+    const { container } = mountPanel({ ask, getIndexStatus });
+    const row = container.querySelector('#search-index-row');
+    expect(row.hidden).toBe(true);
+
+    container.querySelector('.search-mode-btn[data-mode="ask"]').click();
+    await flush();
+    expect(row.hidden).toBe(false);
+    expect(container.querySelector('#search-index-status').textContent).toContain(
+      '3 files · 9 chunks'
+    );
+    expect(getIndexStatus).toHaveBeenCalledWith({ dir: '/notes' });
+
+    container.querySelector('#search-engine').value = 'lexical';
+    container.querySelector('#search-input').value = 'q';
+    container.querySelector('#search-run').click();
+    await flush();
+    expect(ask).toHaveBeenCalledWith({ question: 'q', dir: '/notes', topK: 5, engine: 'lexical' });
+  });
+
+  test('Clear index button invokes clearIndex and refreshes status', async () => {
+    const clearIndex = jest.fn().mockResolvedValue({ success: true });
+    const getIndexStatus = jest
+      .fn()
+      .mockResolvedValueOnce({ files: 2, chunks: 4 })
+      .mockResolvedValueOnce({ files: 0, chunks: 0 });
+    const { container } = mountPanel({ clearIndex, getIndexStatus });
+    container.querySelector('.search-mode-btn[data-mode="ask"]').click();
+    await flush();
+    expect(container.querySelector('#search-index-clear').hidden).toBe(false);
+    container.querySelector('#search-index-clear').click();
+    await flush();
+    expect(clearIndex).toHaveBeenCalledWith({ dir: '/notes' });
+    expect(container.querySelector('#search-status').textContent).toContain('cleared');
+    expect(container.querySelector('#search-index-status').textContent).toContain('0 files');
+  });
+
+  test('hides Clear index when clearIndex dep is absent', () => {
+    const { container } = mountPanel({ getIndexStatus: jest.fn().mockResolvedValue({ files: 0, chunks: 0 }) });
+    container.querySelector('.search-mode-btn[data-mode="ask"]').click();
+    expect(container.querySelector('#search-index-clear').hidden).toBe(true);
+  });
+});
 describe('renderSearchPanel — escaping', () => {
   test('result rows escape HTML in filenames and snippets', async () => {
     const search = jest.fn().mockResolvedValue([

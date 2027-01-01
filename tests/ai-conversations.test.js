@@ -441,3 +441,23 @@ describe('attachments and folder persistence', () => {
     });
   });
 });
+
+describe('conversation compacted summary', () => {
+  const {
+    normalizeConversations,
+    serializeConversations,
+    createConversation,
+  } = require('../src/plugins/built-in/ai-assistant/conversations');
+
+  test('preserves summary through normalization and serialization', () => {
+    const conv = createConversation({ id: 'c1', summary: '  Key decisions  ', now: 100 });
+    expect(conv.summary).toBe('Key decisions');
+    const normalized = normalizeConversations([
+      { id: 'c1', title: 't', messages: [], summary: 'Key decisions', createdAt: 1, updatedAt: 2 },
+    ]);
+    expect(normalized[0].summary).toBe('Key decisions');
+    const serialized = serializeConversations(normalized);
+    expect(serialized[0].summary).toBe('Key decisions');
+    expect(serializeConversations([{ id: 'c2', title: 't', messages: [], createdAt: 1, updatedAt: 2 }])[0].summary).toBeUndefined();
+  });
+});

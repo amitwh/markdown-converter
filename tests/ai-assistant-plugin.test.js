@@ -49,6 +49,9 @@ function mountPlugin(initialSettings = {}) {
   let listFilesResult = [];
   let readFileResult = '';
   let browseModelResult = { canceled: true };
+  let unloadModelResult = { success: true };
+  let localStatusResult = null;
+  let saveLocalConfigResult = { success: true };
   const streamListeners = new Map();
   const setSpy = jest.fn(async (key, value) => {
     settings[key] = value;
@@ -76,6 +79,15 @@ function mountPlugin(initialSettings = {}) {
     if (channel === 'quick-switcher:list-files') return listFilesResult;
     if (channel === 'read-file') return readFileResult;
     if (channel === 'local-llama:browse-model') return browseModelResult;
+    if (channel === 'local-llama:unload') return unloadModelResult;
+    if (channel === 'local-llama:status') return localStatusResult;
+    if (channel === 'local-llama:save-config') return saveLocalConfigResult;
+    if (channel === 'security:confirm-remote-context') {
+      return { approved: true, isRemote: false, provider: settings.provider || '' };
+    }
+    if (channel === 'security:storage-status') {
+      return { available: true, backend: 'gnome_libsecret', strong: true, note: 'Encrypted at rest.', plaintextKeyCount: 0 };
+    }
     return null;
   });
   const ipcOn = jest.fn((channel, handler) => {
@@ -137,6 +149,15 @@ function mountPlugin(initialSettings = {}) {
     },
     setBrowseModelResult: (value) => {
       browseModelResult = value;
+    },
+    setUnloadModelResult: (value) => {
+      unloadModelResult = value;
+    },
+    setLocalStatusResult: (value) => {
+      localStatusResult = value;
+    },
+    setSaveLocalConfigResult: (value) => {
+      saveLocalConfigResult = value;
     },
     streamListeners,
     emitStream: (channel, payload) => {
@@ -433,6 +454,120 @@ describe('AI Assistant plugin — settings modal and chat status', () => {
     await flush();
     expect(modelInput.value).toBe('/models/existing.gguf');
     expect(overlay.querySelector('[data-role="status"]').textContent).toBe('');
+  });
+
+  test('Unload model button is shown for Local GGUF and calls local-llama:unload', async () => {
+    const harness = mountPlugin({ provider: 'local-gguf', model: '/models/qwen.gguf' });
+    await flush();
+    const container = renderChat(harness.getPanel());
+    const overlay = await openSettings(container);
+    await flush();
+    await flush();
+
+    const unloadBtn = overlay.querySelector('[data-role="unload-model"]');
+    expect(unloadBtn.hidden).toBe(false);
+    expect(unloadBtn.disabled).toBe(false);
+    unloadBtn.click();
+    await flush();
+    await flush();
+    expect(harness.ipcInvoke).toHaveBeenCalledWith('local-llama:unload');
+    expect(overlay.querySelector('[data-role="status"]').textContent).toContain('unloaded');
+
+    // Hidden for remote providers.
+    const select = overlay.querySelector('[data-role="provider"]');
+    select.value = 'openai';
+    select.dispatchEvent(new Event('change', { bubbles: true }));
+    expect(unloadBtn.hidden).toBe(true);
+  });
+
+  test('Unload model failure is surfaced inline', async () => {
+    const harness = mountPlugin({ provider: 'local-gguf', model: '/models/qwen.gguf' });
+    harness.setUnloadModelResult({ error: 'Model is busy generating.' });
+    await flush();
+    const container = renderChat(harness.getPanel());
+    const overlay = await openSettings(container);
+    await flush();
+    await flush();
+    overlay.querySelector('[data-role="unload-model"]').click();
+    await flush();
+    await flush();
+    expect(overlay.querySelector('[data-role="error"]').textContent).toContain('Model is busy');
+  });
+
+  test('context and usage settings load, display estimates and persist with local config', async () => {
+    const harness = mountPlugin({
+      provider: 'local-gguf',
+      model: '/models/qwen.gguf',
+      contextBudget: 12000,
+      contextMaxBlocks: 5,
+      contextTopK: 4,
+      conversations: [
+        {
+          id: 'c1',
+          title: 'Chat',
+          messages: [
+            { role: 'user', content: 'x'.repeat(400) },
+            { role: 'assistant', content: 'y'.repeat(400) },
+          ],
+          summary: 'compact summary',
+          createdAt: 1,
+          updatedAt: 10,
+        },
+      ],
+    });
+    harness.setLocalStatusResult({
+      loaded: true,
+      gpuBackend: 'vulkan',
+      config: { contextSize: 8192, maxTokens: 2048 },
+    });
+    await flush();
+    const container = renderChat(harness.getPanel());
+    const overlay = await openSettings(container);
+    await flush();
+    await flush();
+
+    const budget = overlay.querySelector('[data-role="context-budget"]');
+    expect(budget.value).toBe('12000');
+    expect(overlay.querySelector('[data-role="context-max-blocks"]').value).toBe('5');
+    expect(overlay.querySelector('[data-role="context-top-k"]').value).toBe('4');
+    expect(overlay.querySelector('[data-role="local-context-size"]').value).toBe('8192');
+    expect(overlay.querySelector('[data-role="local-max-tokens"]').value).toBe('2048');
+    const usage = overlay.querySelector('[data-role="usage-summary"]').textContent;
+    expect(usage).toContain('latest chat 2 messages');
+    expect(usage).toContain('compacted summary');
+    expect(usage).toContain('loaded (vulkan)');
+    expect(usage).toContain('window 8192 tokens');
+
+    budget.value = '16000';
+    overlay.querySelector('[data-role="context-max-blocks"]').value = '6';
+    overlay.querySelector('[data-role="context-top-k"]').value = '7';
+    overlay.querySelector('[data-role="local-context-size"]').value = '4096';
+    overlay.querySelector('[data-role="local-max-tokens"]').value = '1024';
+    overlay.querySelector('[data-role="save"]').click();
+    await flush();
+    await flush();
+
+    expect(harness.settings.contextBudget).toBe(16000);
+    expect(harness.settings.contextMaxBlocks).toBe(6);
+    expect(harness.settings.contextTopK).toBe(7);
+    expect(harness.ipcInvoke).toHaveBeenCalledWith('local-llama:save-config', {
+      contextSize: 4096,
+      maxTokens: 1024,
+    });
+  });
+
+  test('rejects out-of-range context settings before saving', async () => {
+    const harness = mountPlugin({ provider: 'openai', model: 'gpt-4o-mini', apiKey: 'sk' });
+    await flush();
+    const container = renderChat(harness.getPanel());
+    const overlay = await openSettings(container);
+    await flush();
+    await flush();
+    overlay.querySelector('[data-role="context-budget"]').value = '10';
+    overlay.querySelector('[data-role="save"]').click();
+    await flush();
+    expect(overlay.querySelector('[data-role="error"]').textContent).toContain('Context budget');
+    expect(harness.setSpy).not.toHaveBeenCalled();
   });
 
   test('provider profiles are preserved in memory and persisted on save', async () => {

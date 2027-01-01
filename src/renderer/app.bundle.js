@@ -110797,7 +110797,27 @@ Please report this to https://github.com/markedjs/marked.`;
         { name: "API Docs", file: "api-docs.md", description: "API endpoint documentation" },
         { name: "Tutorial", file: "tutorial.md", description: "Step-by-step guide" },
         { name: "Release Notes", file: "release-notes.md", description: "Version release summary" },
-        { name: "Comparison", file: "comparison.md", description: "Feature comparison table" }
+        { name: "Comparison", file: "comparison.md", description: "Feature comparison table" },
+        {
+          name: "Inspection & Test Report",
+          file: "inspection-test-report.md",
+          description: "QA inspection results, non-conformities and sign-off"
+        },
+        {
+          name: "Calculation Note",
+          file: "calculation-note.md",
+          description: "Design verification with references, steps and utilisation checks"
+        },
+        {
+          name: "Revision & Approval Sheet",
+          file: "revision-approval-sheet.md",
+          description: "Revision history, comment register and approval sign-off"
+        },
+        {
+          name: "Project Glossary",
+          file: "project-glossary.md",
+          description: "Abbreviations, terms and document numbering conventions"
+        }
       ];
       function renderTemplatesPanel(container, onSelect) {
         container.innerHTML = `
@@ -269717,7 +269737,7 @@ ${text7}
   // src/sidebar/search-panel.js
   var require_search_panel = __commonJS({
     "src/sidebar/search-panel.js"(exports, module) {
-      function renderSearchPanel(container, { search: search4, ask, answer, getCurrentDir, onOpenFile }) {
+      function renderSearchPanel(container, { search: search4, ask, answer, getIndexStatus, clearIndex, getCurrentDir, onOpenFile }) {
         let mode = "search";
         let lastResults = [];
         container.innerHTML = `
@@ -269754,6 +269774,17 @@ ${text7}
           <i data-lucide="eraser" aria-hidden="true"></i>
         </button>
       </div>
+      <div class="search-index-row hidden" id="search-index-row" hidden>
+        <select id="search-engine" class="side-panel-select" aria-label="Ask ranking engine">
+          <option value="hybrid">Hybrid (lexical + embeddings)</option>
+          <option value="lexical">Lexical only</option>
+          <option value="local">Local hashed embeddings</option>
+          <option value="neural">Local GGUF neural embeddings</option>
+        </select>
+        <span class="search-index-status" id="search-index-status" role="status" aria-live="polite"></span>
+        <button type="button" class="side-panel-mini-btn" id="search-index-clear"
+          title="Clear the cached RAG index for this folder">Clear index</button>
+      </div>
       <div class="search-answer-row hidden" id="search-answer-row" hidden>
         <button type="button" class="side-panel-primary-btn search-answer-btn" id="search-answer"
           title="Answer using the configured AI provider and cited workspace passages">
@@ -269770,6 +269801,10 @@ ${text7}
         const dirEl = container.querySelector("#search-dir");
         const clearBtn = container.querySelector("#search-clear");
         const statusEl = container.querySelector("#search-status");
+        const indexRow = container.querySelector("#search-index-row");
+        const engineEl = container.querySelector("#search-engine");
+        const indexStatusEl = container.querySelector("#search-index-status");
+        const indexClearBtn = container.querySelector("#search-index-clear");
         const answerRow = container.querySelector("#search-answer-row");
         const answerBtn = container.querySelector("#search-answer");
         const answerSlot = container.querySelector("#search-answer-slot");
@@ -269791,7 +269826,42 @@ ${text7}
             answerRow.hidden = !showAnswer;
             answerRow.classList.toggle("hidden", !showAnswer);
           }
+          if (indexRow) {
+            indexRow.hidden = next !== "ask";
+            indexRow.classList.toggle("hidden", next !== "ask");
+          }
+          if (indexClearBtn) {
+            const canClear = typeof clearIndex === "function";
+            indexClearBtn.hidden = !canClear;
+            indexClearBtn.classList.toggle("hidden", !canClear);
+          }
+          if (next === "ask") refreshIndexStatus();
           if (next !== "ask") clearAnswer();
+        }
+        async function refreshIndexStatus() {
+          if (!indexStatusEl) return;
+          if (typeof getIndexStatus !== "function") {
+            indexStatusEl.textContent = "";
+            return;
+          }
+          const dir = dirEl.value.trim() || getCurrentDir && getCurrentDir() || "";
+          if (!dir) {
+            indexStatusEl.textContent = "No folder selected";
+            return;
+          }
+          try {
+            const info3 = await getIndexStatus({ dir });
+            if (!info3 || info3.error) {
+              indexStatusEl.textContent = "Index status unavailable";
+              return;
+            }
+            const files = Number(info3.files) || 0;
+            const chunks = Number(info3.chunks) || 0;
+            const backend = info3.embeddingBackend ? ` \xB7 ${info3.embeddingBackend}` : "";
+            indexStatusEl.textContent = `Index: ${files} file${files === 1 ? "" : "s"} \xB7 ${chunks} chunk${chunks === 1 ? "" : "s"}${backend}`;
+          } catch {
+            indexStatusEl.textContent = "Index status unavailable";
+          }
         }
         function clearAnswer() {
           if (!answerSlot) return;
@@ -269832,7 +269902,8 @@ ${text7}
           runBtn.disabled = true;
           if (answerBtn) answerBtn.disabled = true;
           try {
-            const r2 = await answer({ question: q2, dir, topK: 6 });
+            const engine = engineEl ? engineEl.value || "hybrid" : "hybrid";
+            const r2 = await answer({ question: q2, dir, topK: 6, engine });
             if (!r2 || r2.error) {
               setStatus(`Answer failed: ${r2 && r2.error || "unknown error"}`, "error");
               if (r2 && Array.isArray(r2.chunks) && r2.chunks.length) {
@@ -269945,16 +270016,18 @@ ${text7}
           runBtn.disabled = true;
           try {
             if (mode === "ask") {
-              const r2 = await ask({ question: q2, dir, topK: 5 });
+              const engine = engineEl ? engineEl.value || "hybrid" : "hybrid";
+              const r2 = await ask({ question: q2, dir, topK: 5, engine });
               lastResults = r2 && r2.chunks || [];
               const stats = r2 && r2.stats;
               const engineLabel = stats && stats.engine ? ` \xB7 ${stats.engine}` : "";
+              const backendLabel = stats && stats.embeddingBackend && stats.embeddingBackend !== "local-hash" ? `/${stats.embeddingBackend}` : "";
               const indexLabel = stats && Number.isFinite(stats.files) ? ` \xB7 ${stats.files} file${stats.files === 1 ? "" : "s"} indexed` : "";
               if (r2 && r2.error) {
                 setStatus(`Error: ${r2.error}`, "error");
               } else {
                 setStatus(
-                  `Asked: "${q2}" \u2014 ${lastResults.length} passage${lastResults.length === 1 ? "" : "s"}${engineLabel}${indexLabel}`
+                  `Asked: "${q2}" \u2014 ${lastResults.length} passage${lastResults.length === 1 ? "" : "s"}${engineLabel}${backendLabel}${indexLabel}`
                 );
               }
             } else {
@@ -269973,6 +270046,30 @@ ${text7}
         }
         runBtn.addEventListener("click", runQuery);
         if (answerBtn) answerBtn.addEventListener("click", runAnswer);
+        if (indexClearBtn) {
+          indexClearBtn.addEventListener("click", async () => {
+            if (typeof clearIndex !== "function") return;
+            const dir = dirEl.value.trim() || getCurrentDir && getCurrentDir() || "";
+            if (!dir) {
+              setStatus("No folder selected.", "error");
+              return;
+            }
+            indexClearBtn.disabled = true;
+            try {
+              const result = await clearIndex({ dir });
+              if (result && result.error) {
+                setStatus(`Could not clear index: ${result.error}`, "error");
+              } else {
+                setStatus("Cached RAG index cleared for this folder.");
+                await refreshIndexStatus();
+              }
+            } catch (err) {
+              setStatus(`Could not clear index: ${err && err.message ? err.message : "unknown"}`, "error");
+            } finally {
+              indexClearBtn.disabled = false;
+            }
+          });
+        }
         inputEl.addEventListener("keydown", (ev) => {
           if (ev.key === "Enter") {
             ev.preventDefault();
@@ -273369,6 +273466,7 @@ ${text7}
       var MAX_MESSAGES_PER_CONVERSATION = 200;
       var MAX_CONVERSATIONS = 100;
       var MAX_TITLE_LENGTH = 48;
+      var MAX_SUMMARY_LENGTH = 3e4;
       var idCounter = 0;
       function newConversationId(now = Date.now()) {
         idCounter += 1;
@@ -273418,6 +273516,12 @@ ${text7}
         const cleaned = value2.replace(/[\u0000-\u001F\u007F]/g, "").trim();
         return cleaned.length > 1e3 ? cleaned.slice(0, 1e3) : cleaned;
       }
+      function normalizeSummary(value2) {
+        if (typeof value2 !== "string") return "";
+        const trimmed6 = value2.trim();
+        if (!trimmed6) return "";
+        return trimmed6.length > MAX_SUMMARY_LENGTH ? `${trimmed6.slice(0, MAX_SUMMARY_LENGTH - 1)}\u2026` : trimmed6;
+      }
       function compareConversations(a, b) {
         const updatedDiff = (b.updatedAt || 0) - (a.updatedAt || 0);
         if (updatedDiff !== 0) return updatedDiff;
@@ -273445,9 +273549,11 @@ ${text7}
         };
         const folder2 = normalizeFolder(raw.folder);
         if (folder2) conversation.folder = folder2;
+        const summary = normalizeSummary(raw.summary);
+        if (summary) conversation.summary = summary;
         return conversation;
       }
-      function createConversation({ id, title, messages = [], folder: folder2, now } = {}) {
+      function createConversation({ id, title, messages = [], folder: folder2, summary, now } = {}) {
         const timestamp = toTimestamp(now, 0) || Date.now();
         const normalizedMessages = normalizeMessages(messages);
         const normalizedId = typeof id === "string" && id.trim() ? id.trim() : newConversationId(timestamp);
@@ -273460,6 +273566,8 @@ ${text7}
         };
         const normalizedFolder = normalizeFolder(folder2);
         if (normalizedFolder) conversation.folder = normalizedFolder;
+        const normalizedSummary = normalizeSummary(summary);
+        if (normalizedSummary) conversation.summary = normalizedSummary;
         return conversation;
       }
       function deriveTitle(messages, fallback = DEFAULT_TITLE) {
@@ -273563,6 +273671,7 @@ ${text7}
             updatedAt: conversation.updatedAt
           };
           if (conversation.folder) snapshot3.folder = conversation.folder;
+          if (conversation.summary) snapshot3.summary = conversation.summary;
           return snapshot3;
         });
       }
@@ -273580,6 +273689,8 @@ ${text7}
         MAX_MESSAGES_PER_CONVERSATION,
         MAX_CONVERSATIONS,
         MAX_TITLE_LENGTH,
+        MAX_SUMMARY_LENGTH,
+        normalizeSummary,
         createConversation,
         normalizeConversations,
         deriveTitle,
@@ -274312,6 +274423,18 @@ ${text7}
           </div>
         </div>
         <div class="ai-chat-context-status" data-role="context-status" aria-live="polite"></div>
+        <div class="ai-chat-context-inspector hidden" data-role="context-inspector" hidden>
+          <button
+            class="ws-btn ws-btn-sm"
+            data-role="context-inspector-toggle"
+            type="button"
+            aria-expanded="false"
+            title="Show the passages included in the last context request"
+          >
+            Inspect context
+          </button>
+          <div class="ai-chat-context-blocks hidden" data-role="context-blocks" hidden></div>
+        </div>
         <div class="ai-chat-footer">
           <button
             class="ws-btn ws-btn-sm"
@@ -274340,6 +274463,11 @@ ${text7}
         const contextToggle = panel.querySelector('[data-role="context-toggle"]');
         const useContextCheckbox = panel.querySelector('[data-role="use-context"]');
         const contextStatusEl = panel.querySelector('[data-role="context-status"]');
+        const contextInspectorEl = panel.querySelector('[data-role="context-inspector"]');
+        const contextInspectorToggle = panel.querySelector('[data-role="context-inspector-toggle"]');
+        const contextBlocksEl = panel.querySelector('[data-role="context-blocks"]');
+        let lastContextBlocks = [];
+        let lastContextRemote = null;
         const chatStatusEl = panel.querySelector('[data-role="chat-status"]');
         const clearBtn = panel.querySelector('[data-role="clear"]');
         const settingsBtn = panel.querySelector('[data-role="settings"]');
@@ -274377,6 +274505,7 @@ ${text7}
         let activeStream = null;
         let statusInfo = deps.statusInfo || { provider: "", model: "", configured: false };
         let pendingAttachments = [];
+        const DEFAULT_CONTEXT_SETTINGS = { maxChars: 8e3, maxChunks: 8, topK: 8 };
         if (typeof deps.getDocuments === "function") {
           contextToggle.hidden = false;
           contextToggle.classList.remove("hidden");
@@ -274392,6 +274521,61 @@ ${text7}
         function setContextStatus(message, isError) {
           contextStatusEl.textContent = message;
           contextStatusEl.classList.toggle("ai-chat-context-status-error", Boolean(isError));
+        }
+        function clearContextInspector() {
+          lastContextBlocks = [];
+          lastContextRemote = null;
+          if (contextBlocksEl) {
+            contextBlocksEl.textContent = "";
+            contextBlocksEl.hidden = true;
+            contextBlocksEl.classList.add("hidden");
+          }
+          if (contextInspectorEl) {
+            contextInspectorEl.hidden = true;
+            contextInspectorEl.classList.add("hidden");
+          }
+          if (contextInspectorToggle) {
+            contextInspectorToggle.textContent = "Inspect context";
+            contextInspectorToggle.setAttribute("aria-expanded", "false");
+          }
+        }
+        function renderContextInspector(blocks2, { remote = null, provider = "" } = {}) {
+          if (!contextInspectorEl || !contextInspectorToggle || !contextBlocksEl) return;
+          const list = Array.isArray(blocks2) ? blocks2.filter((block2) => block2 && typeof block2.text === "string") : [];
+          if (!list.length) {
+            clearContextInspector();
+            return;
+          }
+          lastContextBlocks = list.map((block2) => ({
+            path: typeof block2.path === "string" ? block2.path : "",
+            startLine: Number.isFinite(block2.startLine) ? block2.startLine : 1,
+            heading: typeof block2.heading === "string" ? block2.heading : "",
+            text: block2.text
+          }));
+          lastContextRemote = typeof remote === "boolean" ? remote : null;
+          const fileCount = new Set(lastContextBlocks.map((block2) => block2.path).filter(Boolean)).size;
+          const scopeLabel = lastContextRemote === true ? ` \xB7 remote${provider ? ` (${provider})` : ""}` : lastContextRemote === false ? ` \xB7 local${provider ? ` (${provider})` : ""}` : "";
+          contextInspectorEl.hidden = false;
+          contextInspectorEl.classList.remove("hidden");
+          contextInspectorToggle.textContent = `Inspect context (${lastContextBlocks.length} block${lastContextBlocks.length === 1 ? "" : "s"}, ${fileCount} file${fileCount === 1 ? "" : "s"}${scopeLabel})`;
+          contextInspectorToggle.setAttribute("aria-expanded", "false");
+          contextBlocksEl.hidden = true;
+          contextBlocksEl.classList.add("hidden");
+          contextBlocksEl.textContent = "";
+          for (const block2 of lastContextBlocks) {
+            const item = document.createElement("div");
+            item.className = "ai-chat-context-block";
+            const header2 = document.createElement("div");
+            header2.className = "ai-chat-context-block-header";
+            header2.textContent = `${block2.path || "(no path)"}:${block2.startLine}` + (block2.heading ? ` \u2014 ${block2.heading}` : "") + (lastContextRemote === true ? " \xB7 sent to remote provider" : "");
+            const body = document.createElement("div");
+            body.className = "ai-chat-context-block-text";
+            const trimmed6 = block2.text.length > 320 ? `${block2.text.slice(0, 320).replace(/\s+$/, "")}\u2026` : block2.text;
+            body.textContent = trimmed6;
+            item.appendChild(header2);
+            item.appendChild(body);
+            contextBlocksEl.appendChild(item);
+          }
         }
         function clearChatStatus() {
           chatStatusEl.textContent = "";
@@ -274451,7 +274635,7 @@ ${text7}
           if (!welcomeEl) return;
           const conversation = activeConversation();
           const show2 = Boolean(
-            conversation && conversation.messages.length === 0 && statusInfo.configured && !busy
+            conversation && conversation.messages.length === 0 && !conversation.summary && statusInfo.configured && !busy
           );
           welcomeEl.hidden = !show2;
           welcomeEl.classList.toggle("hidden", !show2);
@@ -275052,6 +275236,24 @@ ${text7}
             }
           }
         }
+        function appendSummaryCard(summary) {
+          const item = document.createElement("div");
+          item.className = "ai-chat-msg ai-chat-summary-card";
+          item.dataset.role = "summary";
+          const header2 = document.createElement("div");
+          header2.className = "ai-chat-msg-role ai-chat-summary-header";
+          header2.textContent = "Compacted context summary";
+          const bodyEl = document.createElement("div");
+          bodyEl.className = "ai-chat-msg-body";
+          bodyEl.textContent = summary;
+          const note = document.createElement("div");
+          note.className = "ai-chat-summary-note";
+          note.textContent = "Earlier messages were condensed with /compact. New messages use this summary as context.";
+          item.appendChild(header2);
+          item.appendChild(bodyEl);
+          item.appendChild(note);
+          messagesEl.appendChild(item);
+        }
         function renderMessages() {
           messagesEl.replaceChildren();
           busyEl = null;
@@ -275060,8 +275262,11 @@ ${text7}
             updateWelcome();
             return;
           }
+          if (conversation.summary) appendSummaryCard(conversation.summary);
           if (conversation.messages.length === 0) {
-            if (!statusInfo.configured) appendMessage("assistant", SETUP_NOTICE);
+            if (!statusInfo.configured && !conversation.summary) {
+              appendMessage("assistant", SETUP_NOTICE);
+            }
           } else {
             conversation.messages.forEach(
               (message, index) => appendMessage(message.role, message.content, index, message.attachments)
@@ -275170,9 +275375,32 @@ ${text7}
         function isContextEnabled() {
           return Boolean(useContextCheckbox.checked) && typeof deps.getDocuments === "function";
         }
-        async function buildContextSystem(convId, query) {
-          if (!isContextEnabled()) return "";
+        async function readContextSettings() {
+          if (typeof deps.getContextSettings !== "function") return { ...DEFAULT_CONTEXT_SETTINGS };
           try {
+            const raw = await deps.getContextSettings();
+            const clamp6 = (value2, fallback, min2, max2) => {
+              const n = Number(value2);
+              if (!Number.isFinite(n)) return fallback;
+              return Math.max(min2, Math.min(max2, Math.floor(n)));
+            };
+            return {
+              maxChars: clamp6(raw && raw.maxChars, DEFAULT_CONTEXT_SETTINGS.maxChars, 1e3, 2e5),
+              maxChunks: clamp6(raw && raw.maxChunks, DEFAULT_CONTEXT_SETTINGS.maxChunks, 1, 20),
+              topK: clamp6(raw && raw.topK, DEFAULT_CONTEXT_SETTINGS.topK, 1, 20)
+            };
+          } catch {
+            return { ...DEFAULT_CONTEXT_SETTINGS };
+          }
+        }
+        async function buildContextSystem(convId, query) {
+          if (!isContextEnabled()) {
+            clearContextInspector();
+            return "";
+          }
+          clearContextInspector();
+          try {
+            const contextSettings = await readContextSettings();
             const conversation = activeConversation();
             const folder2 = conversation && typeof conversation.folder === "string" ? conversation.folder.trim() : "";
             let contextResult = null;
@@ -275192,7 +275420,7 @@ ${text7}
                   const ragResult = await deps.ragQuery({
                     query,
                     dir: targetDir,
-                    topK: 8,
+                    topK: contextSettings.topK,
                     engine: "hybrid",
                     extraDocuments
                   });
@@ -275206,7 +275434,7 @@ ${text7}
                         heading: chunk.heading || "",
                         text: chunk.text
                       }));
-                      const budget = truncateToBudget(blocks3, 8e3);
+                      const budget = truncateToBudget(blocks3, contextSettings.maxChars);
                       if (budget.text.trim()) {
                         contextResult = {
                           blocks: budget.blocks,
@@ -275227,7 +275455,10 @@ ${text7}
             if (!ragHandled) {
               const documents = folder2 ? await deps.getDocuments({ folder: folder2 }) : await deps.getDocuments();
               const builder = typeof deps.buildContext === "function" ? deps.buildContext : defaultBuildContext;
-              contextResult = builder(query, documents);
+              contextResult = typeof deps.getContextSettings === "function" ? builder(query, documents, {
+                maxChars: contextSettings.maxChars,
+                maxChunks: contextSettings.maxChunks
+              }) : builder(query, documents);
               if (contextResult && typeof contextResult.then === "function") {
                 contextResult = await contextResult;
               }
@@ -275242,7 +275473,33 @@ ${text7}
               ).size || 1;
               const truncated = Boolean(contextResult && contextResult.truncated);
               const truncationNote = truncated ? "\n\n(Some document context was truncated to fit the context budget.)" : "";
+              let consentInfo = null;
+              if (typeof deps.confirmRemoteContext === "function") {
+                try {
+                  consentInfo = await deps.confirmRemoteContext({
+                    folder: folder2 || "",
+                    documentCount: docCount,
+                    blockCount,
+                    action: "AI chat document context"
+                  });
+                } catch {
+                  consentInfo = { approved: false, error: "Could not verify remote context consent." };
+                }
+                if (!consentInfo || consentInfo.approved !== true) {
+                  if (activeId === convId) {
+                    setContextStatus(
+                      consentInfo && consentInfo.localOnly ? "Context not sent: local-only mode blocks remote providers." : consentInfo && consentInfo.error || "Context was not sent \u2014 cancelled.",
+                      true
+                    );
+                  }
+                  return "";
+                }
+              }
               if (activeId === convId) {
+                renderContextInspector(blocks2, {
+                  remote: consentInfo ? Boolean(consentInfo.isRemote) : null,
+                  provider: statusInfo.provider || ""
+                });
                 setContextStatus(
                   `Used ${blockCount} context block(s) from ${docCount} document(s)` + (truncated ? " (truncated)" : "")
                 );
@@ -275251,13 +275508,116 @@ ${text7}
 
 ${contextText}${truncationNote}`;
             }
-            if (activeId === convId) setContextStatus("No relevant document context found.");
+            if (activeId === convId) {
+              clearContextInspector();
+              setContextStatus("No relevant document context found.");
+            }
           } catch (error) {
             if (activeId === convId) {
+              clearContextInspector();
               setContextStatus(`Context unavailable: ${error && error.message || "failed"}`, true);
             }
           }
           return "";
+        }
+        function summarySystemPrefix(conversation) {
+          if (!conversation || typeof conversation.summary !== "string" || !conversation.summary.trim()) {
+            return "";
+          }
+          return `Summary of earlier conversation (compacted with /compact):
+${conversation.summary.trim()}
+
+`;
+        }
+        function buildCompactTranscript(conversation) {
+          const parts2 = [];
+          if (conversation.summary) {
+            parts2.push(`Existing compacted summary:
+${conversation.summary}`);
+          }
+          for (const message of conversation.messages || []) {
+            const roleLabel = message.role === "assistant" ? "Assistant" : "User";
+            const attachmentNote = Array.isArray(message.attachments) && message.attachments.length ? ` [${message.attachments.length} image attachment(s) omitted]` : "";
+            parts2.push(`${roleLabel}: ${message.content || ""}${attachmentNote}`);
+          }
+          let transcript = parts2.join("\n\n").trim();
+          const MAX_TRANSCRIPT_CHARS = 14e3;
+          if (transcript.length > MAX_TRANSCRIPT_CHARS) {
+            const omitted = transcript.length - MAX_TRANSCRIPT_CHARS;
+            transcript = `(Earlier transcript truncated: ${omitted} characters omitted.)
+
+` + transcript.slice(-MAX_TRANSCRIPT_CHARS);
+          }
+          return transcript;
+        }
+        async function compactConversation(convId, instructions = "") {
+          const conversation = activeConversation();
+          if (!conversation || conversation.id !== convId) return;
+          const messageCount = conversation.messages.length;
+          if (!messageCount && !conversation.summary) {
+            inputEl.value = "";
+            setChatStatus("Nothing to compact yet \u2014 send a few messages first.", true);
+            return;
+          }
+          const mySeq = ++requestSeq;
+          activeRequestSeq = mySeq;
+          busy = true;
+          pendingConversationId = convId;
+          busyLabel = "Compacting\u2026";
+          inputEl.value = "";
+          renderBadge();
+          setChatStatus("Compacting conversation history\u2026");
+          try {
+            const transcript = buildCompactTranscript(conversation);
+            const extraInstruction = typeof instructions === "string" && instructions.trim() ? `
+Additional focus requested by the user: ${instructions.trim()}` : "";
+            const system = "You compact an ongoing conversation into a concise handover summary for the next turn. Preserve the user goals, decisions, concrete facts, names, file paths, commands, code identifiers, constraints, open questions and next steps. Do not invent anything. Use short bullet points. Reply with the summary only, without preamble." + extraInstruction;
+            const result = await deps.complete({
+              system,
+              messages: [{ role: "user", content: `Conversation to compact:
+
+${transcript}` }]
+            });
+            if (mySeq !== activeRequestSeq) return;
+            if (result && result.error) {
+              throw new Error(String(result.error));
+            }
+            const summary = result && typeof result.content === "string" ? result.content.trim() : "";
+            if (!summary) throw new Error("AI provider returned an empty summary.");
+            conversation.summary = summary;
+            if (conversation.messages.length > 0) {
+              conversation.messages = [];
+            }
+            conversation.updatedAt = Date.now();
+            conversations = upsertConversation(conversations, conversation);
+            touchState();
+            persist();
+            renderConversationOptions();
+            renderMessages();
+            clearContextStatus();
+            clearContextInspector();
+            setChatStatus(
+              `Compacted ${messageCount} message${messageCount === 1 ? "" : "s"} into a summary.` + (messageCount === 0 ? " Summary refreshed." : "")
+            );
+          } catch (error) {
+            if (mySeq === activeRequestSeq && activeId === convId) {
+              inputEl.value = instructions ? `/compact ${instructions}` : "/compact";
+              setChatStatus(
+                `Compact failed: ${error && error.message || "request failed"}`,
+                true
+              );
+            }
+          } finally {
+            if (mySeq === activeRequestSeq) {
+              busy = false;
+              pendingConversationId = null;
+              busyLabel = "Thinking\u2026";
+              removeBusy();
+              renderBadge();
+              updateAttachmentControls();
+              inputEl.focus();
+            }
+          }
         }
         async function send() {
           const text7 = inputEl.value.trim();
@@ -275268,6 +275628,11 @@ ${contextText}${truncationNote}`;
           }
           const conversation = activeConversation();
           if (!conversation) return;
+          const compactMatch = /^\/compact(?:\s+([\s\S]*))?$/i.exec(text7);
+          if (compactMatch && pendingAttachments.length === 0) {
+            await compactConversation(conversation.id, (compactMatch[1] || "").trim());
+            return;
+          }
           const convId = conversation.id;
           const mySeq = ++requestSeq;
           activeRequestSeq = mySeq;
@@ -275291,9 +275656,10 @@ ${contextText}${truncationNote}`;
           clearContextStatus();
           clearChatStatus();
           const windowMessages = buildRequestMessages(conversation.messages);
-          let systemPrompt = "";
+          let systemPrompt = summarySystemPrefix(conversation);
           if (isContextEnabled()) {
-            systemPrompt = await buildContextSystem(convId, text7);
+            const contextPrompt = await buildContextSystem(convId, text7);
+            if (contextPrompt) systemPrompt += contextPrompt;
           }
           if (activeRequestSeq !== mySeq) return;
           try {
@@ -275387,10 +275753,11 @@ ${contextText}${truncationNote}`;
           clearContextStatus();
           clearChatStatus();
           try {
-            let systemPrompt = "";
+            let systemPrompt = summarySystemPrefix(conversation);
             if (isContextEnabled()) {
-              systemPrompt = await buildContextSystem(convId, query);
+              const contextPrompt = await buildContextSystem(convId, query);
               if (token !== regenerateToken || activeRequestSeq !== mySeq) return;
+              if (contextPrompt) systemPrompt += contextPrompt;
             }
             const request = { messages: windowMessages };
             if (systemPrompt) request.system = systemPrompt;
@@ -275537,6 +275904,14 @@ ${contextText}${truncationNote}`;
             void send();
           }
         });
+        if (contextInspectorToggle) {
+          contextInspectorToggle.addEventListener("click", () => {
+            const expanded = contextInspectorToggle.getAttribute("aria-expanded") === "true";
+            contextInspectorToggle.setAttribute("aria-expanded", expanded ? "false" : "true");
+            contextBlocksEl.hidden = expanded;
+            contextBlocksEl.classList.toggle("hidden", expanded);
+          });
+        }
         useSelectionBtn.addEventListener("click", () => {
           const sel = deps.getSelection();
           if (sel) inputEl.value += (inputEl.value ? "\n\n" : "") + sel;
@@ -275554,6 +275929,7 @@ ${contextText}${truncationNote}`;
           cancelStreamOnNavigation();
           invalidateRegenerate();
           conversation.messages = [];
+          delete conversation.summary;
           conversation.title = DEFAULT_TITLE;
           conversation.updatedAt = Date.now();
           conversations = upsertConversation(conversations, conversation);
@@ -275561,6 +275937,7 @@ ${contextText}${truncationNote}`;
           persist();
           closeRenameRow();
           clearContextStatus();
+          clearContextInspector();
           clearChatStatus();
           clearPendingAttachments();
           renderConversationOptions();
@@ -276779,6 +277156,28 @@ ${text7}`
                   }
                 },
                 ragQuery: (payload) => this.context.ipc.invoke("rag:query", payload),
+                confirmRemoteContext: (payload) => this.context.ipc.invoke("security:confirm-remote-context", payload),
+                getContextSettings: async () => {
+                  try {
+                    const [budget, maxBlocks, topK] = await Promise.all([
+                      this.context.settings.get("contextBudget"),
+                      this.context.settings.get("contextMaxBlocks"),
+                      this.context.settings.get("contextTopK")
+                    ]);
+                    const clampInt = (value2, fallback, min2, max2) => {
+                      const n = Number(value2);
+                      if (!Number.isFinite(n)) return fallback;
+                      return Math.max(min2, Math.min(max2, Math.floor(n)));
+                    };
+                    return {
+                      maxChars: clampInt(budget, 8e3, 1e3, 2e5),
+                      maxChunks: clampInt(maxBlocks, 8, 1, 20),
+                      topK: clampInt(topK, 8, 1, 20)
+                    };
+                  } catch {
+                    return { maxChars: 8e3, maxChunks: 8, topK: 8 };
+                  }
+                },
                 getActiveDocument: () => {
                   const pathUtil = require_path();
                   const text7 = this.context.editor.getContent() || "";
@@ -277087,14 +277486,39 @@ ${content2}`);
         </label>
         <label>API Key <input data-role="apiKey" type="password" placeholder="Not required for local providers" /></label>
         <label>Temperature <input data-role="temperature" type="number" min="0" max="2" step="0.1" /></label>
+        <div class="ai-settings-subhead">Context &amp; usage</div>
+        <div class="ai-settings-context-grid">
+          <label>Context budget (chars)
+            <input data-role="context-budget" type="number" min="1000" max="200000" step="1000" />
+          </label>
+          <label>Max context blocks
+            <input data-role="context-max-blocks" type="number" min="1" max="20" step="1" />
+          </label>
+          <label>Max retrieved passages
+            <input data-role="context-top-k" type="number" min="1" max="20" step="1" />
+          </label>
+          <label>Local GGUF context size
+            <input data-role="local-context-size" type="number" min="512" max="131072" step="512"
+              title="Context window used when the Local GGUF model loads" />
+          </label>
+          <label>Local max output tokens
+            <input data-role="local-max-tokens" type="number" min="64" max="8192" step="64"
+              title="Maximum tokens generated per local GGUF reply" />
+          </label>
+        </div>
+        <p class="ai-settings-usage" data-role="usage-summary" role="status"></p>
         <div class="ai-settings-tools">
           <button data-role="test" type="button" class="btn btn-secondary">Test connection</button>
           <button data-role="load-models" type="button" class="btn btn-secondary">Load models</button>
           <button data-role="local-models" type="button" class="btn btn-secondary">Local GGUF &amp; local servers\u2026</button>
+          <button data-role="unload-model" type="button" class="btn btn-secondary hidden" hidden
+            title="Unload the currently loaded local GGUF model and free memory">
+            Unload model
+          </button>
         </div>
         <p class="ai-settings-status" data-role="status" role="status"></p>
         <p class="ai-settings-error hidden" data-role="error" role="alert"></p>
-        <p class="ai-settings-note">Settings are stored locally in settings.json. API keys never leave this machine.</p>
+        <p class="ai-settings-note" data-role="security-note">Settings are stored locally in settings.json. API keys never leave this machine.</p>
         <div class="ai-settings-actions">
           <button data-role="cancel" type="button" class="btn btn-secondary">Cancel</button>
           <button data-role="save" type="button" class="btn btn-primary">Save</button>
@@ -277123,6 +277547,13 @@ ${content2}`);
           const baseUrlInput = $2("baseUrl");
           const apiKeyInput = $2("apiKey");
           const temperatureInput = $2("temperature");
+          const contextBudgetInput = $2("context-budget");
+          const contextMaxBlocksInput = $2("context-max-blocks");
+          const contextTopKInput = $2("context-top-k");
+          const localContextSizeInput = $2("local-context-size");
+          const localMaxTokensInput = $2("local-max-tokens");
+          const usageSummaryEl = $2("usage-summary");
+          const securityNoteEl = $2("security-note");
           const errorEl = $2("error");
           const statusEl = $2("status");
           const modelListEl = $2("modelList");
@@ -277131,8 +277562,20 @@ ${content2}`);
           const testBtn = $2("test");
           const loadModelsBtn = $2("load-models");
           const localModelsBtn = $2("local-models");
-          const fields2 = [providerSelect, modelInput, baseUrlInput, apiKeyInput, temperatureInput];
-          const toolButtons = [testBtn, loadModelsBtn, localModelsBtn];
+          const unloadModelBtn = $2("unload-model");
+          const fields2 = [
+            providerSelect,
+            modelInput,
+            baseUrlInput,
+            apiKeyInput,
+            temperatureInput,
+            contextBudgetInput,
+            contextMaxBlocksInput,
+            contextTopKInput,
+            localContextSizeInput,
+            localMaxTokensInput
+          ];
+          const toolButtons = [testBtn, loadModelsBtn, localModelsBtn, unloadModelBtn];
           const showError2 = (message) => {
             errorEl.textContent = message || "";
             errorEl.classList.toggle("hidden", !message);
@@ -277140,6 +277583,36 @@ ${content2}`);
           const clearError = () => showError2("");
           const setStatus = (message) => {
             if (statusEl) statusEl.textContent = message || "";
+          };
+          const clampIntField = (value2, fallback, min2, max2) => {
+            const n = Number(value2);
+            if (!Number.isFinite(n)) return fallback;
+            return Math.max(min2, Math.min(max2, Math.floor(n)));
+          };
+          let localStatusCache = null;
+          let conversationsCache = [];
+          const updateUsageSummary = () => {
+            if (!usageSummaryEl) return;
+            const budget = clampIntField(contextBudgetInput.value, 8e3, 1e3, 2e5);
+            const blocks2 = clampIntField(contextMaxBlocksInput.value, 8, 1, 20);
+            const topK = clampIntField(contextTopKInput.value, 8, 1, 20);
+            const ctxSize = clampIntField(localContextSizeInput.value, 4096, 512, 131072);
+            const maxTokens = clampIntField(localMaxTokensInput.value, 1024, 64, 8192);
+            let latest = null;
+            for (const conv of conversationsCache) {
+              if (!conv || typeof conv !== "object") continue;
+              if (!latest || (Number(conv.updatedAt) || 0) > (Number(latest.updatedAt) || 0)) latest = conv;
+            }
+            const messages = latest && Array.isArray(latest.messages) ? latest.messages : [];
+            const chars = messages.reduce(
+              (n, m) => n + (m && typeof m.content === "string" ? m.content.length : 0),
+              0
+            );
+            const summaryChars = latest && typeof latest.summary === "string" ? latest.summary.length : 0;
+            const estTokens = Math.ceil((chars + summaryChars) / 4);
+            const loaded3 = Boolean(localStatusCache && localStatusCache.loaded);
+            const gpu = localStatusCache && localStatusCache.gpuBackend ? ` (${localStatusCache.gpuBackend})` : "";
+            usageSummaryEl.textContent = `Usage estimate: latest chat ${messages.length} message${messages.length === 1 ? "" : "s"}${summaryChars ? " + compacted summary" : ""} \xB7 ~${estTokens} tokens (chars \xF7 4 estimate). Context budget ${budget} chars (~${Math.ceil(budget / 4)} tokens) in up to ${blocks2} blocks; top ${topK} passages retrieved per ask. Local GGUF: ${loaded3 ? `loaded${gpu}` : "not loaded"} \xB7 window ${ctxSize} tokens \xB7 output limit ${maxTokens} tokens.`;
           };
           let profiles = {};
           let activeProvider = "";
@@ -277163,6 +277636,8 @@ ${content2}`);
               browseModelBtn.classList.add("hidden");
               localHintEl.hidden = true;
               localHintEl.classList.add("hidden");
+              unloadModelBtn.hidden = true;
+              unloadModelBtn.classList.add("hidden");
               return;
             }
             const isLocalBuiltin = meta.localBuiltin === true;
@@ -277177,8 +277652,11 @@ ${content2}`);
             browseModelBtn.hidden = !isLocalBuiltin;
             browseModelBtn.classList.toggle("hidden", !isLocalBuiltin);
             browseModelBtn.disabled = !loaded2 || !isLocalBuiltin;
+            unloadModelBtn.disabled = !loaded2 || !isLocalBuiltin;
             localHintEl.hidden = !isLocalBuiltin;
             localHintEl.classList.toggle("hidden", !isLocalBuiltin);
+            unloadModelBtn.hidden = !isLocalBuiltin;
+            unloadModelBtn.classList.toggle("hidden", !isLocalBuiltin);
           };
           providerSelect.addEventListener("change", () => {
             clearError();
@@ -277324,7 +277802,39 @@ ${content2}`);
               }
               temperature = parsed2;
             }
-            return { values: { provider, model, baseUrl, apiKey, temperature } };
+            const readInt = (input, label12, min2, max2) => {
+              const raw = input.value.trim();
+              if (raw === "") return { value: clampIntField("", min2 === 0 ? 0 : min2, min2, max2) };
+              const parsed2 = Number(raw);
+              if (!Number.isFinite(parsed2) || parsed2 < min2 || parsed2 > max2) {
+                return { error: `${label12} must be between ${min2.toLocaleString("en-IN")} and ${max2.toLocaleString("en-IN")}.` };
+              }
+              return { value: Math.floor(parsed2) };
+            };
+            const contextBudgetRes = readInt(contextBudgetInput, "Context budget", 1e3, 2e5);
+            if (contextBudgetRes.error) return { error: contextBudgetRes.error };
+            const contextBlocksRes = readInt(contextMaxBlocksInput, "Max context blocks", 1, 20);
+            if (contextBlocksRes.error) return { error: contextBlocksRes.error };
+            const contextTopKRes = readInt(contextTopKInput, "Max retrieved passages", 1, 20);
+            if (contextTopKRes.error) return { error: contextTopKRes.error };
+            const localCtxRes = readInt(localContextSizeInput, "Local GGUF context size", 512, 131072);
+            if (localCtxRes.error) return { error: localCtxRes.error };
+            const localTokRes = readInt(localMaxTokensInput, "Local max output tokens", 64, 8192);
+            if (localTokRes.error) return { error: localTokRes.error };
+            return {
+              values: {
+                provider,
+                model,
+                baseUrl,
+                apiKey,
+                temperature,
+                contextBudget: contextBudgetRes.value,
+                contextMaxBlocks: contextBlocksRes.value,
+                contextTopK: contextTopKRes.value,
+                localContextSize: localCtxRes.value,
+                localMaxTokens: localTokRes.value
+              }
+            };
           };
           let loaded2 = false;
           let saving = false;
@@ -277343,22 +277853,52 @@ ${content2}`);
             this.context.settings.get("baseUrl"),
             this.context.settings.get("apiKey"),
             this.context.settings.get("temperature"),
-            this.context.settings.get("profiles")
-          ]).then(([provider, model, baseUrl, apiKey, temperature, storedProfiles]) => {
-            if (!overlay2.isConnected) return;
-            profiles = storedProfiles && typeof storedProfiles === "object" && !Array.isArray(storedProfiles) ? { ...storedProfiles } : {};
-            if (provider && PROVIDER_META[provider]) {
-              providerSelect.value = provider;
+            this.context.settings.get("profiles"),
+            this.context.settings.get("contextBudget"),
+            this.context.settings.get("contextMaxBlocks"),
+            this.context.settings.get("contextTopK"),
+            this.context.settings.get("conversations"),
+            Promise.resolve(this.context.ipc.invoke("local-llama:status")).catch(() => null)
+          ]).then(
+            ([
+              provider,
+              model,
+              baseUrl,
+              apiKey,
+              temperature,
+              storedProfiles,
+              storedBudget,
+              storedBlocks,
+              storedTopK,
+              storedConversations,
+              localStatus
+            ]) => {
+              if (!overlay2.isConnected) return;
+              profiles = storedProfiles && typeof storedProfiles === "object" && !Array.isArray(storedProfiles) ? { ...storedProfiles } : {};
+              if (provider && PROVIDER_META[provider]) {
+                providerSelect.value = provider;
+              }
+              activeProvider = providerSelect.value;
+              if (model) modelInput.value = model;
+              if (baseUrl) baseUrlInput.value = baseUrl;
+              if (apiKey) apiKeyInput.value = apiKey;
+              if (temperature !== void 0 && temperature !== null && temperature !== "") {
+                temperatureInput.value = temperature;
+              }
+              contextBudgetInput.value = String(clampIntField(storedBudget, 8e3, 1e3, 2e5));
+              contextMaxBlocksInput.value = String(clampIntField(storedBlocks, 8, 1, 20));
+              contextTopKInput.value = String(clampIntField(storedTopK, 8, 1, 20));
+              localStatusCache = localStatus && typeof localStatus === "object" ? localStatus : null;
+              const localCfg = localStatusCache && localStatusCache.config ? localStatusCache.config : {};
+              localContextSizeInput.value = String(
+                clampIntField(localCfg.contextSize, 4096, 512, 131072)
+              );
+              localMaxTokensInput.value = String(clampIntField(localCfg.maxTokens, 1024, 64, 8192));
+              conversationsCache = Array.isArray(storedConversations) ? storedConversations : [];
+              updateUsageSummary();
+              updateProviderFields();
             }
-            activeProvider = providerSelect.value;
-            if (model) modelInput.value = model;
-            if (baseUrl) baseUrlInput.value = baseUrl;
-            if (apiKey) apiKeyInput.value = apiKey;
-            if (temperature !== void 0 && temperature !== null && temperature !== "") {
-              temperatureInput.value = temperature;
-            }
-            updateProviderFields();
-          }).catch(() => {
+          ).catch(() => {
           }).finally(() => {
             if (!overlay2.isConnected) return;
             loaded2 = true;
@@ -277371,7 +277911,23 @@ ${content2}`);
             });
             saveBtn.disabled = false;
             providerSelect.focus();
+            Promise.resolve(this.context.ipc.invoke("security:storage-status")).then((info3) => {
+              if (!overlay2.isConnected || !info3 || !securityNoteEl) return;
+              const note = typeof info3.note === "string" ? info3.note : "";
+              const counts = info3.plaintextKeyCount > 0 ? ` ${info3.plaintextKeyCount} stored key(s) are still plaintext.` : "";
+              if (note) securityNoteEl.textContent = `Settings are stored locally in settings.json. ${note}${counts} API keys never leave this machine.`;
+            }).catch(() => {
+            });
           });
+          for (const input of [
+            contextBudgetInput,
+            contextMaxBlocksInput,
+            contextTopKInput,
+            localContextSizeInput,
+            localMaxTokensInput
+          ]) {
+            input.addEventListener("input", updateUsageSummary);
+          }
           localModelsBtn.addEventListener("click", () => {
             try {
               const { showLocalModelsDialog } = require_local_models_dialog();
@@ -277396,6 +277952,33 @@ ${content2}`);
               showError2(
                 `Local models dialog failed: ${error && error.message ? error.message : "unknown error"}`
               );
+            }
+          });
+          unloadModelBtn.addEventListener("click", async () => {
+            if (!loaded2 || saving || discovering) return;
+            clearError();
+            setStatus("Unloading local model\u2026");
+            unloadModelBtn.disabled = true;
+            try {
+              const result = await this.context.ipc.invoke("local-llama:unload");
+              if (!overlay2.isConnected) return;
+              if (result && result.error) {
+                setStatus("");
+                showError2(result.error);
+              } else {
+                setStatus("Local model unloaded.");
+              }
+            } catch (error) {
+              if (overlay2.isConnected) {
+                setStatus("");
+                showError2(
+                  `Could not unload the local model: ${error && error.message ? error.message : "unknown error"}`
+                );
+              }
+            } finally {
+              if (overlay2.isConnected) {
+                unloadModelBtn.disabled = !loaded2 || providerSelect.value !== "local-gguf";
+              }
             }
           });
           browseModelBtn.addEventListener("click", async () => {
@@ -277453,7 +278036,18 @@ ${content2}`);
             saveBtn.disabled = true;
             clearError();
             try {
-              const { provider, model, baseUrl, apiKey, temperature } = collected.values;
+              const {
+                provider,
+                model,
+                baseUrl,
+                apiKey,
+                temperature,
+                contextBudget,
+                contextMaxBlocks,
+                contextTopK,
+                localContextSize,
+                localMaxTokens
+              } = collected.values;
               profiles[provider] = { model, baseUrl, apiKey };
               await this.context.settings.set("provider", provider);
               await this.context.settings.set("model", model);
@@ -277461,6 +278055,16 @@ ${content2}`);
               await this.context.settings.set("apiKey", apiKey);
               await this.context.settings.set("temperature", temperature);
               await this.context.settings.set("profiles", profiles);
+              await this.context.settings.set("contextBudget", contextBudget);
+              await this.context.settings.set("contextMaxBlocks", contextMaxBlocks);
+              await this.context.settings.set("contextTopK", contextTopK);
+              const localSave = await this.context.ipc.invoke("local-llama:save-config", {
+                contextSize: localContextSize,
+                maxTokens: localMaxTokens
+              });
+              if (localSave && localSave.success === false) {
+                throw new Error(localSave.error || "Could not save Local GGUF context settings.");
+              }
               await this._refreshStatus();
               close();
             } catch (error) {
@@ -284205,6 +284809,10 @@ ${appended}` : appended,
         syncPreviewScroll: true,
         writingGoal: 0,
         stripMetadataOnExport: true,
+        localOnlyMode: false,
+        ragEmbeddingBackend: "local-hash",
+        ragExcludePatterns: "",
+        allowRemotePlantUml: false,
         locale: "en"
       });
       var modalEl = null;
@@ -284225,6 +284833,11 @@ ${appended}` : appended,
           },
           openShortcuts: typeof safe.openShortcuts === "function" ? safe.openShortcuts : null,
           openAISettings: typeof safe.openAISettings === "function" ? safe.openAISettings : null,
+          openLocalModels: typeof safe.openLocalModels === "function" ? safe.openLocalModels : null,
+          openPromptLibrary: typeof safe.openPromptLibrary === "function" ? safe.openPromptLibrary : null,
+          openTemplateManager: typeof safe.openTemplateManager === "function" ? safe.openTemplateManager : null,
+          openPluginManager: typeof safe.openPluginManager === "function" ? safe.openPluginManager : null,
+          openDiagnostics: typeof safe.openDiagnostics === "function" ? safe.openDiagnostics : null,
           notify: typeof safe.notify === "function" ? safe.notify : null
         };
       }
@@ -284250,7 +284863,12 @@ ${appended}` : appended,
           vimMode: data2.vimMode === true,
           syncPreviewScroll: data2.syncPreviewScroll !== false,
           writingGoal: Number.isFinite(goal) && goal > 0 ? Math.floor(goal) : 0,
-          stripMetadataOnExport: data2.stripMetadataOnExport !== false
+          stripMetadataOnExport: data2.stripMetadataOnExport !== false,
+          localOnlyMode: data2.localOnlyMode === true,
+          ragEmbeddingBackend: data2.ragEmbeddingBackend === "local-gguf" ? "local-gguf" : "local-hash",
+          ragExcludePatterns: typeof data2.ragExcludePatterns === "string" ? data2.ragExcludePatterns.slice(0, 2e4) : "",
+          allowRemotePlantUml: data2.allowRemotePlantUml === true,
+          keyStorage: data2.keyStorage && typeof data2.keyStorage === "object" ? data2.keyStorage : null
         };
       }
       function setStatus(message, type = "") {
@@ -284272,6 +284890,10 @@ ${appended}` : appended,
           syncPreviewScroll: els.syncScroll.checked,
           writingGoal: goalNumber,
           stripMetadataOnExport: els.stripMetadata.checked,
+          localOnlyMode: els.localOnly.checked,
+          ragEmbeddingBackend: els.ragBackend.value,
+          ragExcludePatterns: els.ragExclude.value,
+          allowRemotePlantUml: els.remotePlantUml.checked,
           locale: els.locale.value
         };
       }
@@ -284340,13 +284962,35 @@ ${appended}` : appended,
         <div class="export-section preferences-section">
           <h3 class="preferences-section-title">Privacy &amp; Export</h3>
           <label class="preferences-checkbox"><input type="checkbox" id="pref-strip-metadata" /> Clean AI metadata on export (default)</label>
+          <label class="preferences-checkbox"><input type="checkbox" id="pref-local-only" /> Local-only mode \u2014 block remote AI providers and remote PlantUML rendering</label>
+          <label class="preferences-checkbox"><input type="checkbox" id="pref-remote-plantuml" /> Allow remote PlantUML rendering (opt-in; otherwise local CLI only)</label>
+          <p class="preferences-note" id="pref-key-storage" role="status"></p>
         </div>
 
         <div class="export-section preferences-section">
-          <h3 class="preferences-section-title">Tools</h3>
+          <h3 class="preferences-section-title">Local RAG index</h3>
+          <div class="form-row preferences-row">
+            <label for="pref-rag-backend">Embedding backend</label>
+            <select id="pref-rag-backend" data-value="1">
+              <option value="local-hash">Local hashed embeddings (fast, no model)</option>
+              <option value="local-gguf">Local GGUF model embeddings (neural, slower)</option>
+            </select>
+          </div>
+          <label for="pref-rag-exclude" class="preferences-label">Excluded from AI index (one glob per line, e.g. private/**, *.draft.md)</label>
+          <textarea id="pref-rag-exclude" class="preferences-textarea" rows="3" spellcheck="false" placeholder="private/**
+*.draft.md"></textarea>
+        </div>
+
+        <div class="export-section preferences-section">
+          <h3 class="preferences-section-title">Tools &amp; diagnostics</h3>
           <div class="preferences-tool-buttons">
-            <button type="button" class="btn btn-secondary" id="pref-open-shortcuts">Keyboard Shortcuts\u2026</button>
             <button type="button" class="btn btn-secondary" id="pref-open-ai">AI Assistant Settings\u2026</button>
+            <button type="button" class="btn btn-secondary" id="pref-open-local-models">Local GGUF Models\u2026</button>
+            <button type="button" class="btn btn-secondary" id="pref-open-prompt-library">AI Prompt Library\u2026</button>
+            <button type="button" class="btn btn-secondary" id="pref-open-template-manager">Template Manager\u2026</button>
+            <button type="button" class="btn btn-secondary" id="pref-open-plugin-manager">Plugin Manager\u2026</button>
+            <button type="button" class="btn btn-secondary" id="pref-open-diagnostics">Diagnostics &amp; Error Reports\u2026</button>
+            <button type="button" class="btn btn-secondary" id="pref-open-shortcuts">Keyboard Shortcuts\u2026</button>
           </div>
         </div>
       </div>
@@ -284389,8 +285033,18 @@ ${appended}` : appended,
           syncScroll: modalEl.querySelector("#pref-sync-scroll"),
           writingGoal: modalEl.querySelector("#pref-writing-goal"),
           stripMetadata: modalEl.querySelector("#pref-strip-metadata"),
+          localOnly: modalEl.querySelector("#pref-local-only"),
+          keyStorage: modalEl.querySelector("#pref-key-storage"),
+          remotePlantUml: modalEl.querySelector("#pref-remote-plantuml"),
+          ragBackend: modalEl.querySelector("#pref-rag-backend"),
+          ragExclude: modalEl.querySelector("#pref-rag-exclude"),
           openShortcuts: modalEl.querySelector("#pref-open-shortcuts"),
           openAI: modalEl.querySelector("#pref-open-ai"),
+          openLocalModels: modalEl.querySelector("#pref-open-local-models"),
+          openPromptLibrary: modalEl.querySelector("#pref-open-prompt-library"),
+          openTemplateManager: modalEl.querySelector("#pref-open-template-manager"),
+          openPluginManager: modalEl.querySelector("#pref-open-plugin-manager"),
+          openDiagnostics: modalEl.querySelector("#pref-open-diagnostics"),
           reset: modalEl.querySelector("#pref-reset"),
           save: modalEl.querySelector("#pref-save"),
           cancel: modalEl.querySelector("#pref-cancel")
@@ -284405,7 +285059,11 @@ ${appended}` : appended,
           els.vimMode,
           els.syncScroll,
           els.writingGoal,
-          els.stripMetadata
+          els.stripMetadata,
+          els.localOnly,
+          els.remotePlantUml,
+          els.ragBackend,
+          els.ragExclude
         ];
         els.save.addEventListener("click", handleSave);
         els.reset.addEventListener("click", handleReset);
@@ -284417,14 +285075,23 @@ ${appended}` : appended,
             setStatus("Keyboard shortcut settings are not available.", "error");
           }
         });
-        els.openAI.addEventListener("click", () => {
-          if (currentDeps && typeof currentDeps.openAISettings === "function") {
-            modalManager.close();
-            currentDeps.openAISettings();
-          } else {
-            setStatus("AI Assistant settings are not available.", "error");
-          }
-        });
+        const bindToolButton = (button, key2, label12) => {
+          if (!button) return;
+          button.addEventListener("click", () => {
+            if (currentDeps && typeof currentDeps[key2] === "function") {
+              modalManager.close();
+              currentDeps[key2]();
+            } else {
+              setStatus(`${label12} is not available.`, "error");
+            }
+          });
+        };
+        bindToolButton(els.openAI, "openAISettings", "AI Assistant settings");
+        bindToolButton(els.openLocalModels, "openLocalModels", "Local GGUF Models");
+        bindToolButton(els.openPromptLibrary, "openPromptLibrary", "AI Prompt Library");
+        bindToolButton(els.openTemplateManager, "openTemplateManager", "Template Manager");
+        bindToolButton(els.openPluginManager, "openPluginManager", "Plugin Manager");
+        bindToolButton(els.openDiagnostics, "openDiagnostics", "Diagnostics & Error Reports");
         modalEl.addEventListener("modal:close", () => {
           busy = false;
           loadedPreferences = null;
@@ -284468,6 +285135,15 @@ ${appended}` : appended,
         els.syncScroll.checked = values2.syncPreviewScroll;
         els.writingGoal.value = String(values2.writingGoal);
         els.stripMetadata.checked = values2.stripMetadataOnExport;
+        els.localOnly.checked = values2.localOnlyMode;
+        els.remotePlantUml.checked = values2.allowRemotePlantUml;
+        els.ragBackend.value = values2.ragEmbeddingBackend;
+        els.ragExclude.value = values2.ragExcludePatterns;
+        if (els.keyStorage) {
+          const info3 = values2.keyStorage || {};
+          els.keyStorage.textContent = typeof info3.note === "string" && info3.note ? info3.note : "API keys are stored locally. Encryption status is unavailable.";
+          els.keyStorage.classList.toggle("preferences-note--warn", info3.strong !== true);
+        }
         setStatus("");
       }
       async function handleSave() {
@@ -284514,6 +285190,10 @@ ${appended}` : appended,
         els.syncScroll.checked = DEFAULT_PREFERENCES.syncPreviewScroll;
         els.writingGoal.value = String(DEFAULT_PREFERENCES.writingGoal);
         els.stripMetadata.checked = DEFAULT_PREFERENCES.stripMetadataOnExport;
+        els.localOnly.checked = DEFAULT_PREFERENCES.localOnlyMode;
+        els.remotePlantUml.checked = DEFAULT_PREFERENCES.allowRemotePlantUml;
+        els.ragBackend.value = DEFAULT_PREFERENCES.ragEmbeddingBackend;
+        els.ragExclude.value = DEFAULT_PREFERENCES.ragExcludePatterns;
         if (loadedPreferences) els.editorTheme.value = loadedPreferences.editorTheme;
         setStatus("Defaults restored for this form \u2014 press Save to apply.");
       }
@@ -284534,8 +285214,16 @@ ${appended}` : appended,
         });
         els.save.disabled = true;
         els.reset.disabled = true;
-        els.openShortcuts.classList.toggle("hidden", typeof currentDeps.openShortcuts !== "function");
-        els.openAI.classList.toggle("hidden", typeof currentDeps.openAISettings !== "function");
+        const toggle = (button, key2) => {
+          if (button) button.classList.toggle("hidden", typeof currentDeps[key2] !== "function");
+        };
+        toggle(els.openShortcuts, "openShortcuts");
+        toggle(els.openAI, "openAISettings");
+        toggle(els.openLocalModels, "openLocalModels");
+        toggle(els.openPromptLibrary, "openPromptLibrary");
+        toggle(els.openTemplateManager, "openTemplateManager");
+        toggle(els.openPluginManager, "openPluginManager");
+        toggle(els.openDiagnostics, "openDiagnostics");
         modalManager.open();
         setStatus("Loading preferences\u2026");
         loadAndPopulate().then(() => {
@@ -341084,8 +341772,10 @@ Code from the document will execute as a child process with your user permission
       icon: '<i data-lucide="search" aria-hidden="true"></i>',
       render: (container) => require_search_panel().renderSearchPanel(container, {
         search: ({ query, dir, limit }) => ipcRenderer.invoke("workspace-search:query", { query, dir, limit }),
-        ask: ({ question, dir, topK }) => ipcRenderer.invoke("doc-qa:ask", { question, dir, topK }),
-        answer: ({ question, dir, topK }) => ipcRenderer.invoke("doc-qa:answer", { question, dir, topK }),
+        ask: ({ question, dir, topK, engine }) => ipcRenderer.invoke("doc-qa:ask", { question, dir, topK, engine }),
+        answer: ({ question, dir, topK, engine }) => ipcRenderer.invoke("doc-qa:answer", { question, dir, topK, engine }),
+        getIndexStatus: ({ dir }) => ipcRenderer.invoke("rag:status", { dir }),
+        clearIndex: ({ dir }) => ipcRenderer.invoke("rag:clear", { dir }),
         getCurrentDir: () => {
           const el2 = document.getElementById("explorer-path");
           return el2 ? el2.value.trim() || null : null;
@@ -344007,6 +344697,43 @@ ${markdown}
           window.openAISettingsModal();
         } else {
           notifyUser("AI Assistant settings are not available.", "warning");
+        }
+      },
+      openLocalModels: () => {
+        if (typeof window.openLocalModelsDialogStandalone === "function") {
+          window.openLocalModelsDialogStandalone();
+        } else {
+          notifyUser("Local GGUF Models dialog is not available.", "warning");
+        }
+      },
+      openPromptLibrary: () => {
+        if (typeof window.openPromptLibraryDialog === "function") {
+          window.openPromptLibraryDialog();
+        } else if (typeof openPromptLibraryDialog === "function") {
+          openPromptLibraryDialog();
+        } else {
+          notifyUser("AI Prompt Library is not available.", "warning");
+        }
+      },
+      openTemplateManager: () => {
+        if (typeof openTemplateManagerDialog === "function") {
+          openTemplateManagerDialog();
+        } else {
+          notifyUser("Template Manager is not available.", "warning");
+        }
+      },
+      openPluginManager: () => {
+        if (typeof window.openPluginManagerDialog === "function") {
+          window.openPluginManagerDialog();
+        } else {
+          notifyUser("Plugin Manager is not available.", "warning");
+        }
+      },
+      openDiagnostics: () => {
+        if (typeof openDiagnosticsDialog === "function") {
+          openDiagnosticsDialog();
+        } else {
+          notifyUser("Diagnostics & Error Reports dialog is not available.", "warning");
         }
       },
       notify: notifyUser

@@ -13,6 +13,26 @@ const templates = [
   { name: 'Tutorial', file: 'tutorial.md', description: 'Step-by-step guide' },
   { name: 'Release Notes', file: 'release-notes.md', description: 'Version release summary' },
   { name: 'Comparison', file: 'comparison.md', description: 'Feature comparison table' },
+  {
+    name: 'Inspection & Test Report',
+    file: 'inspection-test-report.md',
+    description: 'QA inspection results, non-conformities and sign-off',
+  },
+  {
+    name: 'Calculation Note',
+    file: 'calculation-note.md',
+    description: 'Design verification with references, steps and utilisation checks',
+  },
+  {
+    name: 'Revision & Approval Sheet',
+    file: 'revision-approval-sheet.md',
+    description: 'Revision history, comment register and approval sign-off',
+  },
+  {
+    name: 'Project Glossary',
+    file: 'project-glossary.md',
+    description: 'Abbreviations, terms and document numbering conventions',
+  },
 ];
 
 function renderTemplatesPanel(container, onSelect) {

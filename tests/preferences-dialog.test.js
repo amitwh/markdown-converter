@@ -192,3 +192,69 @@ describe('Preferences dialog', () => {
     expect(isPreferencesDialogOpen()).toBe(false);
   });
 });
+
+describe('Preferences dialog — v5 privacy, RAG and tools hub', () => {
+  test('loads and saves local-only, RAG settings and remote PlantUML controls', async () => {
+    const deps = makeDeps({
+      getPreferences: jest.fn().mockResolvedValue(
+        basePrefs({
+          localOnlyMode: true,
+          ragEmbeddingBackend: 'local-gguf',
+          ragExcludePatterns: 'private/**',
+          allowRemotePlantUml: true,
+          keyStorage: { strong: false, note: 'Weak fallback active.' },
+        })
+      ),
+    });
+    const modal = await open(deps);
+    expect(modal.querySelector('#pref-local-only').checked).toBe(true);
+    expect(modal.querySelector('#pref-rag-backend').value).toBe('local-gguf');
+    expect(modal.querySelector('#pref-rag-exclude').value).toBe('private/**');
+    expect(modal.querySelector('#pref-remote-plantuml').checked).toBe(true);
+    expect(modal.querySelector('#pref-key-storage').textContent).toContain('Weak fallback');
+
+    modal.querySelector('#pref-local-only').checked = false;
+    modal.querySelector('#pref-rag-backend').value = 'local-hash';
+    modal.querySelector('#pref-rag-exclude').value = 'drafts/**, secret.md';
+    modal.querySelector('#pref-remote-plantuml').checked = false;
+    modal.querySelector('#pref-save').click();
+    await flush();
+    await flush();
+    expect(deps.applyPreferences).toHaveBeenCalledWith(
+      expect.objectContaining({
+        localOnlyMode: false,
+        ragEmbeddingBackend: 'local-hash',
+        ragExcludePatterns: 'drafts/**, secret.md',
+        allowRemotePlantUml: false,
+      })
+    );
+  });
+
+  test('tools hub buttons invoke provided launchers and hide missing ones', async () => {
+    const openLocalModels = jest.fn();
+    const openPromptLibrary = jest.fn();
+    const openTemplateManager = jest.fn();
+    const openPluginManager = jest.fn();
+    const openDiagnostics = jest.fn();
+    const deps = makeDeps({
+      getPreferences: jest.fn().mockResolvedValue(basePrefs()),
+      openLocalModels,
+      openPromptLibrary,
+      openTemplateManager,
+      openPluginManager,
+      openDiagnostics,
+    });
+    const modal = await open(deps);
+    expect(modal.querySelector('#pref-open-local-models').classList.contains('hidden')).toBe(false);
+    expect(modal.querySelector('#pref-open-ai').classList.contains('hidden')).toBe(true);
+    modal.querySelector('#pref-open-local-models').click();
+    await flush();
+    expect(openLocalModels).toHaveBeenCalledTimes(1);
+
+    const modal2 = await open(
+      makeDeps({ getPreferences: jest.fn().mockResolvedValue(basePrefs()) })
+    );
+    expect(modal2.querySelector('#pref-open-local-models').classList.contains('hidden')).toBe(true);
+    expect(modal2.querySelector('#pref-open-diagnostics').classList.contains('hidden')).toBe(true);
+  });
+});

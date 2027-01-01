@@ -3427,9 +3427,12 @@ document.addEventListener('DOMContentLoaded', async () => {
       require('./sidebar/search-panel').renderSearchPanel(container, {
         search: ({ query, dir, limit }) =>
           ipcRenderer.invoke('workspace-search:query', { query, dir, limit }),
-        ask: ({ question, dir, topK }) => ipcRenderer.invoke('doc-qa:ask', { question, dir, topK }),
-        answer: ({ question, dir, topK }) =>
-          ipcRenderer.invoke('doc-qa:answer', { question, dir, topK }),
+        ask: ({ question, dir, topK, engine }) =>
+          ipcRenderer.invoke('doc-qa:ask', { question, dir, topK, engine }),
+        answer: ({ question, dir, topK, engine }) =>
+          ipcRenderer.invoke('doc-qa:answer', { question, dir, topK, engine }),
+        getIndexStatus: ({ dir }) => ipcRenderer.invoke('rag:status', { dir }),
+        clearIndex: ({ dir }) => ipcRenderer.invoke('rag:clear', { dir }),
         getCurrentDir: () => {
           // Re-read the explorer's path input each time the user opens the
           // search panel; survives the explorer being remounted.
@@ -6828,6 +6831,43 @@ function openPreferencesDialog() {
         window.openAISettingsModal();
       } else {
         notifyUser('AI Assistant settings are not available.', 'warning');
+      }
+    },
+    openLocalModels: () => {
+      if (typeof window.openLocalModelsDialogStandalone === 'function') {
+        window.openLocalModelsDialogStandalone();
+      } else {
+        notifyUser('Local GGUF Models dialog is not available.', 'warning');
+      }
+    },
+    openPromptLibrary: () => {
+      if (typeof window.openPromptLibraryDialog === 'function') {
+        window.openPromptLibraryDialog();
+      } else if (typeof openPromptLibraryDialog === 'function') {
+        openPromptLibraryDialog();
+      } else {
+        notifyUser('AI Prompt Library is not available.', 'warning');
+      }
+    },
+    openTemplateManager: () => {
+      if (typeof openTemplateManagerDialog === 'function') {
+        openTemplateManagerDialog();
+      } else {
+        notifyUser('Template Manager is not available.', 'warning');
+      }
+    },
+    openPluginManager: () => {
+      if (typeof window.openPluginManagerDialog === 'function') {
+        window.openPluginManagerDialog();
+      } else {
+        notifyUser('Plugin Manager is not available.', 'warning');
+      }
+    },
+    openDiagnostics: () => {
+      if (typeof openDiagnosticsDialog === 'function') {
+        openDiagnosticsDialog();
+      } else {
+        notifyUser('Diagnostics & Error Reports dialog is not available.', 'warning');
       }
     },
     notify: notifyUser,

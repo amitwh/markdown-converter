@@ -1533,6 +1533,38 @@ async function runChecks(pdfPath, batchFixture) {
   }
   record('v5 persistent hybrid RAG IPC returns cited passages', ragE2eOk, ragE2eDetail);
 
+  // 7b-2. Credential storage status + local-only remote-provider guard.
+  const securityReport = await evaluate(`(async () => {
+    try {
+      const status = await window.electronAPI.invoke('security:storage-status');
+      const before = await window.electronAPI.invoke('preferences:get');
+      await window.electronAPI.invoke('preferences:update', { localOnlyMode: true });
+      const blocked = await window.electronAPI.invoke('ai-assistant:list-models', {
+        provider: 'openai',
+        baseUrl: 'https://api.openai.com/v1',
+        apiKey: 'e2e-placeholder',
+        model: 'gpt-4o-mini',
+      });
+      await window.electronAPI.invoke('preferences:update', {
+        localOnlyMode: Boolean(before && before.localOnlyMode),
+      });
+      return Boolean(
+        status &&
+          typeof status.available === 'boolean' &&
+          typeof status.note === 'string' &&
+          blocked &&
+          blocked.ok === false &&
+          blocked.code === 'local_only'
+      );
+    } catch {
+      return false;
+    }
+  })()`);
+  record(
+    'security IPC reports key storage status and local-only mode blocks remote providers',
+    securityReport === true
+  );
+
   // 7c. AI streaming IPC validates requests through the bridge.
   const streamValidation = await evaluate(`(async () => {
     try {
@@ -1582,9 +1614,11 @@ async function runChecks(pdfPath, batchFixture) {
           if (!overlay) return false;
           const select = overlay.querySelector('[data-role="provider"]');
           const localButton = overlay.querySelector('[data-role="local-models"]');
-          if (!select || !localButton) return false;
+          const budgetInput = overlay.querySelector('[data-role="context-budget"]');
+          const usageLine = overlay.querySelector('[data-role="usage-summary"]');
+          if (!select || !localButton || !budgetInput || !usageLine) return false;
           const values = Array.from(select.options).map((option) => option.value);
-          return values.includes('local-gguf') && !select.disabled;
+          return values.includes('local-gguf') && !select.disabled && budgetInput.value !== '';
         })()`),
       { label: 'AI settings modal', timeoutMs: 8000 }
     );

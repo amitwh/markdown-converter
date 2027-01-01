@@ -28,6 +28,7 @@ const DEFAULT_TITLE = 'New chat';
 const MAX_MESSAGES_PER_CONVERSATION = 200;
 const MAX_CONVERSATIONS = 100;
 const MAX_TITLE_LENGTH = 48;
+const MAX_SUMMARY_LENGTH = 30000;
 
 let idCounter = 0;
 
@@ -90,6 +91,16 @@ function normalizeFolder(value) {
   return cleaned.length > 1000 ? cleaned.slice(0, 1000) : cleaned;
 }
 
+/** Compacted-context summary (from /compact), trimmed and size-capped. */
+function normalizeSummary(value) {
+  if (typeof value !== 'string') return '';
+  const trimmed = value.trim();
+  if (!trimmed) return '';
+  return trimmed.length > MAX_SUMMARY_LENGTH
+    ? `${trimmed.slice(0, MAX_SUMMARY_LENGTH - 1)}…`
+    : trimmed;
+}
+
 /** Newest-updated first; deterministic tie-breaks on createdAt then id. */
 function compareConversations(a, b) {
   const updatedDiff = (b.updatedAt || 0) - (a.updatedAt || 0);
@@ -120,6 +131,8 @@ function normalizeConversation(raw) {
   };
   const folder = normalizeFolder(raw.folder);
   if (folder) conversation.folder = folder;
+  const summary = normalizeSummary(raw.summary);
+  if (summary) conversation.summary = summary;
   return conversation;
 }
 
@@ -133,7 +146,7 @@ function normalizeConversation(raw) {
  * @param {number|string} [options.now] Deterministic timestamp for tests
  * @returns {{id:string,title:string,messages:Array,createdAt:number,updatedAt:number}}
  */
-function createConversation({ id, title, messages = [], folder, now } = {}) {
+function createConversation({ id, title, messages = [], folder, summary, now } = {}) {
   const timestamp = toTimestamp(now, 0) || Date.now();
   const normalizedMessages = normalizeMessages(messages);
   const normalizedId =
@@ -147,6 +160,8 @@ function createConversation({ id, title, messages = [], folder, now } = {}) {
   };
   const normalizedFolder = normalizeFolder(folder);
   if (normalizedFolder) conversation.folder = normalizedFolder;
+  const normalizedSummary = normalizeSummary(summary);
+  if (normalizedSummary) conversation.summary = normalizedSummary;
   return conversation;
 }
 
@@ -337,6 +352,7 @@ function serializeConversations(conversations) {
       updatedAt: conversation.updatedAt,
     };
     if (conversation.folder) snapshot.folder = conversation.folder;
+    if (conversation.summary) snapshot.summary = conversation.summary;
     return snapshot;
   });
 }
@@ -363,6 +379,8 @@ module.exports = {
   MAX_MESSAGES_PER_CONVERSATION,
   MAX_CONVERSATIONS,
   MAX_TITLE_LENGTH,
+  MAX_SUMMARY_LENGTH,
+  normalizeSummary,
   createConversation,
   normalizeConversations,
   deriveTitle,

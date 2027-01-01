@@ -174,6 +174,29 @@ class AiAssistantPlugin extends PluginAPI {
             }
           },
           ragQuery: (payload) => this.context.ipc.invoke('rag:query', payload),
+          confirmRemoteContext: (payload) =>
+            this.context.ipc.invoke('security:confirm-remote-context', payload),
+          getContextSettings: async () => {
+            try {
+              const [budget, maxBlocks, topK] = await Promise.all([
+                this.context.settings.get('contextBudget'),
+                this.context.settings.get('contextMaxBlocks'),
+                this.context.settings.get('contextTopK'),
+              ]);
+              const clampInt = (value, fallback, min, max) => {
+                const n = Number(value);
+                if (!Number.isFinite(n)) return fallback;
+                return Math.max(min, Math.min(max, Math.floor(n)));
+              };
+              return {
+                maxChars: clampInt(budget, 8000, 1000, 200000),
+                maxChunks: clampInt(maxBlocks, 8, 1, 20),
+                topK: clampInt(topK, 8, 1, 20),
+              };
+            } catch {
+              return { maxChars: 8000, maxChunks: 8, topK: 8 };
+            }
+          },
           getActiveDocument: () => {
             const pathUtil = require('path');
             const text = this.context.editor.getContent() || '';
@@ -500,14 +523,39 @@ class AiAssistantPlugin extends PluginAPI {
         </label>
         <label>API Key <input data-role="apiKey" type="password" placeholder="Not required for local providers" /></label>
         <label>Temperature <input data-role="temperature" type="number" min="0" max="2" step="0.1" /></label>
+        <div class="ai-settings-subhead">Context &amp; usage</div>
+        <div class="ai-settings-context-grid">
+          <label>Context budget (chars)
+            <input data-role="context-budget" type="number" min="1000" max="200000" step="1000" />
+          </label>
+          <label>Max context blocks
+            <input data-role="context-max-blocks" type="number" min="1" max="20" step="1" />
+          </label>
+          <label>Max retrieved passages
+            <input data-role="context-top-k" type="number" min="1" max="20" step="1" />
+          </label>
+          <label>Local GGUF context size
+            <input data-role="local-context-size" type="number" min="512" max="131072" step="512"
+              title="Context window used when the Local GGUF model loads" />
+          </label>
+          <label>Local max output tokens
+            <input data-role="local-max-tokens" type="number" min="64" max="8192" step="64"
+              title="Maximum tokens generated per local GGUF reply" />
+          </label>
+        </div>
+        <p class="ai-settings-usage" data-role="usage-summary" role="status"></p>
         <div class="ai-settings-tools">
           <button data-role="test" type="button" class="btn btn-secondary">Test connection</button>
           <button data-role="load-models" type="button" class="btn btn-secondary">Load models</button>
           <button data-role="local-models" type="button" class="btn btn-secondary">Local GGUF &amp; local servers…</button>
+          <button data-role="unload-model" type="button" class="btn btn-secondary hidden" hidden
+            title="Unload the currently loaded local GGUF model and free memory">
+            Unload model
+          </button>
         </div>
         <p class="ai-settings-status" data-role="status" role="status"></p>
         <p class="ai-settings-error hidden" data-role="error" role="alert"></p>
-        <p class="ai-settings-note">Settings are stored locally in settings.json. API keys never leave this machine.</p>
+        <p class="ai-settings-note" data-role="security-note">Settings are stored locally in settings.json. API keys never leave this machine.</p>
         <div class="ai-settings-actions">
           <button data-role="cancel" type="button" class="btn btn-secondary">Cancel</button>
           <button data-role="save" type="button" class="btn btn-primary">Save</button>
@@ -538,6 +586,13 @@ class AiAssistantPlugin extends PluginAPI {
     const baseUrlInput = $('baseUrl');
     const apiKeyInput = $('apiKey');
     const temperatureInput = $('temperature');
+    const contextBudgetInput = $('context-budget');
+    const contextMaxBlocksInput = $('context-max-blocks');
+    const contextTopKInput = $('context-top-k');
+    const localContextSizeInput = $('local-context-size');
+    const localMaxTokensInput = $('local-max-tokens');
+    const usageSummaryEl = $('usage-summary');
+    const securityNoteEl = $('security-note');
     const errorEl = $('error');
     const statusEl = $('status');
     const modelListEl = $('modelList');
@@ -546,8 +601,20 @@ class AiAssistantPlugin extends PluginAPI {
     const testBtn = $('test');
     const loadModelsBtn = $('load-models');
     const localModelsBtn = $('local-models');
-    const fields = [providerSelect, modelInput, baseUrlInput, apiKeyInput, temperatureInput];
-    const toolButtons = [testBtn, loadModelsBtn, localModelsBtn];
+    const unloadModelBtn = $('unload-model');
+    const fields = [
+      providerSelect,
+      modelInput,
+      baseUrlInput,
+      apiKeyInput,
+      temperatureInput,
+      contextBudgetInput,
+      contextMaxBlocksInput,
+      contextTopKInput,
+      localContextSizeInput,
+      localMaxTokensInput,
+    ];
+    const toolButtons = [testBtn, loadModelsBtn, localModelsBtn, unloadModelBtn];
 
     const showError = (message) => {
       errorEl.textContent = message || '';
@@ -556,6 +623,43 @@ class AiAssistantPlugin extends PluginAPI {
     const clearError = () => showError('');
     const setStatus = (message) => {
       if (statusEl) statusEl.textContent = message || '';
+    };
+    const clampIntField = (value, fallback, min, max) => {
+      const n = Number(value);
+      if (!Number.isFinite(n)) return fallback;
+      return Math.max(min, Math.min(max, Math.floor(n)));
+    };
+    let localStatusCache = null;
+    let conversationsCache = [];
+
+    const updateUsageSummary = () => {
+      if (!usageSummaryEl) return;
+      const budget = clampIntField(contextBudgetInput.value, 8000, 1000, 200000);
+      const blocks = clampIntField(contextMaxBlocksInput.value, 8, 1, 20);
+      const topK = clampIntField(contextTopKInput.value, 8, 1, 20);
+      const ctxSize = clampIntField(localContextSizeInput.value, 4096, 512, 131072);
+      const maxTokens = clampIntField(localMaxTokensInput.value, 1024, 64, 8192);
+      let latest = null;
+      for (const conv of conversationsCache) {
+        if (!conv || typeof conv !== 'object') continue;
+        if (!latest || (Number(conv.updatedAt) || 0) > (Number(latest.updatedAt) || 0)) latest = conv;
+      }
+      const messages = latest && Array.isArray(latest.messages) ? latest.messages : [];
+      const chars = messages.reduce(
+        (n, m) => n + (m && typeof m.content === 'string' ? m.content.length : 0),
+        0
+      );
+      const summaryChars =
+        latest && typeof latest.summary === 'string' ? latest.summary.length : 0;
+      const estTokens = Math.ceil((chars + summaryChars) / 4);
+      const loaded = Boolean(localStatusCache && localStatusCache.loaded);
+      const gpu = localStatusCache && localStatusCache.gpuBackend ? ` (${localStatusCache.gpuBackend})` : '';
+      usageSummaryEl.textContent =
+        `Usage estimate: latest chat ${messages.length} message${messages.length === 1 ? '' : 's'}` +
+        `${summaryChars ? ' + compacted summary' : ''} · ~${estTokens} tokens (chars ÷ 4 estimate). ` +
+        `Context budget ${budget} chars (~${Math.ceil(budget / 4)} tokens) in up to ${blocks} blocks; ` +
+        `top ${topK} passages retrieved per ask. Local GGUF: ${loaded ? `loaded${gpu}` : 'not loaded'} · ` +
+        `window ${ctxSize} tokens · output limit ${maxTokens} tokens.`;
     };
 
     let profiles = {};
@@ -582,6 +686,8 @@ class AiAssistantPlugin extends PluginAPI {
         browseModelBtn.classList.add('hidden');
         localHintEl.hidden = true;
         localHintEl.classList.add('hidden');
+        unloadModelBtn.hidden = true;
+        unloadModelBtn.classList.add('hidden');
         return;
       }
       const isLocalBuiltin = meta.localBuiltin === true;
@@ -608,8 +714,11 @@ class AiAssistantPlugin extends PluginAPI {
       browseModelBtn.hidden = !isLocalBuiltin;
       browseModelBtn.classList.toggle('hidden', !isLocalBuiltin);
       browseModelBtn.disabled = !loaded || !isLocalBuiltin;
+      unloadModelBtn.disabled = !loaded || !isLocalBuiltin;
       localHintEl.hidden = !isLocalBuiltin;
       localHintEl.classList.toggle('hidden', !isLocalBuiltin);
+      unloadModelBtn.hidden = !isLocalBuiltin;
+      unloadModelBtn.classList.toggle('hidden', !isLocalBuiltin);
     };
 
     providerSelect.addEventListener('change', () => {
@@ -768,7 +877,39 @@ class AiAssistantPlugin extends PluginAPI {
         }
         temperature = parsed;
       }
-      return { values: { provider, model, baseUrl, apiKey, temperature } };
+      const readInt = (input, label, min, max) => {
+        const raw = input.value.trim();
+        if (raw === '') return { value: clampIntField('', min === 0 ? 0 : min, min, max) };
+        const parsed = Number(raw);
+        if (!Number.isFinite(parsed) || parsed < min || parsed > max) {
+          return { error: `${label} must be between ${min.toLocaleString('en-IN')} and ${max.toLocaleString('en-IN')}.` };
+        }
+        return { value: Math.floor(parsed) };
+      };
+      const contextBudgetRes = readInt(contextBudgetInput, 'Context budget', 1000, 200000);
+      if (contextBudgetRes.error) return { error: contextBudgetRes.error };
+      const contextBlocksRes = readInt(contextMaxBlocksInput, 'Max context blocks', 1, 20);
+      if (contextBlocksRes.error) return { error: contextBlocksRes.error };
+      const contextTopKRes = readInt(contextTopKInput, 'Max retrieved passages', 1, 20);
+      if (contextTopKRes.error) return { error: contextTopKRes.error };
+      const localCtxRes = readInt(localContextSizeInput, 'Local GGUF context size', 512, 131072);
+      if (localCtxRes.error) return { error: localCtxRes.error };
+      const localTokRes = readInt(localMaxTokensInput, 'Local max output tokens', 64, 8192);
+      if (localTokRes.error) return { error: localTokRes.error };
+      return {
+        values: {
+          provider,
+          model,
+          baseUrl,
+          apiKey,
+          temperature,
+          contextBudget: contextBudgetRes.value,
+          contextMaxBlocks: contextBlocksRes.value,
+          contextTopK: contextTopKRes.value,
+          localContextSize: localCtxRes.value,
+          localMaxTokens: localTokRes.value,
+        },
+      };
     };
 
     // Disable editing/saving until the async prefill finishes so a fast click
@@ -792,25 +933,56 @@ class AiAssistantPlugin extends PluginAPI {
       this.context.settings.get('apiKey'),
       this.context.settings.get('temperature'),
       this.context.settings.get('profiles'),
+      this.context.settings.get('contextBudget'),
+      this.context.settings.get('contextMaxBlocks'),
+      this.context.settings.get('contextTopK'),
+      this.context.settings.get('conversations'),
+      Promise.resolve(this.context.ipc.invoke('local-llama:status')).catch(() => null),
     ])
-      .then(([provider, model, baseUrl, apiKey, temperature, storedProfiles]) => {
-        if (!overlay.isConnected) return;
-        profiles =
-          storedProfiles && typeof storedProfiles === 'object' && !Array.isArray(storedProfiles)
-            ? { ...storedProfiles }
-            : {};
-        if (provider && PROVIDER_META[provider]) {
-          providerSelect.value = provider;
+      .then(
+        ([
+          provider,
+          model,
+          baseUrl,
+          apiKey,
+          temperature,
+          storedProfiles,
+          storedBudget,
+          storedBlocks,
+          storedTopK,
+          storedConversations,
+          localStatus,
+        ]) => {
+          if (!overlay.isConnected) return;
+          profiles =
+            storedProfiles && typeof storedProfiles === 'object' && !Array.isArray(storedProfiles)
+              ? { ...storedProfiles }
+              : {};
+          if (provider && PROVIDER_META[provider]) {
+            providerSelect.value = provider;
+          }
+          activeProvider = providerSelect.value;
+          if (model) modelInput.value = model;
+          if (baseUrl) baseUrlInput.value = baseUrl;
+          if (apiKey) apiKeyInput.value = apiKey;
+          if (temperature !== undefined && temperature !== null && temperature !== '') {
+            temperatureInput.value = temperature;
+          }
+          contextBudgetInput.value = String(clampIntField(storedBudget, 8000, 1000, 200000));
+          contextMaxBlocksInput.value = String(clampIntField(storedBlocks, 8, 1, 20));
+          contextTopKInput.value = String(clampIntField(storedTopK, 8, 1, 20));
+          localStatusCache = localStatus && typeof localStatus === 'object' ? localStatus : null;
+          const localCfg =
+            localStatusCache && localStatusCache.config ? localStatusCache.config : {};
+          localContextSizeInput.value = String(
+            clampIntField(localCfg.contextSize, 4096, 512, 131072)
+          );
+          localMaxTokensInput.value = String(clampIntField(localCfg.maxTokens, 1024, 64, 8192));
+          conversationsCache = Array.isArray(storedConversations) ? storedConversations : [];
+          updateUsageSummary();
+          updateProviderFields();
         }
-        activeProvider = providerSelect.value;
-        if (model) modelInput.value = model;
-        if (baseUrl) baseUrlInput.value = baseUrl;
-        if (apiKey) apiKeyInput.value = apiKey;
-        if (temperature !== undefined && temperature !== null && temperature !== '') {
-          temperatureInput.value = temperature;
-        }
-        updateProviderFields();
-      })
+      )
       .catch(() => {})
       .finally(() => {
         if (!overlay.isConnected) return;
@@ -824,7 +996,28 @@ class AiAssistantPlugin extends PluginAPI {
         });
         saveBtn.disabled = false;
         providerSelect.focus();
+        Promise.resolve(this.context.ipc.invoke('security:storage-status'))
+          .then((info) => {
+            if (!overlay.isConnected || !info || !securityNoteEl) return;
+            const note = typeof info.note === 'string' ? info.note : '';
+            const counts =
+              info.plaintextKeyCount > 0
+                ? ` ${info.plaintextKeyCount} stored key(s) are still plaintext.`
+                : '';
+            if (note) securityNoteEl.textContent = `Settings are stored locally in settings.json. ${note}${counts} API keys never leave this machine.`;
+          })
+          .catch(() => {});
       });
+
+    for (const input of [
+      contextBudgetInput,
+      contextMaxBlocksInput,
+      contextTopKInput,
+      localContextSizeInput,
+      localMaxTokensInput,
+    ]) {
+      input.addEventListener('input', updateUsageSummary);
+    }
 
     localModelsBtn.addEventListener('click', () => {
       try {
@@ -853,6 +1046,33 @@ class AiAssistantPlugin extends PluginAPI {
         showError(
           `Local models dialog failed: ${error && error.message ? error.message : 'unknown error'}`
         );
+      }
+    });
+    unloadModelBtn.addEventListener('click', async () => {
+      if (!loaded || saving || discovering) return;
+      clearError();
+      setStatus('Unloading local model…');
+      unloadModelBtn.disabled = true;
+      try {
+        const result = await this.context.ipc.invoke('local-llama:unload');
+        if (!overlay.isConnected) return;
+        if (result && result.error) {
+          setStatus('');
+          showError(result.error);
+        } else {
+          setStatus('Local model unloaded.');
+        }
+      } catch (error) {
+        if (overlay.isConnected) {
+          setStatus('');
+          showError(
+            `Could not unload the local model: ${error && error.message ? error.message : 'unknown error'}`
+          );
+        }
+      } finally {
+        if (overlay.isConnected) {
+          unloadModelBtn.disabled = !loaded || providerSelect.value !== 'local-gguf';
+        }
       }
     });
     browseModelBtn.addEventListener('click', async () => {
@@ -910,7 +1130,18 @@ class AiAssistantPlugin extends PluginAPI {
       saveBtn.disabled = true;
       clearError();
       try {
-        const { provider, model, baseUrl, apiKey, temperature } = collected.values;
+        const {
+          provider,
+          model,
+          baseUrl,
+          apiKey,
+          temperature,
+          contextBudget,
+          contextMaxBlocks,
+          contextTopK,
+          localContextSize,
+          localMaxTokens,
+        } = collected.values;
         profiles[provider] = { model, baseUrl, apiKey };
         // Sequential writes: the main store is a read-modify-write JSON file.
         await this.context.settings.set('provider', provider);
@@ -919,6 +1150,16 @@ class AiAssistantPlugin extends PluginAPI {
         await this.context.settings.set('apiKey', apiKey);
         await this.context.settings.set('temperature', temperature);
         await this.context.settings.set('profiles', profiles);
+        await this.context.settings.set('contextBudget', contextBudget);
+        await this.context.settings.set('contextMaxBlocks', contextMaxBlocks);
+        await this.context.settings.set('contextTopK', contextTopK);
+        const localSave = await this.context.ipc.invoke('local-llama:save-config', {
+          contextSize: localContextSize,
+          maxTokens: localMaxTokens,
+        });
+        if (localSave && localSave.success === false) {
+          throw new Error(localSave.error || 'Could not save Local GGUF context settings.');
+        }
         await this._refreshStatus();
         close();
       } catch (error) {

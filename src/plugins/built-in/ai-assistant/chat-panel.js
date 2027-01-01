@@ -298,6 +298,18 @@ function renderChatPanel(container, deps) {
           </div>
         </div>
         <div class="ai-chat-context-status" data-role="context-status" aria-live="polite"></div>
+        <div class="ai-chat-context-inspector hidden" data-role="context-inspector" hidden>
+          <button
+            class="ws-btn ws-btn-sm"
+            data-role="context-inspector-toggle"
+            type="button"
+            aria-expanded="false"
+            title="Show the passages included in the last context request"
+          >
+            Inspect context
+          </button>
+          <div class="ai-chat-context-blocks hidden" data-role="context-blocks" hidden></div>
+        </div>
         <div class="ai-chat-footer">
           <button
             class="ws-btn ws-btn-sm"
@@ -328,6 +340,11 @@ function renderChatPanel(container, deps) {
   const contextToggle = panel.querySelector('[data-role="context-toggle"]');
   const useContextCheckbox = panel.querySelector('[data-role="use-context"]');
   const contextStatusEl = panel.querySelector('[data-role="context-status"]');
+  const contextInspectorEl = panel.querySelector('[data-role="context-inspector"]');
+  const contextInspectorToggle = panel.querySelector('[data-role="context-inspector-toggle"]');
+  const contextBlocksEl = panel.querySelector('[data-role="context-blocks"]');
+  let lastContextBlocks = [];
+  let lastContextRemote = null;
   const chatStatusEl = panel.querySelector('[data-role="chat-status"]');
   const clearBtn = panel.querySelector('[data-role="clear"]');
   const settingsBtn = panel.querySelector('[data-role="settings"]');
@@ -367,6 +384,7 @@ function renderChatPanel(container, deps) {
   let activeStream = null;
   let statusInfo = deps.statusInfo || { provider: '', model: '', configured: false };
   let pendingAttachments = [];
+  const DEFAULT_CONTEXT_SETTINGS = { maxChars: 8000, maxChunks: 8, topK: 8 };
 
   if (typeof deps.getDocuments === 'function') {
     contextToggle.hidden = false;
@@ -385,6 +403,76 @@ function renderChatPanel(container, deps) {
   function setContextStatus(message, isError) {
     contextStatusEl.textContent = message;
     contextStatusEl.classList.toggle('ai-chat-context-status-error', Boolean(isError));
+  }
+
+  function clearContextInspector() {
+    lastContextBlocks = [];
+    lastContextRemote = null;
+    if (contextBlocksEl) {
+      contextBlocksEl.textContent = '';
+      contextBlocksEl.hidden = true;
+      contextBlocksEl.classList.add('hidden');
+    }
+    if (contextInspectorEl) {
+      contextInspectorEl.hidden = true;
+      contextInspectorEl.classList.add('hidden');
+    }
+    if (contextInspectorToggle) {
+      contextInspectorToggle.textContent = 'Inspect context';
+      contextInspectorToggle.setAttribute('aria-expanded', 'false');
+    }
+  }
+
+  function renderContextInspector(blocks, { remote = null, provider = '' } = {}) {
+    if (!contextInspectorEl || !contextInspectorToggle || !contextBlocksEl) return;
+    const list = Array.isArray(blocks)
+      ? blocks.filter((block) => block && typeof block.text === 'string')
+      : [];
+    if (!list.length) {
+      clearContextInspector();
+      return;
+    }
+    lastContextBlocks = list.map((block) => ({
+      path: typeof block.path === 'string' ? block.path : '',
+      startLine: Number.isFinite(block.startLine) ? block.startLine : 1,
+      heading: typeof block.heading === 'string' ? block.heading : '',
+      text: block.text,
+    }));
+    lastContextRemote = typeof remote === 'boolean' ? remote : null;
+    const fileCount = new Set(lastContextBlocks.map((block) => block.path).filter(Boolean)).size;
+    const scopeLabel =
+      lastContextRemote === true
+        ? ` · remote${provider ? ` (${provider})` : ''}`
+        : lastContextRemote === false
+          ? ` · local${provider ? ` (${provider})` : ''}`
+          : '';
+    contextInspectorEl.hidden = false;
+    contextInspectorEl.classList.remove('hidden');
+    contextInspectorToggle.textContent =
+      `Inspect context (${lastContextBlocks.length} block${lastContextBlocks.length === 1 ? '' : 's'}, ` +
+      `${fileCount} file${fileCount === 1 ? '' : 's'}${scopeLabel})`;
+    contextInspectorToggle.setAttribute('aria-expanded', 'false');
+    contextBlocksEl.hidden = true;
+    contextBlocksEl.classList.add('hidden');
+    contextBlocksEl.textContent = '';
+    for (const block of lastContextBlocks) {
+      const item = document.createElement('div');
+      item.className = 'ai-chat-context-block';
+      const header = document.createElement('div');
+      header.className = 'ai-chat-context-block-header';
+      header.textContent =
+        `${block.path || '(no path)'}:${block.startLine}` +
+        (block.heading ? ` — ${block.heading}` : '') +
+        (lastContextRemote === true ? ' · sent to remote provider' : '');
+      const body = document.createElement('div');
+      body.className = 'ai-chat-context-block-text';
+      const trimmed =
+        block.text.length > 320 ? `${block.text.slice(0, 320).replace(/\s+$/, '')}…` : block.text;
+      body.textContent = trimmed;
+      item.appendChild(header);
+      item.appendChild(body);
+      contextBlocksEl.appendChild(item);
+    }
   }
 
   function clearChatStatus() {
@@ -461,7 +549,11 @@ function renderChatPanel(container, deps) {
     if (!welcomeEl) return;
     const conversation = activeConversation();
     const show = Boolean(
-      conversation && conversation.messages.length === 0 && statusInfo.configured && !busy
+      conversation &&
+        conversation.messages.length === 0 &&
+        !conversation.summary &&
+        statusInfo.configured &&
+        !busy
     );
     welcomeEl.hidden = !show;
     welcomeEl.classList.toggle('hidden', !show);
@@ -1151,6 +1243,25 @@ function renderChatPanel(container, deps) {
     }
   }
 
+  function appendSummaryCard(summary) {
+    const item = document.createElement('div');
+    item.className = 'ai-chat-msg ai-chat-summary-card';
+    item.dataset.role = 'summary';
+    const header = document.createElement('div');
+    header.className = 'ai-chat-msg-role ai-chat-summary-header';
+    header.textContent = 'Compacted context summary';
+    const bodyEl = document.createElement('div');
+    bodyEl.className = 'ai-chat-msg-body';
+    bodyEl.textContent = summary;
+    const note = document.createElement('div');
+    note.className = 'ai-chat-summary-note';
+    note.textContent = 'Earlier messages were condensed with /compact. New messages use this summary as context.';
+    item.appendChild(header);
+    item.appendChild(bodyEl);
+    item.appendChild(note);
+    messagesEl.appendChild(item);
+  }
+
   /** Repaint the active conversation; setup notices are display-only. */
   function renderMessages() {
     messagesEl.replaceChildren();
@@ -1160,8 +1271,11 @@ function renderChatPanel(container, deps) {
       updateWelcome();
       return;
     }
+    if (conversation.summary) appendSummaryCard(conversation.summary);
     if (conversation.messages.length === 0) {
-      if (!statusInfo.configured) appendMessage('assistant', SETUP_NOTICE);
+      if (!statusInfo.configured && !conversation.summary) {
+        appendMessage('assistant', SETUP_NOTICE);
+      }
     } else {
       conversation.messages.forEach((message, index) =>
         appendMessage(message.role, message.content, index, message.attachments)
@@ -1281,9 +1395,33 @@ function renderChatPanel(container, deps) {
   }
 
   /** Build the optional document-context system prompt for a query. */
-  async function buildContextSystem(convId, query) {
-    if (!isContextEnabled()) return '';
+  async function readContextSettings() {
+    if (typeof deps.getContextSettings !== 'function') return { ...DEFAULT_CONTEXT_SETTINGS };
     try {
+      const raw = await deps.getContextSettings();
+      const clamp = (value, fallback, min, max) => {
+        const n = Number(value);
+        if (!Number.isFinite(n)) return fallback;
+        return Math.max(min, Math.min(max, Math.floor(n)));
+      };
+      return {
+        maxChars: clamp(raw && raw.maxChars, DEFAULT_CONTEXT_SETTINGS.maxChars, 1000, 200000),
+        maxChunks: clamp(raw && raw.maxChunks, DEFAULT_CONTEXT_SETTINGS.maxChunks, 1, 20),
+        topK: clamp(raw && raw.topK, DEFAULT_CONTEXT_SETTINGS.topK, 1, 20),
+      };
+    } catch {
+      return { ...DEFAULT_CONTEXT_SETTINGS };
+    }
+  }
+
+  async function buildContextSystem(convId, query) {
+    if (!isContextEnabled()) {
+      clearContextInspector();
+      return '';
+    }
+    clearContextInspector();
+    try {
+      const contextSettings = await readContextSettings();
       const conversation = activeConversation();
       const folder =
         conversation && typeof conversation.folder === 'string' ? conversation.folder.trim() : '';
@@ -1312,7 +1450,7 @@ function renderChatPanel(container, deps) {
             const ragResult = await deps.ragQuery({
               query,
               dir: targetDir,
-              topK: 8,
+              topK: contextSettings.topK,
               engine: 'hybrid',
               extraDocuments,
             });
@@ -1328,7 +1466,7 @@ function renderChatPanel(container, deps) {
                     heading: chunk.heading || '',
                     text: chunk.text,
                   }));
-                const budget = truncateToBudget(blocks, 8000);
+                const budget = truncateToBudget(blocks, contextSettings.maxChars);
                 if (budget.text.trim()) {
                   contextResult = {
                     blocks: budget.blocks,
@@ -1352,7 +1490,13 @@ function renderChatPanel(container, deps) {
         const documents = folder ? await deps.getDocuments({ folder }) : await deps.getDocuments();
         const builder =
           typeof deps.buildContext === 'function' ? deps.buildContext : defaultBuildContext;
-        contextResult = builder(query, documents);
+        contextResult =
+          typeof deps.getContextSettings === 'function'
+            ? builder(query, documents, {
+                maxChars: contextSettings.maxChars,
+                maxChunks: contextSettings.maxChunks,
+              })
+            : builder(query, documents);
         if (contextResult && typeof contextResult.then === 'function') {
           contextResult = await contextResult;
         }
@@ -1375,7 +1519,35 @@ function renderChatPanel(container, deps) {
         const truncationNote = truncated
           ? '\n\n(Some document context was truncated to fit the context budget.)'
           : '';
+        let consentInfo = null;
+        if (typeof deps.confirmRemoteContext === 'function') {
+          try {
+            consentInfo = await deps.confirmRemoteContext({
+              folder: folder || '',
+              documentCount: docCount,
+              blockCount,
+              action: 'AI chat document context',
+            });
+          } catch {
+            consentInfo = { approved: false, error: 'Could not verify remote context consent.' };
+          }
+          if (!consentInfo || consentInfo.approved !== true) {
+            if (activeId === convId) {
+              setContextStatus(
+                consentInfo && consentInfo.localOnly
+                  ? 'Context not sent: local-only mode blocks remote providers.'
+                  : (consentInfo && consentInfo.error) || 'Context was not sent — cancelled.',
+                true
+              );
+            }
+            return '';
+          }
+        }
         if (activeId === convId) {
+          renderContextInspector(blocks, {
+            remote: consentInfo ? Boolean(consentInfo.isRemote) : null,
+            provider: statusInfo.provider || '',
+          });
           setContextStatus(
             `Used ${blockCount} context block(s) from ${docCount} document(s)` +
               (truncated ? ' (truncated)' : '')
@@ -1387,13 +1559,127 @@ function renderChatPanel(container, deps) {
           `${contextText}${truncationNote}`
         );
       }
-      if (activeId === convId) setContextStatus('No relevant document context found.');
+      if (activeId === convId) {
+        clearContextInspector();
+        setContextStatus('No relevant document context found.');
+      }
     } catch (error) {
       if (activeId === convId) {
+        clearContextInspector();
         setContextStatus(`Context unavailable: ${(error && error.message) || 'failed'}`, true);
       }
     }
     return '';
+  }
+
+  function summarySystemPrefix(conversation) {
+    if (!conversation || typeof conversation.summary !== 'string' || !conversation.summary.trim()) {
+      return '';
+    }
+    return (
+      'Summary of earlier conversation (compacted with /compact):\n' +
+      `${conversation.summary.trim()}\n\n`
+    );
+  }
+
+  function buildCompactTranscript(conversation) {
+    const parts = [];
+    if (conversation.summary) {
+      parts.push(`Existing compacted summary:\n${conversation.summary}`);
+    }
+    for (const message of conversation.messages || []) {
+      const roleLabel = message.role === 'assistant' ? 'Assistant' : 'User';
+      const attachmentNote =
+        Array.isArray(message.attachments) && message.attachments.length
+          ? ` [${message.attachments.length} image attachment(s) omitted]`
+          : '';
+      parts.push(`${roleLabel}: ${message.content || ''}${attachmentNote}`);
+    }
+    let transcript = parts.join('\n\n').trim();
+    const MAX_TRANSCRIPT_CHARS = 14000;
+    if (transcript.length > MAX_TRANSCRIPT_CHARS) {
+      const omitted = transcript.length - MAX_TRANSCRIPT_CHARS;
+      transcript =
+        `(Earlier transcript truncated: ${omitted} characters omitted.)\n\n` +
+        transcript.slice(-MAX_TRANSCRIPT_CHARS);
+    }
+    return transcript;
+  }
+
+  async function compactConversation(convId, instructions = '') {
+    const conversation = activeConversation();
+    if (!conversation || conversation.id !== convId) return;
+    const messageCount = conversation.messages.length;
+    if (!messageCount && !conversation.summary) {
+      inputEl.value = '';
+      setChatStatus('Nothing to compact yet — send a few messages first.', true);
+      return;
+    }
+    const mySeq = ++requestSeq;
+    activeRequestSeq = mySeq;
+    busy = true;
+    pendingConversationId = convId;
+    busyLabel = 'Compacting…';
+    inputEl.value = '';
+    renderBadge();
+    setChatStatus('Compacting conversation history…');
+    try {
+      const transcript = buildCompactTranscript(conversation);
+      const extraInstruction =
+        typeof instructions === 'string' && instructions.trim()
+          ? `\nAdditional focus requested by the user: ${instructions.trim()}`
+          : '';
+      const system =
+        'You compact an ongoing conversation into a concise handover summary for the next turn. ' +
+        'Preserve the user goals, decisions, concrete facts, names, file paths, commands, code identifiers, ' +
+        'constraints, open questions and next steps. Do not invent anything. Use short bullet points. ' +
+        'Reply with the summary only, without preamble.' +
+        extraInstruction;
+      const result = await deps.complete({
+        system,
+        messages: [{ role: 'user', content: `Conversation to compact:\n\n${transcript}` }],
+      });
+      if (mySeq !== activeRequestSeq) return;
+      if (result && result.error) {
+        throw new Error(String(result.error));
+      }
+      const summary = result && typeof result.content === 'string' ? result.content.trim() : '';
+      if (!summary) throw new Error('AI provider returned an empty summary.');
+      conversation.summary = summary;
+      if (conversation.messages.length > 0) {
+        conversation.messages = [];
+      }
+      conversation.updatedAt = Date.now();
+      conversations = upsertConversation(conversations, conversation);
+      touchState();
+      persist();
+      renderConversationOptions();
+      renderMessages();
+      clearContextStatus();
+      clearContextInspector();
+      setChatStatus(
+        `Compacted ${messageCount} message${messageCount === 1 ? '' : 's'} into a summary.` +
+          (messageCount === 0 ? ' Summary refreshed.' : '')
+      );
+    } catch (error) {
+      if (mySeq === activeRequestSeq && activeId === convId) {
+        inputEl.value = instructions ? `/compact ${instructions}` : '/compact';
+        setChatStatus(
+          `Compact failed: ${(error && error.message) || 'request failed'}`,
+          true
+        );
+      }
+    } finally {
+      if (mySeq === activeRequestSeq) {
+        busy = false;
+        pendingConversationId = null;
+        busyLabel = 'Thinking…';
+        removeBusy();
+        renderBadge();
+        updateAttachmentControls();
+        inputEl.focus();
+      }
+    }
   }
 
   async function send() {
@@ -1405,6 +1691,12 @@ function renderChatPanel(container, deps) {
     }
     const conversation = activeConversation();
     if (!conversation) return;
+
+    const compactMatch = /^\/compact(?:\s+([\s\S]*))?$/i.exec(text);
+    if (compactMatch && pendingAttachments.length === 0) {
+      await compactConversation(conversation.id, (compactMatch[1] || '').trim());
+      return;
+    }
 
     const convId = conversation.id;
     const mySeq = ++requestSeq;
@@ -1432,9 +1724,10 @@ function renderChatPanel(container, deps) {
     // Keep a rolling window of the last 12 turns and budget image attachments
     // so long chats don't grow request payloads unboundedly.
     const windowMessages = buildRequestMessages(conversation.messages);
-    let systemPrompt = '';
+    let systemPrompt = summarySystemPrefix(conversation);
     if (isContextEnabled()) {
-      systemPrompt = await buildContextSystem(convId, text);
+      const contextPrompt = await buildContextSystem(convId, text);
+      if (contextPrompt) systemPrompt += contextPrompt;
     }
     if (activeRequestSeq !== mySeq) return;
 
@@ -1541,10 +1834,11 @@ function renderChatPanel(container, deps) {
     clearChatStatus();
 
     try {
-      let systemPrompt = '';
+      let systemPrompt = summarySystemPrefix(conversation);
       if (isContextEnabled()) {
-        systemPrompt = await buildContextSystem(convId, query);
+        const contextPrompt = await buildContextSystem(convId, query);
         if (token !== regenerateToken || activeRequestSeq !== mySeq) return;
+        if (contextPrompt) systemPrompt += contextPrompt;
       }
 
       const request = { messages: windowMessages };
@@ -1721,6 +2015,14 @@ function renderChatPanel(container, deps) {
       void send();
     }
   });
+  if (contextInspectorToggle) {
+    contextInspectorToggle.addEventListener('click', () => {
+      const expanded = contextInspectorToggle.getAttribute('aria-expanded') === 'true';
+      contextInspectorToggle.setAttribute('aria-expanded', expanded ? 'false' : 'true');
+      contextBlocksEl.hidden = expanded;
+      contextBlocksEl.classList.toggle('hidden', expanded);
+    });
+  }
   useSelectionBtn.addEventListener('click', () => {
     const sel = deps.getSelection();
     if (sel) inputEl.value += (inputEl.value ? '\n\n' : '') + sel;
@@ -1740,6 +2042,7 @@ function renderChatPanel(container, deps) {
     cancelStreamOnNavigation();
     invalidateRegenerate();
     conversation.messages = [];
+    delete conversation.summary;
     conversation.title = DEFAULT_TITLE;
     conversation.updatedAt = Date.now();
     conversations = upsertConversation(conversations, conversation);
@@ -1747,6 +2050,7 @@ function renderChatPanel(container, deps) {
     persist();
     closeRenameRow();
     clearContextStatus();
+    clearContextInspector();
     clearChatStatus();
     clearPendingAttachments();
     renderConversationOptions();

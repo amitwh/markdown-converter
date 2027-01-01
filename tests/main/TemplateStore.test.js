@@ -77,12 +77,12 @@ afterEach(() => {
 });
 
 describe('TemplateStore built-ins', () => {
-  test('exposes the 10 built-in templates with metadata and real file content', () => {
+  test('exposes the 14 built-in templates with metadata and real file content', () => {
     const { store } = createTempStore();
     const templates = store.listTemplates();
 
-    expect(BUILT_IN_TEMPLATES).toHaveLength(10);
-    expect(templates).toHaveLength(10);
+    expect(BUILT_IN_TEMPLATES).toHaveLength(14);
+    expect(templates).toHaveLength(14);
     expect(templates.map((t) => t.id)).toEqual([
       'blog-post',
       'meeting-notes',
@@ -94,6 +94,10 @@ describe('TemplateStore built-ins', () => {
       'tutorial',
       'release-notes',
       'comparison',
+      'inspection-test-report',
+      'calculation-note',
+      'revision-approval-sheet',
+      'project-glossary',
     ]);
     expect(templates.map((t) => t.name)).toEqual([
       'Blog Post',
@@ -106,6 +110,10 @@ describe('TemplateStore built-ins', () => {
       'Tutorial',
       'Release Notes',
       'Comparison',
+      'Inspection & Test Report',
+      'Calculation Note',
+      'Revision & Approval Sheet',
+      'Project Glossary',
     ]);
 
     for (const template of templates) {
@@ -149,7 +157,7 @@ describe('TemplateStore built-ins', () => {
     const store = createTemplateStore({ fsImpl: failingFs });
     const templates = store.listTemplates();
 
-    expect(templates).toHaveLength(10);
+    expect(templates).toHaveLength(14);
     for (const template of templates) {
       expect(template.content).toMatch(/^# /);
       expect(template.content.length).toBeGreaterThan(20);
@@ -188,8 +196,8 @@ describe('TemplateStore saveTemplate', () => {
     });
 
     const list = store.listTemplates();
-    expect(list).toHaveLength(11);
-    expect(list[10].id).toBe('release-checklist');
+    expect(list).toHaveLength(15);
+    expect(list[14].id).toBe('release-checklist');
     expect(list[0].id).toBe('blog-post');
   });
 
@@ -265,7 +273,7 @@ describe('TemplateStore saveTemplate', () => {
       'Cannot overwrite built-in template "blog-post"'
     );
     expect(store.getTemplate('blog-post').name).toBe('Blog Post');
-    expect(store.listTemplates()).toHaveLength(10);
+    expect(store.listTemplates()).toHaveLength(14);
   });
 
   test('generates unique slugs from the name when id is missing, invalid or collides', () => {
@@ -281,7 +289,7 @@ describe('TemplateStore saveTemplate', () => {
     expect(first.id).toBe('daily-standup');
     expect(second.id).toBe('daily-standup-2');
     expect(third.id).toBe('daily-standup-3');
-    expect(new Set(store.listTemplates().map((t) => t.id)).size).toBe(13);
+    expect(new Set(store.listTemplates().map((t) => t.id)).size).toBe(17);
   });
 
   test('avoids built-in ids when slugifying a colliding custom name', () => {
@@ -415,7 +423,7 @@ describe('TemplateStore deleteTemplate', () => {
     expect(store.deleteTemplate('blog-post')).toBe(false);
     expect(store.deleteTemplate('BLOG-POST')).toBe(false);
     expect(store.getTemplate('blog-post')).not.toBeNull();
-    expect(store.listTemplates()).toHaveLength(10);
+    expect(store.listTemplates()).toHaveLength(14);
   });
 });
 
@@ -449,7 +457,7 @@ describe('TemplateStore persistence', () => {
       name: 'Persisted',
       content: '# Persisted\n',
     });
-    expect(restarted.listTemplates()).toHaveLength(11);
+    expect(restarted.listTemplates()).toHaveLength(15);
     expect(dir).toBeTruthy();
   });
 
@@ -490,7 +498,7 @@ describe('TemplateStore persistence', () => {
 
     const badSettings = createMemorySettingsStore({ [STORE_KEY]: 'garbage' });
     const badStore = createTemplateStore({ store: badSettings });
-    expect(badStore.listTemplates()).toHaveLength(10);
+    expect(badStore.listTemplates()).toHaveLength(14);
     expect(badStore.getWarnings().join(' ')).toMatch(/invalid structure/);
   });
 
@@ -510,7 +518,7 @@ describe('TemplateStore persistence', () => {
       set: jest.fn(),
     };
     const readStore = createTemplateStore({ store: throwingRead });
-    expect(readStore.listTemplates()).toHaveLength(10);
+    expect(readStore.listTemplates()).toHaveLength(14);
     expect(readStore.getWarnings()[0]).toMatch(/Could not read templates: read denied/);
 
     const throwingWrite = {
@@ -529,13 +537,13 @@ describe('TemplateStore persistence', () => {
 describe('TemplateStore corrupt file handling', () => {
   test('treats a missing or empty file as an empty custom list without warnings', () => {
     const { store } = createTempStore();
-    expect(store.listTemplates()).toHaveLength(10);
+    expect(store.listTemplates()).toHaveLength(14);
     expect(store.getWarnings()).toEqual([]);
 
     const filePath = path.join(makeTempFile().dir, 'empty.json');
     fs.writeFileSync(filePath, '   \n');
     const emptyStore = createTemplateStore({ filePath });
-    expect(emptyStore.listTemplates()).toHaveLength(10);
+    expect(emptyStore.listTemplates()).toHaveLength(14);
     expect(emptyStore.getWarnings()).toEqual([]);
   });
 
@@ -544,7 +552,7 @@ describe('TemplateStore corrupt file handling', () => {
     fs.writeFileSync(filePath, '{"version":1,"templates":[{');
     const store = createTemplateStore({ filePath });
 
-    expect(store.listTemplates()).toHaveLength(10);
+    expect(store.listTemplates()).toHaveLength(14);
     expect(store.getWarnings()).toHaveLength(1);
     expect(store.getWarnings()[0]).toMatch(/corrupt/i);
   });
@@ -553,7 +561,7 @@ describe('TemplateStore corrupt file handling', () => {
     const wrongShapePath = path.join(makeTempFile().dir, 'shape.json');
     fs.writeFileSync(wrongShapePath, JSON.stringify({ version: 1, templates: 'nope' }));
     const shapeStore = createTemplateStore({ filePath: wrongShapePath });
-    expect(shapeStore.listTemplates()).toHaveLength(10);
+    expect(shapeStore.listTemplates()).toHaveLength(14);
     expect(shapeStore.getWarnings()[0]).toMatch(/invalid structure/);
 
     const wrongVersionPath = path.join(makeTempFile().dir, 'version.json');
@@ -562,7 +570,7 @@ describe('TemplateStore corrupt file handling', () => {
       JSON.stringify({ version: 2, templates: [{ id: 'x', name: 'X', content: 'y' }] })
     );
     const versionStore = createTemplateStore({ filePath: wrongVersionPath });
-    expect(versionStore.listTemplates()).toHaveLength(10);
+    expect(versionStore.listTemplates()).toHaveLength(14);
     expect(versionStore.getWarnings()[0]).toMatch(/Unsupported templates file version \(2\)/);
   });
 
@@ -572,7 +580,7 @@ describe('TemplateStore corrupt file handling', () => {
       fsImpl: fakeFs,
       filePath: '/virtual/custom-templates.json',
     });
-    expect(store.listTemplates()).toHaveLength(10);
+    expect(store.listTemplates()).toHaveLength(14);
     expect(store.getWarnings()[0]).toMatch(/too large/);
   });
 
@@ -582,7 +590,7 @@ describe('TemplateStore corrupt file handling', () => {
       fsImpl: fakeFs,
       filePath: '/virtual/custom-templates.json',
     });
-    expect(store.listTemplates()).toHaveLength(10);
+    expect(store.listTemplates()).toHaveLength(14);
     expect(store.getWarnings()[0]).toMatch(/Could not read templates file: permission denied/);
   });
 
@@ -634,7 +642,7 @@ describe('TemplateStore corrupt file handling', () => {
     const { filePath } = createTempStore();
     fs.writeFileSync(filePath, 'not json at all');
     const store = createTemplateStore({ filePath, now: NOW });
-    expect(store.listTemplates()).toHaveLength(10);
+    expect(store.listTemplates()).toHaveLength(14);
 
     const saved = store.saveTemplate({ name: 'Recovered', content: 'ok' });
     expect(saved.id).toBe('recovered');
@@ -662,7 +670,7 @@ describe('TemplateStore importTemplates', () => {
     expect(fromArray.imported).toBe(2);
     expect(fromArray.skipped).toBe(0);
     expect(fromArray.errors).toEqual([]);
-    expect(fromArray.templates).toHaveLength(12);
+    expect(fromArray.templates).toHaveLength(16);
     expect(store.getTemplate('array-import')).toMatchObject({
       id: 'array-import',
       name: 'Array Import',
@@ -691,7 +699,7 @@ describe('TemplateStore importTemplates', () => {
     const badJson = store.importTemplates('{ not json');
     expect(badJson).toMatchObject({ imported: 0, skipped: 0 });
     expect(badJson.errors[0]).toMatch(/^Invalid JSON:/);
-    expect(badJson.templates).toHaveLength(10);
+    expect(badJson.templates).toHaveLength(14);
 
     const wrongShape = store.importTemplates({ templates: 'nope' });
     expect(wrongShape.imported).toBe(0);
@@ -726,7 +734,7 @@ describe('TemplateStore importTemplates', () => {
       'Item 5: Template content must be a string',
       `Item 6: Template content must be ${MAX_CONTENT_LENGTH} characters or fewer`,
     ]);
-    expect(result.templates).toHaveLength(11);
+    expect(result.templates).toHaveLength(15);
     expect(
       store
         .listTemplates()
@@ -965,8 +973,8 @@ describe('TemplateStore exportTemplates', () => {
     store.saveTemplate({ id: 'beta', name: 'Beta', content: 'b' });
 
     const all = store.exportTemplates(null, { includeBuiltIn: true });
-    expect(all.templates).toHaveLength(12);
-    expect(all.templates.filter((t) => t.builtIn)).toHaveLength(10);
+    expect(all.templates).toHaveLength(16);
+    expect(all.templates.filter((t) => t.builtIn)).toHaveLength(14);
 
     const filteredCustom = store.exportTemplates(['alpha']);
     expect(filteredCustom.templates.map((t) => t.id)).toEqual(['alpha']);
@@ -977,8 +985,8 @@ describe('TemplateStore exportTemplates', () => {
     expect(filteredMixed.templates.map((t) => t.id)).toEqual(['changelog', 'alpha']);
 
     const optionsObject = store.exportTemplates({ includeBuiltIn: true });
-    expect(optionsObject.templates).toHaveLength(12);
-    expect(optionsObject.templates.filter((t) => t.builtIn)).toHaveLength(10);
+    expect(optionsObject.templates).toHaveLength(16);
+    expect(optionsObject.templates.filter((t) => t.builtIn)).toHaveLength(14);
   });
 
   test('exports an empty template list when no custom templates exist', () => {

@@ -34,6 +34,10 @@ const DEFAULT_PREFERENCES = Object.freeze({
   syncPreviewScroll: true,
   writingGoal: 0,
   stripMetadataOnExport: true,
+  localOnlyMode: false,
+  ragEmbeddingBackend: 'local-hash',
+  ragExcludePatterns: '',
+  allowRemotePlantUml: false,
   locale: 'en',
 });
 
@@ -56,6 +60,14 @@ function normalizeDeps(deps = {}) {
     applyPreferences: typeof safe.applyPreferences === 'function' ? safe.applyPreferences : () => {},
     openShortcuts: typeof safe.openShortcuts === 'function' ? safe.openShortcuts : null,
     openAISettings: typeof safe.openAISettings === 'function' ? safe.openAISettings : null,
+    openLocalModels: typeof safe.openLocalModels === 'function' ? safe.openLocalModels : null,
+    openPromptLibrary:
+      typeof safe.openPromptLibrary === 'function' ? safe.openPromptLibrary : null,
+    openTemplateManager:
+      typeof safe.openTemplateManager === 'function' ? safe.openTemplateManager : null,
+    openPluginManager:
+      typeof safe.openPluginManager === 'function' ? safe.openPluginManager : null,
+    openDiagnostics: typeof safe.openDiagnostics === 'function' ? safe.openDiagnostics : null,
     notify: typeof safe.notify === 'function' ? safe.notify : null,
   };
 }
@@ -89,6 +101,14 @@ function normalizePreferences(raw) {
     syncPreviewScroll: data.syncPreviewScroll !== false,
     writingGoal: Number.isFinite(goal) && goal > 0 ? Math.floor(goal) : 0,
     stripMetadataOnExport: data.stripMetadataOnExport !== false,
+    localOnlyMode: data.localOnlyMode === true,
+    ragEmbeddingBackend:
+      data.ragEmbeddingBackend === 'local-gguf' ? 'local-gguf' : 'local-hash',
+    ragExcludePatterns:
+      typeof data.ragExcludePatterns === 'string' ? data.ragExcludePatterns.slice(0, 20000) : '',
+    allowRemotePlantUml: data.allowRemotePlantUml === true,
+    keyStorage:
+      data.keyStorage && typeof data.keyStorage === 'object' ? data.keyStorage : null,
   };
 }
 
@@ -112,6 +132,10 @@ function readFormValues() {
     syncPreviewScroll: els.syncScroll.checked,
     writingGoal: goalNumber,
     stripMetadataOnExport: els.stripMetadata.checked,
+    localOnlyMode: els.localOnly.checked,
+    ragEmbeddingBackend: els.ragBackend.value,
+    ragExcludePatterns: els.ragExclude.value,
+    allowRemotePlantUml: els.remotePlantUml.checked,
     locale: els.locale.value,
   };
 }
@@ -183,13 +207,35 @@ function buildDialogDom() {
         <div class="export-section preferences-section">
           <h3 class="preferences-section-title">Privacy &amp; Export</h3>
           <label class="preferences-checkbox"><input type="checkbox" id="pref-strip-metadata" /> Clean AI metadata on export (default)</label>
+          <label class="preferences-checkbox"><input type="checkbox" id="pref-local-only" /> Local-only mode — block remote AI providers and remote PlantUML rendering</label>
+          <label class="preferences-checkbox"><input type="checkbox" id="pref-remote-plantuml" /> Allow remote PlantUML rendering (opt-in; otherwise local CLI only)</label>
+          <p class="preferences-note" id="pref-key-storage" role="status"></p>
         </div>
 
         <div class="export-section preferences-section">
-          <h3 class="preferences-section-title">Tools</h3>
+          <h3 class="preferences-section-title">Local RAG index</h3>
+          <div class="form-row preferences-row">
+            <label for="pref-rag-backend">Embedding backend</label>
+            <select id="pref-rag-backend" data-value="1">
+              <option value="local-hash">Local hashed embeddings (fast, no model)</option>
+              <option value="local-gguf">Local GGUF model embeddings (neural, slower)</option>
+            </select>
+          </div>
+          <label for="pref-rag-exclude" class="preferences-label">Excluded from AI index (one glob per line, e.g. private/**, *.draft.md)</label>
+          <textarea id="pref-rag-exclude" class="preferences-textarea" rows="3" spellcheck="false" placeholder="private/**
+*.draft.md"></textarea>
+        </div>
+
+        <div class="export-section preferences-section">
+          <h3 class="preferences-section-title">Tools &amp; diagnostics</h3>
           <div class="preferences-tool-buttons">
-            <button type="button" class="btn btn-secondary" id="pref-open-shortcuts">Keyboard Shortcuts…</button>
             <button type="button" class="btn btn-secondary" id="pref-open-ai">AI Assistant Settings…</button>
+            <button type="button" class="btn btn-secondary" id="pref-open-local-models">Local GGUF Models…</button>
+            <button type="button" class="btn btn-secondary" id="pref-open-prompt-library">AI Prompt Library…</button>
+            <button type="button" class="btn btn-secondary" id="pref-open-template-manager">Template Manager…</button>
+            <button type="button" class="btn btn-secondary" id="pref-open-plugin-manager">Plugin Manager…</button>
+            <button type="button" class="btn btn-secondary" id="pref-open-diagnostics">Diagnostics &amp; Error Reports…</button>
+            <button type="button" class="btn btn-secondary" id="pref-open-shortcuts">Keyboard Shortcuts…</button>
           </div>
         </div>
       </div>
@@ -234,8 +280,18 @@ function buildDialogDom() {
     syncScroll: modalEl.querySelector('#pref-sync-scroll'),
     writingGoal: modalEl.querySelector('#pref-writing-goal'),
     stripMetadata: modalEl.querySelector('#pref-strip-metadata'),
+    localOnly: modalEl.querySelector('#pref-local-only'),
+    keyStorage: modalEl.querySelector('#pref-key-storage'),
+    remotePlantUml: modalEl.querySelector('#pref-remote-plantuml'),
+    ragBackend: modalEl.querySelector('#pref-rag-backend'),
+    ragExclude: modalEl.querySelector('#pref-rag-exclude'),
     openShortcuts: modalEl.querySelector('#pref-open-shortcuts'),
     openAI: modalEl.querySelector('#pref-open-ai'),
+    openLocalModels: modalEl.querySelector('#pref-open-local-models'),
+    openPromptLibrary: modalEl.querySelector('#pref-open-prompt-library'),
+    openTemplateManager: modalEl.querySelector('#pref-open-template-manager'),
+    openPluginManager: modalEl.querySelector('#pref-open-plugin-manager'),
+    openDiagnostics: modalEl.querySelector('#pref-open-diagnostics'),
     reset: modalEl.querySelector('#pref-reset'),
     save: modalEl.querySelector('#pref-save'),
     cancel: modalEl.querySelector('#pref-cancel'),
@@ -251,6 +307,10 @@ function buildDialogDom() {
     els.syncScroll,
     els.writingGoal,
     els.stripMetadata,
+    els.localOnly,
+    els.remotePlantUml,
+    els.ragBackend,
+    els.ragExclude,
   ];
 
   els.save.addEventListener('click', handleSave);
@@ -263,14 +323,23 @@ function buildDialogDom() {
       setStatus('Keyboard shortcut settings are not available.', 'error');
     }
   });
-  els.openAI.addEventListener('click', () => {
-    if (currentDeps && typeof currentDeps.openAISettings === 'function') {
-      modalManager.close();
-      currentDeps.openAISettings();
-    } else {
-      setStatus('AI Assistant settings are not available.', 'error');
-    }
-  });
+  const bindToolButton = (button, key, label) => {
+    if (!button) return;
+    button.addEventListener('click', () => {
+      if (currentDeps && typeof currentDeps[key] === 'function') {
+        modalManager.close();
+        currentDeps[key]();
+      } else {
+        setStatus(`${label} is not available.`, 'error');
+      }
+    });
+  };
+  bindToolButton(els.openAI, 'openAISettings', 'AI Assistant settings');
+  bindToolButton(els.openLocalModels, 'openLocalModels', 'Local GGUF Models');
+  bindToolButton(els.openPromptLibrary, 'openPromptLibrary', 'AI Prompt Library');
+  bindToolButton(els.openTemplateManager, 'openTemplateManager', 'Template Manager');
+  bindToolButton(els.openPluginManager, 'openPluginManager', 'Plugin Manager');
+  bindToolButton(els.openDiagnostics, 'openDiagnostics', 'Diagnostics & Error Reports');
 
   modalEl.addEventListener('modal:close', () => {
     busy = false;
@@ -317,6 +386,18 @@ async function loadAndPopulate() {
   els.syncScroll.checked = values.syncPreviewScroll;
   els.writingGoal.value = String(values.writingGoal);
   els.stripMetadata.checked = values.stripMetadataOnExport;
+  els.localOnly.checked = values.localOnlyMode;
+  els.remotePlantUml.checked = values.allowRemotePlantUml;
+  els.ragBackend.value = values.ragEmbeddingBackend;
+  els.ragExclude.value = values.ragExcludePatterns;
+  if (els.keyStorage) {
+    const info = values.keyStorage || {};
+    els.keyStorage.textContent =
+      typeof info.note === 'string' && info.note
+        ? info.note
+        : 'API keys are stored locally. Encryption status is unavailable.';
+    els.keyStorage.classList.toggle('preferences-note--warn', info.strong !== true);
+  }
   setStatus('');
 }
 
@@ -370,6 +451,10 @@ function handleReset() {
   els.syncScroll.checked = DEFAULT_PREFERENCES.syncPreviewScroll;
   els.writingGoal.value = String(DEFAULT_PREFERENCES.writingGoal);
   els.stripMetadata.checked = DEFAULT_PREFERENCES.stripMetadataOnExport;
+  els.localOnly.checked = DEFAULT_PREFERENCES.localOnlyMode;
+  els.remotePlantUml.checked = DEFAULT_PREFERENCES.allowRemotePlantUml;
+  els.ragBackend.value = DEFAULT_PREFERENCES.ragEmbeddingBackend;
+  els.ragExclude.value = DEFAULT_PREFERENCES.ragExcludePatterns;
   if (loadedPreferences) els.editorTheme.value = loadedPreferences.editorTheme;
   setStatus('Defaults restored for this form — press Save to apply.');
 }
@@ -395,8 +480,16 @@ function showPreferencesDialog(deps = {}) {
   });
   els.save.disabled = true;
   els.reset.disabled = true;
-  els.openShortcuts.classList.toggle('hidden', typeof currentDeps.openShortcuts !== 'function');
-  els.openAI.classList.toggle('hidden', typeof currentDeps.openAISettings !== 'function');
+  const toggle = (button, key) => {
+    if (button) button.classList.toggle('hidden', typeof currentDeps[key] !== 'function');
+  };
+  toggle(els.openShortcuts, 'openShortcuts');
+  toggle(els.openAI, 'openAISettings');
+  toggle(els.openLocalModels, 'openLocalModels');
+  toggle(els.openPromptLibrary, 'openPromptLibrary');
+  toggle(els.openTemplateManager, 'openTemplateManager');
+  toggle(els.openPluginManager, 'openPluginManager');
+  toggle(els.openDiagnostics, 'openDiagnostics');
   modalManager.open();
   setStatus('Loading preferences…');
   loadAndPopulate()

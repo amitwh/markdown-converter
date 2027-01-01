@@ -76,7 +76,7 @@ No axe violations remain across the main workspace or any audited dialog (critic
 
 ## 4. Regression coverage
 
-- `npm run test:e2e` runs the axe-core audit, accessibility-tree snapshot, keyboard-only skip-link/modal-focus checks and locale/dynamic-Hindi checks in a real Electron session; it currently passes 38/38 checks.
+- `npm run test:e2e` runs the axe-core audit, accessibility-tree snapshot, keyboard-only skip-link/modal-focus checks and locale/dynamic-Hindi checks in a real Electron session; it currently passes 39/39 checks.
 - CI (`.github/workflows/ci.yml`) installs the headless Electron libraries and executes `xvfb-run -a npm run test:e2e` on every push/PR.
 - Unit tests cover the Template Manager tab keyboard interactions (`tests/template-manager-snippets.test.js`), Hindi phrase/pattern schema and dynamic translation (`tests/i18n-dom.test.js`, `tests/i18n-dom-dynamic.test.js`), Quick Note hardening (`tests/quick-note.test.js`) and VSDX page chooser keyboard behavior (`tests/vsdx-page-chooser.test.js`). E2E also switches the UI to Hindi and back to verify static and dynamic translation/restore without affecting user content.
 

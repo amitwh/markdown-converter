@@ -1,10 +1,12 @@
-const { app, BrowserWindow, Menu, dialog, ipcMain, shell, nativeTheme } = require('electron');
+const { app, BrowserWindow, Menu, dialog, ipcMain, shell, nativeTheme, safeStorage } = require('electron');
 const path = require('path');
 const fs = require('fs');
 const os = require('os');
 const { execFile } = require('child_process');
 const { fileURLToPath } = require('url');
 const PathGuards = require('./main/PathGuards');
+const SecureKeys = require('./main/SecureKeys');
+const AtomicFile = require('./main/AtomicFile');
 const ShortcutMap = require('./utils/shortcut-map');
 const I18n = require('./i18n');
 const TrashStore = require('./main/TrashStore');
@@ -311,30 +313,180 @@ function runPandocArgs(args, callback) {
 
 // Simple storage implementation to replace electron-store
 const settingsPath = path.join(app.getPath('userData'), 'settings.json');
+const AI_KEY_SETTING = SecureKeys.AI_KEY_SETTING;
+const AI_PROFILES_SETTING = SecureKeys.AI_PROFILES_SETTING;
+function readSettingsObject() {
+  try {
+    const parsed = JSON.parse(fs.readFileSync(settingsPath, 'utf-8'));
+    return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed : {};
+  } catch {
+    return {};
+  }
+}
 const store = {
   get: (key, defaultValue) => {
-    try {
-      const data = fs.readFileSync(settingsPath, 'utf-8');
-      const settings = JSON.parse(data);
-      // Preserve stored falsy values (false, 0, empty string) instead of
-      // treating them as "missing" — otherwise persisted toggles such as
-      // monospaceLigatures / stripMetadataOnExport / temperature never stick.
-      return settings[key] !== undefined ? settings[key] : defaultValue;
-    } catch {
-      return defaultValue;
+    const settings = readSettingsObject();
+    if (settings[key] === undefined) return defaultValue;
+    // API keys/profiles are encrypted at rest; decrypt only in main memory.
+    if (key === AI_KEY_SETTING) {
+      return SecureKeys.decryptSecret(settings[key], safeStorage);
     }
+    if (key === AI_PROFILES_SETTING) {
+      return SecureKeys.decryptProfiles(settings[key], safeStorage);
+    }
+    return settings[key];
   },
   set: (key, value) => {
-    let settings = {};
-    try {
-      const data = fs.readFileSync(settingsPath, 'utf-8');
-      settings = JSON.parse(data);
-    } catch {}
+    const settings = readSettingsObject();
+    if (key === AI_KEY_SETTING) {
+      value = SecureKeys.encryptSecret(value, safeStorage);
+    } else if (key === AI_PROFILES_SETTING) {
+      value = SecureKeys.encryptProfiles(value, safeStorage);
+    }
     settings[key] = value;
-    fs.writeFileSync(settingsPath, JSON.stringify(settings, null, 2));
+    // Atomic write prevents a crash/interruption from truncating settings.
+    AtomicFile.writeJsonAtomic(settingsPath, settings, fs);
     _cachedSettings = null;
   },
 };
+
+/** One-time startup migration of legacy plaintext AI keys to envelopes. */
+function migrateSecureSettings() {
+  try {
+    const info = SecureKeys.getStorageInfo(safeStorage);
+    if (!info.available) return false;
+    const raw = readSettingsObject();
+    const { settings, changed } = SecureKeys.migrateSettingsObject(raw, safeStorage);
+    if (!changed) return false;
+    const ok = AtomicFile.writeJsonAtomic(settingsPath, settings, fs);
+    if (ok) _cachedSettings = null;
+    return ok;
+  } catch {
+    return false;
+  }
+}
+
+
+// ---------------------------------------------------------------------------
+// Local-only mode + remote context consent (v5 privacy recommendations)
+// ---------------------------------------------------------------------------
+function isLocalOnlyMode() {
+  return store.get('localOnlyMode', false) === true;
+}
+
+function isLoopbackUrl(rawUrl) {
+  if (typeof rawUrl !== 'string' || !rawUrl.trim()) return false;
+  try {
+    const parsed = new URL(rawUrl);
+    const host = String(parsed.hostname || '')
+      .replace(/^\[|\]$/g, '')
+      .toLowerCase();
+    return host === 'localhost' || host === '127.0.0.1' || host === '::1';
+  } catch {
+    return false;
+  }
+}
+
+/** True when a provider config talks only to this machine (GGUF or loopback). */
+function isLocalAiTarget(settings) {
+  if (!settings || typeof settings !== 'object') return false;
+  if (settings.provider === 'local-gguf') return true;
+  const defaults =
+    typeof AiProviders !== 'undefined' && AiProviders.PROVIDER_DEFAULTS
+      ? AiProviders.PROVIDER_DEFAULTS[settings.provider] || {}
+      : {};
+  return isLoopbackUrl(settings.baseUrl) || isLoopbackUrl(defaults.defaultBaseUrl || '');
+}
+
+function localOnlyBlock(settings) {
+  if (!isLocalOnlyMode()) return null;
+  if (isLocalAiTarget(settings)) return null;
+  return {
+    error:
+      'Local-only mode is enabled. This provider would contact a remote server; switch to Local GGUF or a localhost server, or turn off Local-only mode in Preferences.',
+    code: 'local_only',
+  };
+}
+
+const remoteContextSessionApprovals = new Set();
+
+function showMessageBoxForMain(options) {
+  const parent = mainWindow && !mainWindow.isDestroyed() ? mainWindow : undefined;
+  return parent ? dialog.showMessageBox(parent, options) : dialog.showMessageBox(options);
+}
+
+/**
+ * Ask for consent before sending document/folder context to a remote AI
+ * provider. Local targets (Local GGUF or loopback servers) and local-only
+ * mode are resolved without prompting (local-only blocks remote).
+ */
+async function confirmRemoteContextTransfer(
+  { folder = '', documentCount = 0, blockCount = 0, action = 'AI chat' } = {},
+  settingsOverride = null
+) {
+  const settings = settingsOverride || getAiAssistantSettings();
+  if (isLocalAiTarget(settings)) {
+    return { approved: true, isRemote: false, provider: settings.provider || '' };
+  }
+  if (isLocalOnlyMode()) {
+    const block = localOnlyBlock(settings);
+    return {
+      approved: false,
+      isRemote: true,
+      localOnly: true,
+      error: block ? block.error : 'Local-only mode blocks remote providers.',
+      code: 'local_only',
+    };
+  }
+  const approvalKey = `${settings.provider || ''}|${settings.baseUrl || ''}|${folder || 'current-document'}`;
+  if (remoteContextSessionApprovals.has(approvalKey)) {
+    return { approved: true, isRemote: true, provider: settings.provider || '', remembered: true };
+  }
+  const providerLabel = settings.provider || 'remote provider';
+  const endpoint = settings.baseUrl ? ` (${settings.baseUrl})` : '';
+  const model =
+    settings.model || AiProviders.PROVIDER_DEFAULTS[settings.provider]?.defaultModel || '';
+  const scope = folder ? `Folder: ${folder}` : 'Scope: current document';
+  const summary = await showMessageBoxForMain({
+    type: 'warning',
+    title: 'Send context to a remote AI service?',
+    message: `Send ${blockCount} passage(s) from ${documentCount} document(s) to ${providerLabel}${endpoint}?`,
+    detail:
+      `${action}\n${scope}\nProvider: ${providerLabel}\nModel: ${model || '(default)'}\n` +
+      `Passages: ${blockCount}\nDocuments: ${documentCount}\n\n` +
+      'These document passages will leave this machine and be sent to the provider above.',
+    buttons: ['Send context', 'Cancel'],
+    defaultId: 1,
+    cancelId: 1,
+    checkboxLabel: "Don't ask again for this folder and provider this session",
+    checkboxChecked: false,
+  });
+  if (!summary || summary.response !== 0) {
+    return {
+      approved: false,
+      isRemote: true,
+      cancelled: true,
+      error: 'Context was not sent — cancelled by user.',
+      code: 'user_cancelled',
+    };
+  }
+  if (summary.checkboxChecked) remoteContextSessionApprovals.add(approvalKey);
+  return { approved: true, isRemote: true, provider: providerLabel };
+}
+
+// ---------------------------------------------------------------------------
+// RAG configuration helpers (embedding backend + exclusions)
+// ---------------------------------------------------------------------------
+function getRagEmbeddingPreference() {
+  return store.get('ragEmbeddingBackend', 'local-hash') === 'local-gguf'
+    ? 'local-gguf'
+    : 'local-hash';
+}
+
+function getRagExcludePatterns() {
+  const raw = store.get('ragExcludePatterns', '');
+  return typeof raw === 'string' ? raw : '';
+}
 
 // Cached read of the on-disk settings.json with monospace defaults applied.
 // Invalidated by store.set.
@@ -699,6 +851,36 @@ async function postProcessUniversalOutput(outputPath, sourceFile, tool) {
   }
 }
 
+// Security: credential-storage capability report (never returns secrets).
+ipcMain.handle('security:storage-status', async (event) => {
+  if (!isMainWindowSender(event)) throw new Error('Unauthorized sender');
+  const info = SecureKeys.getStorageInfo(safeStorage);
+  const raw = readSettingsObject();
+  const keyRaw = raw[AI_KEY_SETTING];
+  const profilesRaw = raw[AI_PROFILES_SETTING];
+  const hasStoredKey = typeof keyRaw === 'string' && keyRaw.length > 0;
+  let encryptedKeyCount = 0;
+  let plaintextKeyCount = 0;
+  if (hasStoredKey) {
+    if (SecureKeys.isEncrypted(keyRaw)) encryptedKeyCount += 1;
+    else plaintextKeyCount += 1;
+  }
+  if (profilesRaw && typeof profilesRaw === 'object') {
+    for (const profile of Object.values(profilesRaw)) {
+      if (profile && typeof profile === 'object' && typeof profile.apiKey === 'string' && profile.apiKey) {
+        if (SecureKeys.isEncrypted(profile.apiKey)) encryptedKeyCount += 1;
+        else plaintextKeyCount += 1;
+      }
+    }
+  }
+  return {
+    ...info,
+    hasStoredKey,
+    encryptedKeyCount,
+    plaintextKeyCount,
+  };
+});
+
 // Plugin settings IPC handlers
 ipcMain.handle('plugin-settings:get', (event, key) => {
   if (!isMainWindowSender(event)) throw new Error('Unauthorized sender');
@@ -775,6 +957,17 @@ function getPreferencesSnapshot() {
     syncPreviewScroll: store.get('syncPreviewScroll', true) !== false,
     writingGoal: Number.isFinite(goal) && goal > 0 ? Math.floor(goal) : 0,
     stripMetadataOnExport: store.get('stripMetadataOnExport', true) !== false,
+    localOnlyMode: store.get('localOnlyMode', false) === true,
+    ragEmbeddingBackend:
+      store.get('ragEmbeddingBackend', 'local-hash') === 'local-gguf'
+        ? 'local-gguf'
+        : 'local-hash',
+    ragExcludePatterns:
+      typeof store.get('ragExcludePatterns', '') === 'string'
+        ? store.get('ragExcludePatterns', '')
+        : '',
+    allowRemotePlantUml: store.get('allowRemotePlantUml', false) === true,
+    keyStorage: SecureKeys.getStorageInfo(safeStorage),
     locale: (() => {
       const raw = store.get('locale', 'en');
       const normalized = I18n.normalizeLocale(raw);
@@ -849,6 +1042,27 @@ ipcMain.handle('preferences:update', (event, patch = {}) => {
   }
   if (typeof patch.stripMetadataOnExport === 'boolean') {
     store.set('stripMetadataOnExport', patch.stripMetadataOnExport);
+  }
+  if (typeof patch.localOnlyMode === 'boolean') {
+    store.set('localOnlyMode', patch.localOnlyMode);
+    if (mainWindow && !mainWindow.isDestroyed()) {
+      mainWindow.webContents.send('local-only-changed', patch.localOnlyMode);
+    }
+  }
+  if (
+    typeof patch.ragEmbeddingBackend === 'string' &&
+    ['local-hash', 'local-gguf'].includes(patch.ragEmbeddingBackend)
+  ) {
+    store.set('ragEmbeddingBackend', patch.ragEmbeddingBackend);
+  }
+  if (typeof patch.ragExcludePatterns === 'string') {
+    store.set('ragExcludePatterns', patch.ragExcludePatterns.slice(0, 20000));
+  }
+  if (typeof patch.allowRemotePlantUml === 'boolean') {
+    store.set('allowRemotePlantUml', patch.allowRemotePlantUml);
+    if (mainWindow && !mainWindow.isDestroyed()) {
+      mainWindow.webContents.send('plantuml-remote-changed', patch.allowRemotePlantUml);
+    }
   }
   if (typeof patch.locale === 'string') {
     const normalizedLocale = I18n.normalizeLocale(patch.locale);
@@ -1362,6 +1576,26 @@ function createMenu() {
             {
               label: 'Comparison',
               click: () => mainWindow.webContents.send('load-template-menu', 'comparison.md'),
+            },
+            { type: 'separator' },
+            {
+              label: 'Inspection & Test Report',
+              click: () =>
+                mainWindow.webContents.send('load-template-menu', 'inspection-test-report.md'),
+            },
+            {
+              label: 'Calculation Note',
+              click: () => mainWindow.webContents.send('load-template-menu', 'calculation-note.md'),
+            },
+            {
+              label: 'Revision & Approval Sheet',
+              click: () =>
+                mainWindow.webContents.send('load-template-menu', 'revision-approval-sheet.md'),
+            },
+            {
+              label: 'Project Glossary',
+              click: () =>
+                mainWindow.webContents.send('load-template-menu', 'project-glossary.md'),
             },
           ],
         },
@@ -2030,21 +2264,11 @@ function createMenu() {
           click: () => pickAndStripMetadata(),
         },
         {
-          label: 'Clean AI Metadata on Export',
-          type: 'checkbox',
-          checked: store.get('stripMetadataOnExport', true),
-          click: (item) => store.set('stripMetadataOnExport', !!item.checked),
-        },
-        {
           type: 'separator',
         },
         {
           label: 'AI Slop Checker…',
           click: () => mainWindow.webContents.send('show-ai-slop-checker'),
-        },
-        {
-          label: 'AI Prompt Library…',
-          click: () => mainWindow.webContents.send('show-prompt-library-dialog'),
         },
         {
           label: 'Markdown Lint…',
@@ -2063,14 +2287,6 @@ function createMenu() {
           click: () => mainWindow.webContents.send('trash-current-file'),
         },
         {
-          label: 'Plugin Manager…',
-          click: () => mainWindow.webContents.send('show-plugin-manager'),
-        },
-        {
-          label: 'Template Manager…',
-          click: () => mainWindow.webContents.send('show-template-manager-dialog'),
-        },
-        {
           label: 'Batch Jobs…',
           click: () => mainWindow.webContents.send('show-batch-jobs-dialog'),
         },
@@ -2081,26 +2297,6 @@ function createMenu() {
         {
           label: 'Preview Office Document…',
           click: () => mainWindow.webContents.send('show-office-preview-dialog'),
-        },
-        {
-          label: 'Local GGUF Models…',
-          click: () => mainWindow.webContents.send('show-local-models-dialog'),
-        },
-        {
-          label: 'Diagnostics & Error Reports…',
-          click: () => mainWindow.webContents.send('show-diagnostics-dialog'),
-        },
-        {
-          label: 'Allow Remote PlantUML Rendering',
-          type: 'checkbox',
-          checked: store.get('allowRemotePlantUml', false) === true,
-          click: (item) => {
-            const enabled = item.checked === true;
-            store.set('allowRemotePlantUml', enabled);
-            if (mainWindow && !mainWindow.isDestroyed()) {
-              mainWindow.webContents.send('plantuml-remote-changed', enabled);
-            }
-          },
         },
         {
           type: 'separator',
@@ -6015,6 +6211,8 @@ function buildCLIConversionArgs(content, format, outputPath) {
   return args;
 }
 app.whenReady().then(() => {
+  // Encrypt any legacy plaintext AI provider keys before anything reads them.
+  migrateSecureSettings();
   // Apply persisted UI locale before building menus/windows.
   try {
     I18n.setLocale(store.get('locale', 'en'));
@@ -6553,6 +6751,72 @@ async function prepareLocalLlama(settings) {
   return modelPath;
 }
 
+/** Embed texts with the built-in Local GGUF model (neural local embeddings). */
+async function ragLocalGgufEmbedder(texts) {
+  const settings = getAiAssistantSettings();
+  const configured = localLlamaManager.getConfig();
+  const candidateModel =
+    settings.provider === 'local-gguf' &&
+    typeof settings.model === 'string' &&
+    /\.gguf$/i.test(settings.model.trim())
+      ? settings.model.trim()
+      : configured.modelPath;
+  if (!candidateModel) {
+    const error = new Error(
+      'No local GGUF model configured for embeddings. Select a .gguf file in Local GGUF settings.'
+    );
+    error.code = 'local_model_not_configured';
+    throw error;
+  }
+  const validation = LocalLlama.validateModelPath(candidateModel, { fsImpl: fs });
+  if (!validation.ok) {
+    const error = new Error(validation.error || 'Invalid local GGUF model path.');
+    error.code = 'local_model_invalid';
+    throw error;
+  }
+  if (configured.modelPath !== candidateModel) {
+    localLlamaManager.saveConfig({ modelPath: candidateModel });
+  }
+  return localLlamaManager.embed(texts);
+}
+
+/**
+ * Resolve the embedding backend for a RAG request. 'neural' (or the
+ * Local GGUF preference) probes the local model once and falls back to
+ * deterministic local-hash embeddings with a visible warning on failure.
+ */
+async function resolveRagBackend(requestedEngine) {
+  const normalized = RagIndex.normalizeEngine(requestedEngine || RagIndex.DEFAULT_ENGINE);
+  const preference = getRagEmbeddingPreference();
+  const wantsNeural =
+    normalized === 'neural' ||
+    ((normalized === 'hybrid' || normalized === 'local') && preference === 'local-gguf');
+  if (!wantsNeural) {
+    return {
+      engine: normalized,
+      embeddingBackend: 'local-hash',
+      embedder: null,
+      warning: '',
+    };
+  }
+  try {
+    await ragLocalGgufEmbedder(['dimension probe']);
+    return {
+      engine: normalized,
+      embeddingBackend: 'local-gguf',
+      embedder: (input) => ragLocalGgufEmbedder(input),
+      warning: '',
+    };
+  } catch (error) {
+    return {
+      engine: normalized === 'neural' ? 'hybrid' : normalized,
+      embeddingBackend: 'local-hash',
+      embedder: null,
+      warning: `Local GGUF embeddings unavailable (${error && error.message ? error.message : 'error'}); used local-hash embeddings.`,
+    };
+  }
+}
+
 /** Read the AI Assistant plugin's provider settings from the settings store. */
 function getAiAssistantSettings() {
   return {
@@ -6617,6 +6881,8 @@ ipcMain.handle('ai-assistant:confirm-info', async () => {
  */
 ipcMain.handle('ai-assistant:complete', async (_event, request) => {
   const settings = getAiAssistantSettings();
+  const blocked = localOnlyBlock(settings);
+  if (blocked) return blocked;
   try {
     const inspection = AiAttachments.inspectRequest(request && request.messages);
     if (!inspection.ok) {
@@ -6674,6 +6940,8 @@ function mergeAiOverrides(overrides) {
 ipcMain.handle('ai-assistant:list-models', async (event, overrides = {}) => {
   if (!isMainWindowSender(event)) return { ok: false, error: 'Unauthorized sender' };
   const settings = mergeAiOverrides(overrides);
+  const blocked = localOnlyBlock(settings);
+  if (blocked) return { ok: false, error: blocked.error, code: blocked.code };
   try {
     if (settings.provider === 'local-gguf') {
       const modelPath = resolveLocalLlamaModelPath(settings);
@@ -6698,6 +6966,8 @@ ipcMain.handle('ai-assistant:list-models', async (event, overrides = {}) => {
 ipcMain.handle('ai-assistant:test-connection', async (event, overrides = {}) => {
   if (!isMainWindowSender(event)) return { ok: false, error: 'Unauthorized sender' };
   const settings = mergeAiOverrides(overrides);
+  const blocked = localOnlyBlock(settings);
+  if (blocked) return { ok: false, error: blocked.error, code: blocked.code };
   try {
     if (settings.provider === 'local-gguf') {
       const modelPath = resolveLocalLlamaModelPath(settings);
@@ -6860,6 +7130,10 @@ ipcMain.handle('ai-assistant:stream-start', async (event, { requestId, request }
     return { ok: false, error: 'A stream with this id is already active.', code: 'duplicate_request' };
   }
   const settings = getAiAssistantSettings();
+  const blockedByLocalOnly = localOnlyBlock(settings);
+  if (blockedByLocalOnly) {
+    return { ok: false, error: blockedByLocalOnly.error, code: blockedByLocalOnly.code };
+  }
   if (settings.provider === 'local-gguf' && attachmentInspection.attachmentCount > 0) {
     return {
       ok: false,
@@ -8014,13 +8288,6 @@ ipcMain.handle('workspace-search:query', async (_event, { query, dir, limit = 50
 });
 
 // ================================
-// Doc-aware Q&A — ask a natural-language question, get ranked chunks
-// ================================
-// Same corpus construction as workspace-search:query, but DocQA.cleanQuestion
-// strips grammar noise (what/how/why/...) and re-ranks at the chunk level
-// so the renderer can show multiple passages from the same file. No neural
-// model — same ranking algorithm — so results stay explainable and offline.
-// ================================
 // Persistent local RAG index (v5)
 // ================================
 // Folder-scoped incremental index at <userData>/rag-index.json. Queries
@@ -8098,6 +8365,21 @@ function shapeRagChunk(chunk) {
   };
 }
 
+ipcMain.handle('security:confirm-remote-context', async (event, payload = {}) => {
+  if (!isMainWindowSender(event)) {
+    return { approved: false, error: 'Unauthorized sender', code: 'unauthorized' };
+  }
+  return confirmRemoteContextTransfer({
+    folder: payload && typeof payload.folder === 'string' ? payload.folder.slice(0, 1024) : '',
+    documentCount: Math.max(0, Math.floor(Number(payload && payload.documentCount) || 0)),
+    blockCount: Math.max(0, Math.floor(Number(payload && payload.blockCount) || 0)),
+    action:
+      payload && typeof payload.action === 'string' && payload.action
+        ? payload.action.slice(0, 120)
+        : 'AI chat',
+  });
+});
+
 ipcMain.handle('rag:query', async (event, payload = {}) => {
   if (!isMainWindowSender(event)) {
     return { chunks: [], stats: {}, error: 'Unauthorized sender' };
@@ -8111,19 +8393,27 @@ ipcMain.handle('rag:query', async (event, payload = {}) => {
   }
   const dir = validation.realPath || validation.resolved;
   try {
+    const backend = await resolveRagBackend(
+      typeof payload.engine === 'string' ? payload.engine.slice(0, 40) : undefined
+    );
     const result = await RagIndex.query({
       dir,
       query,
       topK: payload.topK,
-      engine: typeof payload.engine === 'string' ? payload.engine.slice(0, 40) : undefined,
+      engine: backend.engine,
       filters: sanitizeRagFilters(payload.filters),
       extraDocuments: sanitizeRagExtraDocuments(payload.extraDocuments),
       indexPath: ragIndexPath(),
       extractors: ragExtractors,
+      embedder: backend.embedder,
+      embeddingBackend: backend.embeddingBackend,
+      excludedPatterns: getRagExcludePatterns(),
     });
+    const stats = { ...result.stats };
+    if (backend.warning && !stats.embeddingWarning) stats.embeddingWarning = backend.warning;
     return {
       chunks: result.chunks.map(shapeRagChunk),
-      stats: result.stats,
+      stats,
     };
   } catch (error) {
     return {
@@ -8143,7 +8433,13 @@ ipcMain.handle('rag:status', async (event, payload = {}) => {
     dir = validation.realPath || validation.resolved;
   }
   try {
-    return RagIndex.getStatus({ dir, indexPath: ragIndexPath() });
+    return {
+      ...RagIndex.getStatus({ dir, indexPath: ragIndexPath() }),
+      embeddingBackend: getRagEmbeddingPreference(),
+      localOnlyMode: isLocalOnlyMode(),
+      model: localLlamaManager.getStatus().modelName || '',
+      loaded: Boolean(localLlamaManager.getStatus().loaded),
+    };
   } catch (error) {
     return { error: error && error.message ? error.message : 'Status failed.', files: 0, chunks: 0 };
   }
@@ -8184,18 +8480,24 @@ ipcMain.handle(
 
     const cleaned = DocQA.cleanQuestion(rawQuestion) || rawQuestion.trim();
     try {
+      const backend = await resolveRagBackend(engineName);
       const result = await RagIndex.query({
         dir: validation.realPath || validation.resolved,
         query: cleaned,
         topK,
-        engine: engineName || RagIndex.DEFAULT_ENGINE,
+        engine: backend.engine,
         indexPath: ragIndexPath(),
         extractors: ragExtractors,
+        embedder: backend.embedder,
+        embeddingBackend: backend.embeddingBackend,
+        excludedPatterns: getRagExcludePatterns(),
       });
+      const stats = { ...result.stats };
+      if (backend.warning && !stats.embeddingWarning) stats.embeddingWarning = backend.warning;
       return {
         question: rawQuestion,
         chunks: result.chunks.map(shapeRagChunk),
-        stats: result.stats,
+        stats,
         error: '',
       };
     } catch (error) {
@@ -8211,7 +8513,7 @@ ipcMain.handle(
 
 ipcMain.handle(
   'doc-qa:answer',
-  async (event, { question, dir, topK = 6 } = {}) => {
+  async (event, { question, dir, topK = 6, engine: engineName } = {}) => {
     if (!isMainWindowSender(event)) {
       return { error: 'Unauthorized sender', code: 'unauthorized', chunks: [], citations: [] };
     }
@@ -8230,14 +8532,21 @@ ipcMain.handle(
     }
     const cleaned = DocQA.cleanQuestion(rawQuestion) || rawQuestion;
     let retrieval;
+    let backendInfo;
     try {
+      backendInfo = await resolveRagBackend(
+        typeof engineName === 'string' && engineName.trim() ? engineName : 'hybrid'
+      );
       retrieval = await RagIndex.query({
         dir: validation.realPath || validation.resolved,
         query: cleaned,
         topK: Math.max(1, Math.min(10, Math.floor(Number(topK) || 6))),
-        engine: 'hybrid',
+        engine: backendInfo.engine,
         indexPath: ragIndexPath(),
         extractors: ragExtractors,
+        embedder: backendInfo.embedder,
+        embeddingBackend: backendInfo.embeddingBackend,
+        excludedPatterns: getRagExcludePatterns(),
       });
     } catch (error) {
       return {
@@ -8247,13 +8556,17 @@ ipcMain.handle(
         citations: [],
       };
     }
+    const retrievalStats = { ...retrieval.stats };
+    if (backendInfo && backendInfo.warning && !retrievalStats.embeddingWarning) {
+      retrievalStats.embeddingWarning = backendInfo.warning;
+    }
     const chunks = retrieval.chunks.map(shapeRagChunk);
     if (!chunks.length) {
       return {
         answer: '',
         citations: [],
         chunks: [],
-        stats: retrieval.stats,
+        stats: retrievalStats,
         empty: true,
       };
     }
@@ -8274,6 +8587,34 @@ ipcMain.handle(
     const userMessage = `Question: ${rawQuestion}\n\nContext passages:\n${contextText}`;
 
     const settings = getAiAssistantSettings();
+    const localOnly = localOnlyBlock(settings);
+    if (localOnly) {
+      return {
+        error: localOnly.error,
+        code: localOnly.code,
+        citations,
+        chunks,
+        stats: retrievalStats,
+      };
+    }
+    const consent = await confirmRemoteContextTransfer(
+      {
+        folder: validation.realPath || validation.resolved || '',
+        documentCount: new Set(blocks.map((block) => block.path)).size,
+        blockCount: budget.blocks.length,
+        action: 'Search & Ask — Answer with AI',
+      },
+      settings
+    );
+    if (!consent.approved) {
+      return {
+        error: consent.error || 'Context was not sent.',
+        code: consent.code || 'user_cancelled',
+        citations,
+        chunks,
+        stats: retrievalStats,
+      };
+    }
     try {
       if (settings.provider === 'local-gguf') {
         await prepareLocalLlama(settings);
@@ -8286,7 +8627,7 @@ ipcMain.handle(
           answer: result.content || '',
           citations,
           chunks,
-          stats: retrieval.stats,
+          stats: retrievalStats,
           truncated: budget.truncated,
           provider: 'local-gguf',
         };
@@ -8303,14 +8644,14 @@ ipcMain.handle(
           code: result.code || 'failed',
           citations,
           chunks,
-          stats: retrieval.stats,
+          stats: retrievalStats,
         };
       }
       return {
         answer: (result && result.content) || '',
         citations,
         chunks,
-        stats: retrieval.stats,
+        stats: retrievalStats,
         truncated: budget.truncated,
         provider: settings.provider,
       };
@@ -8323,7 +8664,7 @@ ipcMain.handle(
         code: (error && error.code) || 'failed',
         citations,
         chunks,
-        stats: retrieval.stats,
+        stats: retrievalStats,
       };
     }
   }
@@ -8572,6 +8913,11 @@ ipcMain.handle('plantuml:set-remote-enabled', (event, enabled) => {
 // plantuml.com and diagram sources only leave the machine when enabled.
 ipcMain.handle('plantuml:render-remote', async (event, { text } = {}) => {
   if (!isMainWindowSender(event)) throw new Error('Unauthorized sender');
+  if (isLocalOnlyMode()) {
+    const err = new Error('Local-only mode blocks remote PlantUML rendering.');
+    err.code = 'local_only';
+    throw err;
+  }
   if (store.get('allowRemotePlantUml', false) !== true) {
     const err = new Error('Remote PlantUML rendering is disabled.');
     err.code = 'disabled';

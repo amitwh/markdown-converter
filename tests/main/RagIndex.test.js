@@ -294,3 +294,98 @@ describe('RagIndex.query', () => {
     }
   });
 });
+
+describe('RagIndex — neural embedder hook and exclusions', () => {
+  test('indexes and queries with an injected embedder backend', async () => {
+    const { root, indexPath } = makeWorkspace();
+    try {
+      fs.writeFileSync(path.join(root, 'a.md'), '# Roof\n\nApply membrane to roof deck.');
+      const embedder = jest.fn(async (texts) =>
+        texts.map((text) => [text.includes('membrane') || text.includes('waterproof') ? 1 : 0, 0.5])
+      );
+      const first = await RagIndex.query({
+        dir: root,
+        indexPath,
+        query: 'waterproof roof',
+        engine: 'hybrid',
+        embedder,
+        embeddingBackend: 'local-gguf',
+      });
+      expect(first.stats.embeddingBackend).toBe('local-gguf');
+      expect(first.chunks.length).toBeGreaterThan(0);
+      expect(embedder).toHaveBeenCalled();
+      const stored = RagIndex.loadIndex(indexPath);
+      expect(stored.folders[root].files[path.join(root, 'a.md')].embeddingBackend).toBe(
+        'local-gguf'
+      );
+
+      const second = await RagIndex.query({
+        dir: root,
+        indexPath,
+        query: 'roof membrane',
+        engine: 'hybrid',
+        embedder,
+        embeddingBackend: 'local-gguf',
+      });
+      expect(second.stats.reusedFiles).toBe(1);
+      expect(second.stats.indexedFiles).toBe(0);
+      expect(second.stats.embeddingBackend).toBe('local-gguf');
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  test('falls back to local-hash when the embedder fails at query time', async () => {
+    const { root, indexPath } = makeWorkspace();
+    try {
+      fs.writeFileSync(path.join(root, 'a.md'), 'Concrete curing requires moisture.');
+      const embedder = jest
+        .fn()
+        .mockResolvedValueOnce([[1, 0, 0]])
+        .mockRejectedValue(new Error('local model unavailable'));
+      const result = await RagIndex.query({
+        dir: root,
+        indexPath,
+        query: 'concrete curing moisture',
+        engine: 'hybrid',
+        embedder,
+        embeddingBackend: 'local-gguf',
+      });
+      expect(result.stats.embeddingBackend).toBe('local-hash');
+      expect(result.stats.embeddingWarning).toContain('local model unavailable');
+      expect(result.chunks.length).toBeGreaterThan(0);
+      const stored = RagIndex.loadIndex(indexPath);
+      expect(stored.folders[root].files[path.join(root, 'a.md')].embeddingBackend).toBe(
+        'local-hash'
+      );
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  test('excludes configured folders/file patterns from indexing', async () => {
+    const { root, indexPath } = makeWorkspace();
+    try {
+      fs.mkdirSync(path.join(root, 'private'), { recursive: true });
+      fs.mkdirSync(path.join(root, 'docs'), { recursive: true });
+      fs.writeFileSync(path.join(root, 'private', 'secret.md'), 'confidential mortar budget');
+      fs.writeFileSync(path.join(root, 'docs', 'public.md'), 'public mortar notes');
+      fs.writeFileSync(path.join(root, 'draft-notes.md'), 'draft mortar notes');
+      const result = await RagIndex.query({
+        dir: root,
+        indexPath,
+        query: 'mortar',
+        excludedPatterns: ['private/**', 'draft-*.md'],
+      });
+      expect(result.chunks.length).toBeGreaterThan(0);
+      expect(result.chunks.every((c) => !c.path.includes('private'))).toBe(true);
+      expect(result.chunks.every((c) => !c.path.endsWith('draft-notes.md'))).toBe(true);
+      expect(result.chunks.some((c) => c.path.endsWith('public.md'))).toBe(true);
+      expect(result.stats.excludedFiles).toBe(2);
+      expect(RagIndex.compileExclusions(['# comment', 'private/*', 'draft-?.md'])).toHaveLength(2);
+      expect(RagIndex.isExcludedPath('/x/private/a.md', '/x', RagIndex.compileExclusions(['private/**']))).toBe(true);
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+  });
+});

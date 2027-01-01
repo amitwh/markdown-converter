@@ -464,3 +464,210 @@ describe('AI chat — persistent hybrid RAG context (v5)', () => {
     expect(deps.complete.mock.calls[0][0].system).toContain('Concrete curing requires water.');
   });
 });
+
+describe('AI chat — remote consent, context inspector and configurable budget (v5)', () => {
+  test('remote context is sent only after consent and inspector lists the passages', async () => {
+    const confirmRemoteContext = jest.fn(async () => ({
+      approved: true,
+      isRemote: true,
+      provider: 'openai',
+    }));
+    const deps = makeDeps({
+      confirmRemoteContext,
+      getDocuments: jest.fn(async () => [CURING_DOC]),
+      statusInfo: { provider: 'openai', model: 'gpt-4o-mini', configured: true },
+    });
+    const { container } = mount(deps);
+    enableContext(container);
+    sendMessage(container, 'concrete curing water');
+    await settle();
+
+    expect(confirmRemoteContext).toHaveBeenCalledWith(
+      expect.objectContaining({
+        documentCount: 1,
+        blockCount: 1,
+        action: 'AI chat document context',
+      })
+    );
+    expect(deps.complete.mock.calls[0][0].system).toContain('Concrete curing requires water.');
+    const inspector = container.querySelector('[data-role="context-inspector"]');
+    expect(inspector.hidden).toBe(false);
+    const toggle = container.querySelector('[data-role="context-inspector-toggle"]');
+    expect(toggle.textContent).toContain('remote');
+    const blocks = container.querySelector('[data-role="context-blocks"]');
+    expect(blocks.hidden).toBe(true);
+    toggle.click();
+    expect(blocks.hidden).toBe(false);
+    expect(blocks.textContent).toContain('/docs/a.md:1');
+    expect(blocks.textContent).toContain('sent to remote provider');
+  });
+
+  test('cancelled remote consent blocks context and reports status', async () => {
+    const confirmRemoteContext = jest.fn(async () => ({
+      approved: false,
+      isRemote: true,
+      cancelled: true,
+      error: 'Context was not sent — cancelled by user.',
+    }));
+    const deps = makeDeps({
+      confirmRemoteContext,
+      getDocuments: jest.fn(async () => [CURING_DOC]),
+    });
+    const { container } = mount(deps);
+    enableContext(container);
+    sendMessage(container, 'concrete curing water');
+    await settle();
+
+    expect(confirmRemoteContext).toHaveBeenCalled();
+    expect(deps.complete.mock.calls[0][0].system).toBeUndefined();
+    expect(contextStatus(container).textContent).toContain('cancelled');
+    expect(contextStatus(container).classList.contains('ai-chat-context-status-error')).toBe(true);
+    expect(container.querySelector('[data-role="context-inspector"]').hidden).toBe(true);
+  });
+
+  test('local-only block status is surfaced when consent reports localOnly', async () => {
+    const deps = makeDeps({
+      confirmRemoteContext: jest.fn(async () => ({
+        approved: false,
+        isRemote: true,
+        localOnly: true,
+        error: 'Local-only mode is enabled.',
+      })),
+      getDocuments: jest.fn(async () => [CURING_DOC]),
+    });
+    const { container } = mount(deps);
+    enableContext(container);
+    sendMessage(container, 'concrete curing water');
+    await settle();
+    expect(contextStatus(container).textContent).toContain('local-only mode blocks');
+  });
+
+  test('custom context budget and topK flow into ragQuery and truncation', async () => {
+    const ragQuery = jest.fn(async () => ({
+      chunks: Array.from({ length: 5 }, (_, i) => ({
+        path: `/notes/${i}.md`,
+        title: `${i}.md`,
+        startLine: 1,
+        text: `Passage ${i} ${'detail '.repeat(30)}`,
+        score: 1,
+      })),
+      stats: { engine: 'hybrid', files: 5, chunks: 5, queriedChunks: 5 },
+    }));
+    const deps = makeDeps({
+      ragQuery,
+      getDocuments: jest.fn(async () => []),
+      getContextSettings: async () => ({ maxChars: 250, maxChunks: 2, topK: 3 }),
+      getActiveDocument: () => ({ path: '/notes/a.md', dir: '/notes', title: 'a.md', text: 'note' }),
+    });
+    const { container } = mount(deps);
+    enableContext(container);
+    sendMessage(container, 'passage detail');
+    await settle();
+
+    expect(ragQuery).toHaveBeenCalledWith(
+      expect.objectContaining({ topK: 3, engine: 'hybrid', dir: '/notes' })
+    );
+    const system = deps.complete.mock.calls[0][0].system;
+    expect(system).toContain('(Some document context was truncated to fit the context budget.)');
+  });
+});
+
+describe('AI chat — /compact command', () => {
+  test('/compact summarises history, stores a summary and uses it on the next turn', async () => {
+    const conversation = {
+      id: 'c-compact',
+      title: 'Long chat',
+      messages: [
+        { role: 'user', content: 'We decided to use Fira Code.' },
+        { role: 'assistant', content: 'Noted — Fira Code it is.' },
+      ],
+      createdAt: 100,
+      updatedAt: 200,
+    };
+    const saveConversations = jest.fn(async () => {});
+    const deps = makeDeps({
+      loadConversations: jest.fn(async () => [conversation]),
+      saveConversations,
+      complete: jest.fn(async (request) => {
+        if (String(request.system || '').includes('compact an ongoing conversation')) {
+          return { content: '- Decision: use Fira Code.' };
+        }
+        return { content: 'Next reply' };
+      }),
+    });
+    const { container } = mount(deps);
+    await flush();
+
+    container.querySelector('[data-role="input"]').value = '/compact focus on decisions';
+    container.querySelector('[data-role="send"]').click();
+    await settle();
+
+    const compactCall = deps.complete.mock.calls[0][0];
+    expect(compactCall.system).toContain('compact an ongoing conversation');
+    expect(compactCall.system).toContain('focus on decisions');
+    expect(compactCall.messages[0].content).toContain('We decided to use Fira Code.');
+
+    const summaryCard = container.querySelector('[data-role="summary"]');
+    expect(summaryCard).not.toBeNull();
+    expect(summaryCard.textContent).toContain('Decision: use Fira Code.');
+    const saved = saveConversations.mock.calls[saveConversations.mock.calls.length - 1][0][0];
+    expect(saved.summary).toBe('- Decision: use Fira Code.');
+    expect(saved.messages).toEqual([]);
+
+    // Next message includes the compacted summary in its system prompt.
+    deps.complete.mockClear();
+    container.querySelector('[data-role="input"]').value = 'What font did we pick?';
+    container.querySelector('[data-role="send"]').click();
+    await settle();
+    const nextRequest = deps.complete.mock.calls[0][0];
+    expect(nextRequest.system).toContain('Decision: use Fira Code.');
+    expect(nextRequest.messages).toEqual([{ role: 'user', content: 'What font did we pick?' }]);
+  });
+
+  test('/compact reports nothing to compact and failures restore input', async () => {
+    const conversation = {
+      id: 'c-one',
+      title: 'Chat',
+      messages: [{ role: 'user', content: 'hello' }],
+      createdAt: 1,
+      updatedAt: 2,
+    };
+    const deps = makeDeps({
+      loadConversations: jest.fn(async () => [conversation]),
+      complete: jest.fn(async () => ({ error: 'Provider offline' })),
+    });
+    const { container } = mount(deps);
+    await flush();
+    const input = container.querySelector('[data-role="input"]');
+    input.value = '/compact';
+    container.querySelector('[data-role="send"]').click();
+    await settle();
+    expect(deps.complete).toHaveBeenCalledTimes(1);
+    expect(container.querySelector('[data-role="chat-status"]').textContent).toContain(
+      'Compact failed'
+    );
+    expect(input.value).toBe('/compact');
+    expect(container.querySelector('[data-role="summary"]')).toBeNull();
+  });
+
+  test('/compact with no history says nothing to compact', async () => {
+    const conversation = {
+      id: 'c-empty',
+      title: 'New chat',
+      messages: [],
+      createdAt: 1,
+      updatedAt: 2,
+    };
+    const deps = makeDeps({ loadConversations: jest.fn(async () => [conversation]) });
+    const { container } = mount(deps);
+    await flush();
+    const input = container.querySelector('[data-role="input"]');
+    input.value = '/compact';
+    container.querySelector('[data-role="send"]').click();
+    await settle();
+    expect(deps.complete).not.toHaveBeenCalled();
+    expect(container.querySelector('[data-role="chat-status"]').textContent).toContain(
+      'Nothing to compact'
+    );
+  });
+});

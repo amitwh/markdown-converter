@@ -19,11 +19,16 @@
  * @param {(args:{query,dir,limit}) => Promise<Array>} deps.search
  * @param {(args:{question,dir,topK}) => Promise<{question,chunks}>} deps.ask
  * @param {(args:{question,dir,topK}) => Promise<{answer,citations,chunks,error}>} [deps.answer]
+ * @param {(args:{dir:string}) => Promise<{files?:number,chunks?:number,embeddingBackend?:string}>} [deps.getIndexStatus]
+ * @param {(args:{dir:string}) => Promise<{success?:boolean,error?:string}>} [deps.clearIndex]
  * @param {() => string|null} deps.getCurrentDir
  * @param {(filePath:string, offset?:number) => void} deps.onOpenFile
  */
 
-function renderSearchPanel(container, { search, ask, answer, getCurrentDir, onOpenFile }) {
+function renderSearchPanel(
+  container,
+  { search, ask, answer, getIndexStatus, clearIndex, getCurrentDir, onOpenFile }
+) {
   let mode = 'search'; // 'search' | 'ask'
   let lastResults = [];
 
@@ -61,6 +66,17 @@ function renderSearchPanel(container, { search, ask, answer, getCurrentDir, onOp
           <i data-lucide="eraser" aria-hidden="true"></i>
         </button>
       </div>
+      <div class="search-index-row hidden" id="search-index-row" hidden>
+        <select id="search-engine" class="side-panel-select" aria-label="Ask ranking engine">
+          <option value="hybrid">Hybrid (lexical + embeddings)</option>
+          <option value="lexical">Lexical only</option>
+          <option value="local">Local hashed embeddings</option>
+          <option value="neural">Local GGUF neural embeddings</option>
+        </select>
+        <span class="search-index-status" id="search-index-status" role="status" aria-live="polite"></span>
+        <button type="button" class="side-panel-mini-btn" id="search-index-clear"
+          title="Clear the cached RAG index for this folder">Clear index</button>
+      </div>
       <div class="search-answer-row hidden" id="search-answer-row" hidden>
         <button type="button" class="side-panel-primary-btn search-answer-btn" id="search-answer"
           title="Answer using the configured AI provider and cited workspace passages">
@@ -78,6 +94,10 @@ function renderSearchPanel(container, { search, ask, answer, getCurrentDir, onOp
   const dirEl = container.querySelector('#search-dir');
   const clearBtn = container.querySelector('#search-clear');
   const statusEl = container.querySelector('#search-status');
+  const indexRow = container.querySelector('#search-index-row');
+  const engineEl = container.querySelector('#search-engine');
+  const indexStatusEl = container.querySelector('#search-index-status');
+  const indexClearBtn = container.querySelector('#search-index-clear');
   const answerRow = container.querySelector('#search-answer-row');
   const answerBtn = container.querySelector('#search-answer');
   const answerSlot = container.querySelector('#search-answer-slot');
@@ -105,7 +125,43 @@ function renderSearchPanel(container, { search, ask, answer, getCurrentDir, onOp
       answerRow.hidden = !showAnswer;
       answerRow.classList.toggle('hidden', !showAnswer);
     }
+    if (indexRow) {
+      indexRow.hidden = next !== 'ask';
+      indexRow.classList.toggle('hidden', next !== 'ask');
+    }
+    if (indexClearBtn) {
+      const canClear = typeof clearIndex === 'function';
+      indexClearBtn.hidden = !canClear;
+      indexClearBtn.classList.toggle('hidden', !canClear);
+    }
+    if (next === 'ask') refreshIndexStatus();
     if (next !== 'ask') clearAnswer();
+  }
+
+  async function refreshIndexStatus() {
+    if (!indexStatusEl) return;
+    if (typeof getIndexStatus !== 'function') {
+      indexStatusEl.textContent = '';
+      return;
+    }
+    const dir = dirEl.value.trim() || (getCurrentDir && getCurrentDir()) || '';
+    if (!dir) {
+      indexStatusEl.textContent = 'No folder selected';
+      return;
+    }
+    try {
+      const info = await getIndexStatus({ dir });
+      if (!info || info.error) {
+        indexStatusEl.textContent = 'Index status unavailable';
+        return;
+      }
+      const files = Number(info.files) || 0;
+      const chunks = Number(info.chunks) || 0;
+      const backend = info.embeddingBackend ? ` · ${info.embeddingBackend}` : '';
+      indexStatusEl.textContent = `Index: ${files} file${files === 1 ? '' : 's'} · ${chunks} chunk${chunks === 1 ? '' : 's'}${backend}`;
+    } catch {
+      indexStatusEl.textContent = 'Index status unavailable';
+    }
   }
 
   function clearAnswer() {
@@ -153,7 +209,8 @@ function renderSearchPanel(container, { search, ask, answer, getCurrentDir, onOp
     runBtn.disabled = true;
     if (answerBtn) answerBtn.disabled = true;
     try {
-      const r = await answer({ question: q, dir, topK: 6 });
+      const engine = engineEl ? engineEl.value || 'hybrid' : 'hybrid';
+      const r = await answer({ question: q, dir, topK: 6, engine });
       if (!r || r.error) {
         setStatus(`Answer failed: ${(r && r.error) || 'unknown error'}`, 'error');
         if (r && Array.isArray(r.chunks) && r.chunks.length) {
@@ -282,10 +339,15 @@ function renderSearchPanel(container, { search, ask, answer, getCurrentDir, onOp
     runBtn.disabled = true;
     try {
       if (mode === 'ask') {
-        const r = await ask({ question: q, dir, topK: 5 });
+        const engine = engineEl ? engineEl.value || 'hybrid' : 'hybrid';
+        const r = await ask({ question: q, dir, topK: 5, engine });
         lastResults = (r && r.chunks) || [];
         const stats = r && r.stats;
         const engineLabel = stats && stats.engine ? ` · ${stats.engine}` : '';
+        const backendLabel =
+          stats && stats.embeddingBackend && stats.embeddingBackend !== 'local-hash'
+            ? `/${stats.embeddingBackend}`
+            : '';
         const indexLabel =
           stats && Number.isFinite(stats.files)
             ? ` · ${stats.files} file${stats.files === 1 ? '' : 's'} indexed`
@@ -294,7 +356,7 @@ function renderSearchPanel(container, { search, ask, answer, getCurrentDir, onOp
           setStatus(`Error: ${r.error}`, 'error');
         } else {
           setStatus(
-            `Asked: "${q}" — ${lastResults.length} passage${lastResults.length === 1 ? '' : 's'}${engineLabel}${indexLabel}`
+            `Asked: "${q}" — ${lastResults.length} passage${lastResults.length === 1 ? '' : 's'}${engineLabel}${backendLabel}${indexLabel}`
           );
         }
       } else {
@@ -314,6 +376,30 @@ function renderSearchPanel(container, { search, ask, answer, getCurrentDir, onOp
 
   runBtn.addEventListener('click', runQuery);
   if (answerBtn) answerBtn.addEventListener('click', runAnswer);
+  if (indexClearBtn) {
+    indexClearBtn.addEventListener('click', async () => {
+      if (typeof clearIndex !== 'function') return;
+      const dir = dirEl.value.trim() || (getCurrentDir && getCurrentDir()) || '';
+      if (!dir) {
+        setStatus('No folder selected.', 'error');
+        return;
+      }
+      indexClearBtn.disabled = true;
+      try {
+        const result = await clearIndex({ dir });
+        if (result && result.error) {
+          setStatus(`Could not clear index: ${result.error}`, 'error');
+        } else {
+          setStatus('Cached RAG index cleared for this folder.');
+          await refreshIndexStatus();
+        }
+      } catch (err) {
+        setStatus(`Could not clear index: ${err && err.message ? err.message : 'unknown'}`, 'error');
+      } finally {
+        indexClearBtn.disabled = false;
+      }
+    });
+  }
   inputEl.addEventListener('keydown', (ev) => {
     if (ev.key === 'Enter') {
       ev.preventDefault();

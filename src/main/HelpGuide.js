@@ -175,6 +175,10 @@ const GUIDE_SECTIONS = [
             text: 'OpenAI, Anthropic, Ollama, LM Studio, a built-in Local GGUF runtime (node-llama-cpp) and any OpenAI-compatible or Anthropic-compatible endpoint. Open AI Chat and choose Setup…, or Preferences → AI Assistant Settings…, to configure one.',
           },
           {
+            label: 'Privacy & /compact',
+            text: 'API keys are encrypted at rest via Electron safeStorage (DPAPI/Keychain/Secret Service) with plaintext migration; Preferences shows the storage status. Local-only mode blocks remote providers and remote PlantUML. Document context is confirmed before any remote send; the context inspector lists exactly which passages were sent locally or remotely. Type /compact (optionally /compact focus instructions) in chat to condense history into a stored summary used as context on later turns; works with Local GGUF and cloud providers.',
+          },
+          {
             label: 'Connection helpers',
             text: 'The setup modal can discover models from a server, test the connection, save per-provider profiles and scan local ports for llama.cpp, Ollama, LM Studio, Jan, KoboldCpp and vLLM. When the provider is Local GGUF (built-in), the Model field shows a Select model… button that opens a .gguf file picker and fills the path for you.',
           },
@@ -189,7 +193,7 @@ const GUIDE_SECTIONS = [
         items: [
           {
             label: 'Local GGUF Models…',
-            text: 'Tools → Local GGUF Models… selects a .gguf file plus GPU backend, GPU layers, context size and token budget, and can switch the AI provider to the built-in Local GGUF engine in one step. The built-in engine is text-only; use a vision-capable provider or local server for image attachments.',
+            text: 'Preferences → Tools & diagnostics → Local GGUF Models… (or AI Chat → Setup… → Local GGUF & local servers…) selects a .gguf file plus GPU backend, GPU layers, context size and token budget, and can switch the AI provider to the built-in Local GGUF engine in one step. The built-in engine is text-only; use a vision-capable provider or local server for image attachments. AI Assistant Settings also offers an Unload model button, context budget/blocks/top-K fields, Local GGUF context window/output limit fields and a live usage estimate.',
           },
           {
             label: 'Hardware acceleration',
@@ -230,7 +234,7 @@ const GUIDE_SECTIONS = [
           },
           {
             label: 'Prompt library',
-            text: 'Tools → AI Prompt Library… stores reusable prompts and inserts them into the chat or assistant.',
+            text: 'Preferences → Tools & diagnostics → AI Prompt Library… stores reusable prompts and inserts them into the chat or assistant.',
           },
         ],
       },
@@ -239,7 +243,7 @@ const GUIDE_SECTIONS = [
         items: [
           {
             label: 'Workspace search & DocQA',
-            text: 'Search mode uses tag/link-aware workspace search. Ask mode uses the persistent hybrid RAG index (lexical + local-hash embeddings, front matter tags, headings, source offsets) over Markdown, text, Office and PDF files. Passages include citations; Answer with AI asks the configured provider or Local GGUF to answer only from those passages with [path:line] citations, refusing when no relevant context is found.',
+            text: 'Search mode uses tag/link-aware workspace search. Ask mode uses the persistent hybrid RAG index over Markdown, text, HTML, JSON/YAML/XML, CSV, Office and PDF files, with an engine selector (Hybrid, Lexical, Local hashed embeddings, Local GGUF neural embeddings), index status and Clear index control. Front matter tags, headings and source offsets are preserved; Preferences → Local RAG index configures the embedding backend and excluded glob patterns. Passages include citations; Answer with AI asks the configured provider or Local GGUF to answer only from those passages with [path:line] citations, refusing when no relevant context is found.',
           },
           {
             label: 'AI Slop Checker',
@@ -369,7 +373,7 @@ const GUIDE_SECTIONS = [
       },
       {
         label: 'Template Manager',
-        text: 'Tools → Template Manager… manages built-in and custom templates and snippets: search, categories, create/edit/duplicate/delete, and versioned JSON import/export for both templates and snippets. Tab expands saved snippets in the editor.',
+        text: 'Preferences → Tools & diagnostics → Template Manager… manages 14 built-in templates (including Inspection & Test Report, Calculation Note, Revision & Approval Sheet and Project Glossary) and custom templates and snippets: search, categories, create/edit/duplicate/delete, and versioned JSON import/export. Tab expands saved snippets in the editor.',
       },
       {
         label: 'Quick Note',
@@ -381,7 +385,7 @@ const GUIDE_SECTIONS = [
       },
       {
         label: 'Plugins & Diagnostics',
-        text: 'Tools → Plugin Manager… lists installed plugins with manifest validation. Tools → Diagnostics & Error Reports… captures local error reports with redaction only when enabled; nothing is uploaded automatically. Export a report when filing an issue.',
+        text: 'Preferences → Tools & diagnostics → Plugin Manager… lists installed plugins with manifest validation; Diagnostics & Error Reports… captures local error reports with redaction only when enabled; nothing is uploaded automatically. Export a report when filing an issue.',
       },
     ],
   },
@@ -800,9 +804,9 @@ ${shortcutRows}
         <h2>Troubleshooting &amp; support</h2>
         <ul>
           <li><strong>Missing conversion format:</strong> Pandoc is bundled with release builds (source checkouts can run npm run download-tools). LibreOffice, MiKTeX/TeX Live, Calibre, PlantUML + Java and ImageMagick are optional; install them for best fidelity. ODP and DOCX→PDF have built-in fallbacks.</li>
-          <li><strong>AI provider not responding:</strong> open Setup… in AI Chat, verify base URL and model, run Test connection / Discover models, or choose a Local GGUF file under Tools → Local GGUF Models…. Some GPU backends require current drivers.</li>
+          <li><strong>AI provider not responding:</strong> open Setup… in AI Chat, verify base URL and model, run Test connection / Discover models, or choose a Local GGUF file under Preferences → Tools &amp; diagnostics → Local GGUF Models…. Check Local-only mode and credential storage status in Preferences → Privacy &amp; Export. Some GPU backends require current drivers.</li>
           <li><strong>MarkItDown import:</strong> bundled when available; otherwise install markitdown on PATH. Audio transcriptions and OCR need markitdown[all] plus its model downloads.</li>
-          <li><strong>Something failed:</strong> Tools → Diagnostics &amp; Error Reports… captures a redacted local report (opt-in, never uploaded automatically) that you can attach to an issue.</li>
+          <li><strong>Something failed:</strong> Preferences → Tools &amp; diagnostics → Diagnostics &amp; Error Reports… captures a redacted local report (opt-in, never uploaded automatically) that you can attach to an issue.</li>
         </ul>
         <p class="related"><strong>Related:</strong> <a href="#workflow">Workflow, templates &amp; diagnostics</a> · <a href="#ai">AI Assistant &amp; local models</a></p>
         <a class="back-top" href="#top">↑ Back to top</a>

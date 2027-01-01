@@ -3,7 +3,7 @@
 /**
  * Template / snippet persistence (v5 M5.7).
  *
- * Pure main-process module (no Electron imports). It combines the 10
+ * Pure main-process module (no Electron imports). It combines the 14
  * read-only built-in document templates under `src/templates/*.md` with a
  * user-managed list of custom templates.
  *
@@ -142,6 +142,42 @@ const BUILT_IN_DEFINITIONS = [
     file: 'comparison.md',
     fallback:
       '# Comparison: [Option A] vs [Option B]\n\n**Date:** {{DATE}}\n\n## Overview\n\n## Feature Comparison\n\n| Feature | Option A | Option B |\n| --- | --- | --- |\n| Example | Yes | No |\n\n## Recommendation\n',
+  },
+  {
+    id: 'inspection-test-report',
+    name: 'Inspection & Test Report',
+    description: 'QA inspection results, non-conformities and sign-off',
+    category: 'Engineering',
+    file: 'inspection-test-report.md',
+    fallback:
+      '# Inspection & Test Report\n\n**Date:** {{DATE}}\n\n## Scope\n\n## Results\n\n| Check | Requirement | Result |\n| --- | --- | --- |\n\n## Non-conformities\n\n## Sign-off\n',
+  },
+  {
+    id: 'calculation-note',
+    name: 'Calculation Note',
+    description: 'Design verification with references, steps and utilisation checks',
+    category: 'Engineering',
+    file: 'calculation-note.md',
+    fallback:
+      '# Design Calculation Note\n\n**Date:** {{DATE}}\n\n## Purpose\n\n## References and assumptions\n\n## Inputs\n\n## Calculation\n\n## Results\n',
+  },
+  {
+    id: 'revision-approval-sheet',
+    name: 'Revision & Approval Sheet',
+    description: 'Revision history, comment register and approval sign-off',
+    category: 'Engineering',
+    file: 'revision-approval-sheet.md',
+    fallback:
+      '# Revision & Approval Sheet\n\n**Date:** {{DATE}}\n\n## Revision history\n\n## Approval\n\n## Comments\n',
+  },
+  {
+    id: 'project-glossary',
+    name: 'Project Glossary',
+    description: 'Abbreviations, terms and document numbering conventions',
+    category: 'Engineering',
+    file: 'project-glossary.md',
+    fallback:
+      '# Project Glossary & Abbreviations\n\n**Date:** {{DATE}}\n\n## Abbreviations\n\n| Abbreviation | Expansion |\n| --- | --- |\n\n## Terms\n',
   },
 ];
 

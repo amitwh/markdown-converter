@@ -83,7 +83,7 @@ All AI HTTP calls are proxied by the main process. API keys never enter the rend
   - Local server scan covering llama.cpp, Ollama, LM Studio, Jan, KoboldCpp and vLLM.
   - **Select model…** button on the Model field for the built-in Local GGUF provider: opens the native `.gguf` file picker, fills the path, switches the provider to Local GGUF if required, and shows a hint to click Save.
   - **Local GGUF & local servers…** button opens the full Local Models dialog and applies a chosen model/server back into Settings.
-- **Local GGUF Models dialog** — Tools → Local GGUF Models…: model file picker, GPU backend (Auto / Metal / CUDA / Vulkan / CPU), GPU layers, context size, max tokens, temperature; Save settings, Load model, Unload and Use in AI Assistant.
+- **Local GGUF Models dialog** — Preferences → Tools & diagnostics → Local GGUF Models… (or AI Chat → Setup… → Local GGUF & local servers…): model file picker, GPU backend (Auto / Metal / CUDA / Vulkan / CPU), GPU layers, context size, max tokens, temperature; Save settings, Load model, Unload and Use in AI Assistant. AI Assistant Settings also exposes **Unload model**, context/usage fields, Local GGUF context-size and output-token fields and a live usage estimate, calling `local-llama:unload`/`local-llama:save-config`.
 - **GPU acceleration** — automatic Metal (macOS), Vulkan (Windows/Linux) or CPU fallback; NVIDIA/AMD/Intel GPUs accelerate locally with no external server. CUDA/Vulkan/Metal prebuilt llama.cpp builds are selectable. OpenCL is not a first-class llama.cpp backend.
 - **Local GGUF is text-only** — image attachments show an explicit hint instead of being sent; Local GGUF also does not accept vision input.
 
@@ -94,6 +94,8 @@ All AI HTTP calls are proxied by the main process. API keys never enter the rend
 - **Persistent conversations** — stored locally in `settings.json`: switch conversations, new chat, search by title/message/attachment name, rename, delete, clear; Copy, Regenerate and Edit on every message (Edit restores text and attachments to the composer).
 - **Keyboard** — Enter or Numpad Enter sends; Shift+Enter inserts a newline; IME-composition Enter is ignored; empty and busy sends are no-ops; composer exposes `aria-keyshortcuts="Enter"` and `enterkeyhint="send"`.
 - **Document context toggle** — attaches selected workspace/document passages with source citations and shows a context-block status line.
+- **Context settings, usage and /compact (v5)** — AI Assistant Settings exposes Document context budget (chars, default 8000, 1,000–200,000), Max context blocks (1–20, default 8), Max retrieved passages (1–20, default 8), Local GGUF context size (512–131,072) and Local max output tokens (64–8,192); values persist in plugin settings/Local GGUF config and feed `rag:query`, fallback `buildContext` budgets and Local GGUF generation. The modal shows a usage estimate: latest conversation message count, approximate tokens (chars ÷ 4, including compacted summary), context budget estimate, retrieved-passage limit, Local GGUF load state/backend and window/output limits. Typing `/compact` (or `/compact focus instructions`) in AI chat summarises history with the configured model (Local GGUF included) and stores the summary as a conversation summary card; later turns send that summary as system context while Load/Regenerate also honour it. Clear chat removes the summary.
+- **Remote consent and context inspector (v5)** — before document/folder context is sent to a remote provider, `security:confirm-remote-context` shows a native warning listing provider, endpoint, model, scope folder, document count, passage count and a session checkbox for that folder/provider; cancel blocks context. Local GGUF and loopback providers skip the prompt. The chat **Inspect context (N blocks, M files · local/remote)** expander lists each block's source path:line, heading and preview, marking blocks sent to a remote provider.
 - **Folder context & persistent RAG (v5)** — **Add folder** attaches any folder to the current conversation (independent of the active file) using the validated folder picker. When context is on, a persistent incremental index (`<userData>/rag-index.json`) stores structure-aware chunks (front matter tags, heading path, fenced code kept intact) and compact base64 Float32 local-hash embeddings. Hybrid ranking combines normalized lexical scores (weight 0.55) with local embedding cosine similarity (0.45); the unsaved active buffer is passed as an extra document and replaces its indexed path. Folder chip is removable and persists per conversation.
 - **Image attachments (vision)**:
   - Attach via **Image** button, clipboard paste or drag/drop onto the composer.
@@ -108,7 +110,7 @@ All AI HTTP calls are proxied by the main process. API keys never enter the rend
 ### Other AI writing tools
 
 - **Inline AI Assist (Ctrl+K)** — popover on the current selection: rewrite, shorten, expand, with streaming and cancel; commands cover Summarize, Improve, Explain, Translate and Paraphrase Selection.
-- **AI Prompt Library** — Tools → AI Prompt Library…: stores reusable prompts and inserts them into chat or assist.
+- **AI Prompt Library** — Preferences → Tools & diagnostics → AI Prompt Library…: stores reusable prompts and inserts them into chat or assist.
 - **Grammar proofreading** — Writing Studio Proofread panel uses the configured AI provider.
 - **Local search and DocQA** — workspace search with tag/wikilink-aware TF-IDF ranking. Search & Ask Ask mode uses the persistent hybrid RAG index (Markdown, text, HTML, JSON/YAML/XML, CSV, Office via OfficePreview/mammoth, PDF via pdfjs; front-matter tags; heading-aware chunks; source offsets), returns ranked passages with engine/index stats, and offers **Answer with AI**: a grounded answer from the configured provider or Local GGUF using only the retrieved passages with `[path:line]` citations, source chips, and an explicit refusal when no relevant passages exist. Background filters for tags, extensions and mtime range exist on the IPC/API; `rag:status` and `rag:clear` manage the local index.
 - **AI Slop Checker** — Tools → AI Slop Checker…: fully offline ConcreteInfo `ci-ai-slop-remover` rules — vocabulary/phrase blocklist, em-dash density, paragraph rhythm, rule-of-three triads, bullet/bold inflation, sycophantic openers/closers, hedging stacks and `[VERIFY]` precision flags — with score, severities and line/column jumps. **Rewrite with AI** sends the document to the configured provider with the practitioner-voice prompt and previews the result before replacing or inserting.
@@ -258,9 +260,10 @@ Save and export dialogs run through `PathGuards.ensureFileExtension`: a bare fil
 - **Quick Note (Ctrl+Alt+Q)** — global scratchpad that appends to `<userData>/notes/quick-notes.md` without disturbing the workspace.
 - **Version history** — automatic pre-save snapshots at `<userData>/versions/by-path/<sha1>/`; keeps 20 snapshots; restore, diff, delete, prune, export.
 - **Writing Studio** — Zen mode (F11), live outline, writing analytics, word-count goals, manuscript sprint goals, snapshot checkpoints and proofreading panel.
-- **Template Manager** — Tools → Template Manager… with **Templates** and **Snippets** tabs: built-ins + custom items, search, category filter, create/edit/duplicate/delete, versioned JSON import/export (`{version:1, exportedAt, snippets|templates:[…]}` or plain array; skips existing IDs and reports inline errors).
-- **Plugin Manager** — Tools → Plugin Manager…: lists plugins with manifest validation; built-in plugins are Writing Studio, AI Assistant and Collaboration, plus a sample plugin; manifest-based discovery, registry, command API, event bus, settings store and format registry.
-- **Diagnostics & Error Reports** — Tools → Diagnostics & Error Reports…: opt-in local redacted error capture with fingerprint dedup, no automatic upload; export a report for issue filing.
+- **Template Manager** — Preferences → Tools & diagnostics → Template Manager… with **Templates** and **Snippets** tabs: 14 built-in templates including the engineering pack (Inspection & Test Report, Calculation Note, Revision & Approval Sheet, Project Glossary) + custom items, search, category filter, create/edit/duplicate/delete, versioned JSON import/export.
+- **Tools menu focus** — after moving configuration/diagnostics into Preferences, Tools keeps document actions (Strip AI Metadata, AI Slop Checker, Markdown Lint, Front Matter, Rename Note, Trash, PDF Annotations, Preview Office, Batch Jobs), generators (Table, ASCII, Flowchart), Quick Note/Daily Note, Document Compare and Media tools.
+- **Plugin Manager** — Preferences → Tools & diagnostics → Plugin Manager…: lists plugins with manifest validation; built-in plugins are Writing Studio, AI Assistant and Collaboration, plus a sample plugin; manifest-based discovery, registry, command API, event bus, settings store and format registry.
+- **Diagnostics & Error Reports** — Preferences → Tools & diagnostics → Diagnostics & Error Reports…: opt-in local redacted error capture with fingerprint dedup, no automatic upload; export a report for issue filing.
 - **Auto-update** — Help → Check for Updates via electron-updater (falls back to opening Releases if unavailable).
 - **About, Dependencies & Requirements, Third-Party Notices, Help Guide** — Help menu windows:
   - **About** — version, runtime/build metadata (date, commit, Electron), feature summary and ConcreteInfo links.
@@ -279,8 +282,11 @@ Save and export dialogs run through `PathGuards.ensureFileExtension`: a bare fil
 - **Typography** — monospace font (JetBrains Mono / Fira Code), ligatures.
 - **Language** — interface language English / हिन्दी (Hindi).
 - **Editing** — Vim keybindings, snippet Tab expansion, writing goal.
-- **Privacy** — Clean AI Metadata on Export, PlantUML remote opt-in.
+- **Privacy & export** — Clean AI Metadata on Export, Local-only mode (block remote AI/remote PlantUML), Allow remote PlantUML, API-key storage status note.
+- **Local RAG index** — embedding backend (`local-hash` or `local-gguf` neural), excluded glob patterns.
+- **Tools & diagnostics hub** — launchers for AI Assistant Settings, Local GGUF Models, AI Prompt Library, Template Manager, Plugin Manager, Diagnostics & Error Reports and Keyboard Shortcuts (moved out of the clutter of the Tools menu).
 - **Shortcuts** — remappable keyboard shortcuts with conflict warnings, clear and reset.
+- **Preferences hub** — Privacy/Export and Local RAG settings above plus a Tools & diagnostics button grid; Tools menu now keeps document actions, generators, capture and media tools.
 - **AI Assistant settings** — open the AI Settings modal (provider, model, base URL, API key, temperature, Test connection, Load models, Select model… for `.gguf`, Local GGUF & local servers…).
 
 ---
@@ -342,9 +348,9 @@ Selected theme persists in `<userData>/settings.json` (`theme`, default `atomone
 - **External commands** — all run through `execFile` with fixed argv arrays; no shell interpolation.
 - **AI safety** — API keys stay in the main process; image attachments are re-validated in main before provider shaping; folder context uses the validated workspace lister that skips hidden/build directories.
 - **Local data** — documents, chats, settings, snippets, templates, history, batch jobs and diagnostics live under Electron `userData`.
-- **Plaintext API keys caveat** — AI provider API keys are stored locally in plaintext in `<userData>/settings.json`; protect the OS account and prefer local models for sensitive work.
+- **API-key protection (v5)** — `SecureKeys` encrypts `plugins.ai-assistant.apiKey` and every `profiles.*.apiKey` with Electron `safeStorage` (`pwenc:v1:` envelopes), decrypts only in main memory, and migrates legacy plaintext keys on startup. Credential-store status is exposed via `security:storage-status` and shown in Preferences/AI Settings; Linux `basic_text` fallback is reported honestly rather than claimed as strong encryption.
 - **REPL caveat** — the command-palette/bottom-panel code REPL intentionally executes Node/Python/Bash code through the bridge with a 10-second timeout; use only with trusted input.
-- **Network access** — occurs only for configured AI providers, update checks and opt-in remote PlantUML/publish actions.
+- **Network access & local-only mode** — **Preferences → Privacy & Export → Local-only mode** blocks remote AI providers and remote PlantUML (`local_only` error from complete/stream/list-models/test-connection/doc-qa:answer; remote PlantUML denied). Local GGUF and localhost/127.0.0.1/::1 providers stay allowed. Remote document context requires explicit consent. Network access otherwise occurs only for configured providers, update checks and opt-in publish actions.
 
 ---
 
@@ -373,7 +379,7 @@ Selected theme persists in `<userData>/settings.json` (`theme`, default `atomone
 | Batch jobs | `<userData>/batch-jobs.json` |
 | Flowchart session | `<userData>/flowchart-session.json` |
 | Help guide HTML | `<userData>/help-guide.html` |
-| Persistent RAG index | `<userData>/rag-index.json` (incremental folder cache; delete to rebuild) |
+| Persistent RAG index | `<userData>/rag-index.json` (incremental folder cache with embedding backend/vector metadata; delete or use Clear index to rebuild) |
 | Session tabs | `localStorage` `editor-session` (2 MB budget) |
 | Sidebar width | `localStorage` `mc-sidebar-panel-width` |
 | Inserted image assets | `<document-dir>/assets/` |
@@ -397,9 +403,9 @@ Selected theme persists in `<userData>/settings.json` (`theme`, default `atomone
 
 ## 16. Quality baseline (v5.0.0)
 
-- **Jest** — 196 suites, 4,083 tests total: 4,081 passed, 2 skipped; 0 failures.
-- **ESLint** — clean across `src` and `tests`.
-- **Electron E2E smoke** — 38/38 checks under Xvfb: axe-core 4.14.1 with 0 critical/serious violations, accessibility tree, keyboard/focus trap, English↔Hindi DOM switch, PDF viewer/search, Office preview, Local GGUF dialog, batch jobs real conversions, v5 persistent hybrid RAG IPC retrieval, AI chat streaming IPC validation, AI settings Local GGUF provider, chat panel axe, all dialogs axe, sidebar resizer/panels/status bar/toolbar/tab accents.
+- **Jest** — 197 suites, 4,110 tests total: 4,108 passed, 2 skipped; 0 failures.
+- **ESLint** — clean across `src` and `tests`; CI runs `npm audit --omit=dev --audit-level=high`.
+- **Electron E2E smoke** — 39/39 checks under Xvfb: axe-core 4.14.1 with 0 critical/serious violations, accessibility tree, keyboard/focus trap, English↔Hindi DOM switch, PDF viewer/search, Office preview, Local GGUF dialog, batch jobs real conversions, v5 persistent hybrid RAG IPC retrieval, security storage status + local-only remote block, AI chat streaming IPC validation, AI settings Local GGUF provider + context field, chat panel axe, all dialogs axe, sidebar resizer/panels/status bar/toolbar/tab accents.
 - **Local release artifacts** — latest built release remains `dist/pageweaver_4.19.12_amd64.deb` (248 MB) and `dist/PageWeaver-4.19.12.AppImage` (318 MB); v5.0.0 artifacts require `npm run build:deb:local` after implementation.
 
 ---
@@ -414,7 +420,7 @@ Selected theme persists in `<userData>/settings.json` (`theme`, default `atomone
 - **Visible watermark removal** — removing `/Watermark` annotations or covering areas works only for separate annotations/visible areas; burned-in pixel watermarks cannot be reliably removed. AI paraphrase is only a mitigation for statistical text watermarks.
 - **Local GGUF** — text-only (no vision attachments); OpenCL is not a supported llama.cpp backend.
 - **Office/format fidelity** — DOCX→PDF falls back to the built-in renderer when LibreOffice is missing; ODP export fails without LibreOffice; MOBI needs Calibre; MarkItDown audio/OCR needs `markitdown[all]`.
-- **AI keys** — stored in plaintext in `settings.json`.
+- **AI keys** — encrypted at rest with Electron `safeStorage` when available; Linux without a keyring falls back to `basic_text` (reported in the UI).
 - **Known regressions/gotchas** — shortcut conflict: `Ctrl+Shift+A` is ASCII Art (menu accelerator wins) and Writing Analytics is Command Palette only; theme switching resets body classes (mono/zen classes can be lost); duplicate 30-second autosave loops; `origin/react-electron` and old branches are separate history.
 - **First-use confirmation in AI chat** uses `window.confirm`, which Electron disables; chat panel ignores `{error, code}` on the non-streaming fallback path — check the status line/badge if a provider fails silently.
 - **In-app menu labels** stay in English; exported content and user documents are never translated by the DOM translator.
