@@ -210,6 +210,69 @@ async function testConnection(request, options = {}) {
   return { ok: true, models };
 }
 
+/** Normalise message content that may be a string or an array of parts. */
+function contentToText(content) {
+  if (typeof content === 'string') return content;
+  if (Array.isArray(content)) {
+    return content
+      .map((part) => {
+        if (typeof part === 'string') return part;
+        if (part && typeof part.text === 'string') return part.text;
+        if (part && typeof part.content === 'string') return part.content;
+        return '';
+      })
+      .join('');
+  }
+  return null;
+}
+
+function extractOpenAiText(data) {
+  const fromMessage = contentToText(data?.choices?.[0]?.message?.content);
+  if (fromMessage !== null) return fromMessage;
+  if (typeof data?.choices?.[0]?.text === 'string') return data.choices[0].text;
+  return null;
+}
+
+function extractAnthropicText(data) {
+  if (!Array.isArray(data?.content)) return '';
+  return data.content
+    .filter((block) => block && block.type === 'text')
+    .map((block) => block.text || '')
+    .join('');
+}
+
+function extractOpenAiDelta(parsed) {
+  const delta = parsed?.choices?.[0]?.delta?.content;
+  const text = contentToText(delta);
+  return text || '';
+}
+
+/** Build a user-safe AiProviderError including a short provider detail. */
+async function buildHttpError(response) {
+  let detail = '';
+  try {
+    if (response && typeof response.json === 'function') {
+      const data = await response.json();
+      const raw =
+        (data && data.error && typeof data.error === 'object' && data.error.message) ||
+        (data && typeof data.error === 'string' && data.error) ||
+        (data && typeof data.message === 'string' && data.message) ||
+        '';
+      if (typeof raw === 'string') {
+        detail = raw.replace(/\s+/g, ' ').trim().slice(0, 200);
+      }
+    }
+  } catch {
+    // body not JSON or already consumed — fall back to generic hint
+  }
+  return new AiProviderError(
+    `AI request failed (HTTP ${response.status}).${
+      detail ? ` ${detail}` : ' Check the model name, API key, and base URL.'
+    }`,
+    `http_${response.status}`
+  );
+}
+
 /**
  * Call a chat-completion style provider (OpenAI schema).
  * @returns {Promise<string>} assistant message text
@@ -237,13 +300,10 @@ async function callOpenAiStyle(settings, { system, messages }, fetchImpl, timeou
       signal: controller.signal,
     });
     if (!response.ok) {
-      throw new AiProviderError(
-        `AI request failed (HTTP ${response.status}). Check the model name, API key, and base URL.`,
-        `http_${response.status}`
-      );
+      throw await buildHttpError(response);
     }
     const data = await response.json();
-    const text = data?.choices?.[0]?.message?.content;
+    const text = extractOpenAiText(data);
     if (typeof text !== 'string') {
       throw new AiProviderError(
         'AI provider returned an unexpected response shape.',
@@ -297,18 +357,10 @@ async function callAnthropic(settings, { system, messages }, fetchImpl, timeoutM
       signal: controller.signal,
     });
     if (!response.ok) {
-      throw new AiProviderError(
-        `AI request failed (HTTP ${response.status}). Check the model name, API key, and base URL.`,
-        `http_${response.status}`
-      );
+      throw await buildHttpError(response);
     }
     const data = await response.json();
-    const text = Array.isArray(data?.content)
-      ? data.content
-          .filter((b) => b.type === 'text')
-          .map((b) => b.text)
-          .join('')
-      : '';
+    const text = extractAnthropicText(data);
     if (!text) {
       throw new AiProviderError(
         'AI provider returned an unexpected response shape.',
@@ -452,15 +504,12 @@ async function* streamOpenAiStyle(settings, request, fetchImpl, timeoutMs, calle
       signal: controller.signal,
     });
     if (!response.ok) {
-      throw new AiProviderError(
-        `AI request failed (HTTP ${response.status}). Check the model name, API key, and base URL.`,
-        `http_${response.status}`
-      );
+      throw await buildHttpError(response);
     }
     if (!isEventStreamResponse(response)) {
       // Endpoint ignored stream:true and returned one JSON completion.
       const data = await response.json();
-      const text = data?.choices?.[0]?.message?.content;
+      const text = extractOpenAiText(data);
       if (typeof text !== 'string') {
         throw new AiProviderError(
           'AI provider returned an unexpected response shape.',
@@ -473,7 +522,7 @@ async function* streamOpenAiStyle(settings, request, fetchImpl, timeoutMs, calle
     yield* parseSseStream(response, (data) => {
       try {
         const parsed = JSON.parse(data);
-        return parsed?.choices?.[0]?.delta?.content || '';
+        return extractOpenAiDelta(parsed);
       } catch {
         return '';
       }
@@ -520,19 +569,11 @@ async function* streamAnthropic(settings, request, fetchImpl, timeoutMs, callerS
       signal: controller.signal,
     });
     if (!response.ok) {
-      throw new AiProviderError(
-        `AI request failed (HTTP ${response.status}). Check the model name, API key, and base URL.`,
-        `http_${response.status}`
-      );
+      throw await buildHttpError(response);
     }
     if (!isEventStreamResponse(response)) {
       const data = await response.json();
-      const text = Array.isArray(data?.content)
-        ? data.content
-            .filter((b) => b.type === 'text')
-            .map((b) => b.text)
-            .join('')
-        : '';
+      const text = extractAnthropicText(data);
       if (!text) {
         throw new AiProviderError(
           'AI provider returned an unexpected response shape.',

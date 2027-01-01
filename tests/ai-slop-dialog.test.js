@@ -20,7 +20,8 @@ const { showAiSlopDialog } = require('../src/renderer/ai-slop-dialog');
 const SLOPPY = 'We delve into the numbers and unlock a seamless, cutting-edge workflow.';
 const CLEAN = 'The crew poured the slab at 06:30 and checked the slump twice before noon.';
 const CLEAN_MESSAGE = 'No AI slop patterns found — this reads like a practitioner wrote it.';
-const UNAVAILABLE_HINT = 'AI rewrite unavailable — configure the AI Assistant provider in settings';
+const UNAVAILABLE_HINT =
+  'Offline analysis works without AI. AI rewrite needs a configured provider — set it up in AI Chat → Setup.';
 
 const flush = () => new Promise((resolve) => setTimeout(resolve, 20));
 
@@ -125,7 +126,7 @@ describe('AI Slop Checker dialog', () => {
     expect(rows[0].getAttribute('tabindex')).toBe('0');
 
     expect(document.getElementById('ai-slop-provider-hint').textContent).toBe(
-      'AI rewrite: configured (OpenAI · gpt-4o)'
+      'AI rewrite: configured (OpenAI · gpt-4o) · offline analysis always runs'
     );
     expect(document.getElementById('ai-slop-rewrite').disabled).toBe(false);
   });
@@ -435,5 +436,67 @@ describe('AI Slop Checker dialog', () => {
     expect(previewHidden()).toBe(true);
     expect(statusHidden()).toBe(true);
     expect(document.getElementById('ai-slop-preview-text').value).toBe('');
+  });
+
+  it('offers offline cleanup without any configured AI provider', async () => {
+    const deps = baseDeps({ getMarkdown: jest.fn(() => SLOPPY) });
+    showAiSlopDialog(deps);
+    await flush();
+
+    expect(document.getElementById('ai-slop-rewrite').disabled).toBe(true);
+    const offlineBtn = document.getElementById('ai-slop-offline-fix');
+    expect(offlineBtn).not.toBeNull();
+    expect(offlineBtn.disabled).toBe(false);
+
+    offlineBtn.click();
+    await flush();
+
+    expect(previewHidden()).toBe(false);
+    const previewText = document.getElementById('ai-slop-preview-text').value;
+    expect(previewText).not.toBe(SLOPPY);
+    expect(statusText()).toMatch(/no AI used/i);
+    expect(document.getElementById('ai-slop-replace').disabled).toBe(false);
+  });
+
+  it('reports when no high-confidence offline fixes are available', async () => {
+    const cleanDeps = baseDeps({ getMarkdown: jest.fn(() => CLEAN) });
+    showAiSlopDialog(cleanDeps);
+    await flush();
+    document.getElementById('ai-slop-offline-fix').click();
+    await flush();
+    expect(previewHidden()).toBe(true);
+    expect(statusText()).toMatch(/No high-confidence offline fixes/i);
+  });
+
+  it('replaces offline preview into the document when user confirms', async () => {
+    let doc = SLOPPY;
+    const deps = baseDeps({
+      getMarkdown: jest.fn(() => doc),
+      onReplaceDocument: jest.fn((text) => {
+        doc = text;
+      }),
+    });
+    showAiSlopDialog(deps);
+    await flush();
+    document.getElementById('ai-slop-offline-fix').click();
+    await flush();
+    document.getElementById('ai-slop-replace').click();
+    await flush();
+    expect(deps.onReplaceDocument).toHaveBeenCalledTimes(1);
+    expect(doc).not.toBe(SLOPPY);
+    expect(doc.toLowerCase()).not.toContain('leverage');
+  });
+
+  it('strips an outer markdown code fence from AI rewrite output', async () => {
+    const deps = configuredDeps({
+      aiComplete: jest.fn(() =>
+        Promise.resolve({ content: '```markdown\n# Clean\n\nPlain text.\n```' })
+      ),
+    });
+    showAiSlopDialog(deps);
+    await flush();
+    clickButton('ai-slop-rewrite');
+    await flush();
+    expect(document.getElementById('ai-slop-preview-text').value).toBe('# Clean\n\nPlain text.');
   });
 });

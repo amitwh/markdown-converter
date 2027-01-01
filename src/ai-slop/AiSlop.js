@@ -1607,6 +1607,223 @@ function buildRewriteUserPrompt(text) {
   ].join('\n');
 }
 
+// High-confidence rule-based replacements used by the offline "Offline cleanup"
+// action. Rules not listed here are left for human review (they need context
+// or structural rewriting). Forms are matched case-insensitively and
+// capitalisation is preserved from the original match.
+const OFFLINE_WORD_REPLACEMENTS = {
+  'vocabulary-utilize': {
+    utilize: 'use',
+    utilizes: 'uses',
+    utilized: 'used',
+    utilizing: 'using',
+    utilise: 'use',
+    utilises: 'uses',
+    utilised: 'used',
+    utilising: 'using',
+  },
+  'vocabulary-leverage': {
+    leverage: 'use',
+    leverages: 'uses',
+    leveraged: 'used',
+    leveraging: 'using',
+  },
+  'vocabulary-delve': {
+    delve: 'examine',
+    delves: 'examines',
+    delved: 'examined',
+    delving: 'examining',
+  },
+  'vocabulary-seamless': {
+    seamless: 'smooth',
+    seamlessly: 'smoothly',
+  },
+  'vocabulary-unlock': {
+    unlock: 'enable',
+    unlocks: 'enables',
+    unlocked: 'enabled',
+    unlocking: 'enabling',
+  },
+  'vocabulary-cutting-edge': {
+    'cutting-edge': 'modern',
+    'cutting edge': 'modern',
+  },
+  'vocabulary-state-of-the-art': {
+    'state-of-the-art': 'modern',
+    'state of the art': 'modern',
+  },
+  'vocabulary-holistic': {
+    holistic: 'complete',
+    holistically: 'as a whole',
+  },
+  'vocabulary-meticulous': {
+    meticulous: 'careful',
+    meticulously: 'carefully',
+  },
+  'vocabulary-testament-to': {
+    'testament to': 'shows',
+  },
+  'vocabulary-pivotal': {
+    pivotal: 'central',
+  },
+  'vocabulary-underscore': {
+    underscore: 'show',
+    underscores: 'shows',
+    underscored: 'showed',
+    underscoring: 'showing',
+  },
+  'vocabulary-bolster': {
+    bolster: 'strengthen',
+    bolsters: 'strengthens',
+    bolstered: 'strengthened',
+    bolstering: 'strengthening',
+  },
+  'vocabulary-paramount': {
+    paramount: 'most important',
+  },
+  'vocabulary-navigate': {
+    navigate: 'handle',
+    navigates: 'handles',
+    navigated: 'handled',
+    navigating: 'handling',
+  },
+  'vocabulary-crucial': {
+    crucial: 'essential',
+    crucially: 'essentially',
+  },
+  'vocabulary-elevate': {
+    elevate: 'raise',
+    elevates: 'raises',
+    elevated: 'raised',
+    elevating: 'raising',
+  },
+  'vocabulary-foster': {
+    foster: 'support',
+    fosters: 'supports',
+    fostered: 'supported',
+    fostering: 'supporting',
+  },
+  'vocabulary-comprehensive': {
+    comprehensive: 'complete',
+  },
+  'vocabulary-robust': {
+    robust: 'strong',
+  },
+};
+
+const OFFLINE_PHRASE_REPLACEMENTS = {
+  'phrase-fast-paced-world': 'currently',
+  'phrase-at-end-of-day': 'in practice',
+  'phrase-when-it-comes-to': 'for',
+};
+
+function offlinePhraseReplacement(rule, matched) {
+  switch (rule) {
+    case 'phrase-ever-evolving-landscape':
+      return /(?:^|\s)of$/i.test(matched.trim()) ? 'field of' : 'field';
+    case 'phrase-serves-as':
+      return /^serves/i.test(matched) ? 'is' : 'are';
+    case 'phrase-acts-as': {
+      const article = /\ban$/i.test(matched) ? 'an' : 'a';
+      const verb = /^acts/i.test(matched) ? 'is' : 'are';
+      return `${verb} ${article}`;
+    }
+    case 'phrase-vital-role':
+      return /^plays/i.test(matched.trim()) ? 'drives' : 'drive';
+    default:
+      return Object.prototype.hasOwnProperty.call(OFFLINE_PHRASE_REPLACEMENTS, rule)
+        ? OFFLINE_PHRASE_REPLACEMENTS[rule]
+        : null;
+  }
+}
+
+function applyMatchCase(original, replacement) {
+  if (!replacement) return '';
+  if (original === original.toUpperCase() && /[A-Z]/.test(original)) {
+    return replacement.toUpperCase();
+  }
+  if (/^[A-Z]/.test(original)) {
+    return replacement[0].toUpperCase() + replacement.slice(1);
+  }
+  return replacement;
+}
+
+/**
+ * Rule-based offline cleanup — applies only high-confidence replacements
+ * derived from analysis findings. Never calls an AI provider and never touches
+ * code blocks / inline code (findings are masked by the analyzer).
+ *
+ * @param {string} markdown
+ * @returns {{ text: string, changed: boolean, changes: Array<{rule:string,index:number,before:string,after:string}> }}
+ */
+function offlineRewrite(markdown) {
+  const original = typeof markdown === 'string' ? markdown : '';
+  if (!original) return { text: '', changed: false, changes: [] };
+  const analysis = analyzeText(original);
+  const edits = [];
+  let lastEnd = -1;
+  const sorted = [...analysis.findings].sort(
+    (a, b) => a.index - b.index || a.rule.localeCompare(b.rule)
+  );
+  for (const finding of sorted) {
+    if (typeof finding.index !== 'number' || typeof finding.match !== 'string') continue;
+    const start = finding.index;
+    const end = start + finding.match.length;
+    if (start < lastEnd) continue; // overlapping finding already addressed
+    const matched = finding.match;
+    let replacement = null;
+    const wordMap = OFFLINE_WORD_REPLACEMENTS[finding.rule];
+    if (wordMap) {
+      const key = matched.toLowerCase();
+      if (Object.prototype.hasOwnProperty.call(wordMap, key)) {
+        replacement = applyMatchCase(matched, wordMap[key]);
+      }
+    } else {
+      const phrase = offlinePhraseReplacement(finding.rule, matched);
+      if (phrase !== null) replacement = applyMatchCase(matched, phrase);
+    }
+    if (replacement === null) continue;
+    if (replacement === matched) continue;
+    let editEnd = end;
+    let before = matched;
+    if (finding.rule === 'phrase-fast-paced-world') {
+      const rest = original.slice(end);
+      const worldMatch = /^\s+world\b/i.exec(rest);
+      if (worldMatch) {
+        editEnd = end + worldMatch[0].length;
+        before = original.slice(start, editEnd);
+      }
+    }
+    edits.push({ start, end: editEnd, before, after: replacement, rule: finding.rule });
+    lastEnd = editEnd;
+  }
+  if (edits.length === 0) return { text: original, changed: false, changes: [] };
+  let output = original;
+  for (let i = edits.length - 1; i >= 0; i -= 1) {
+    const edit = edits[i];
+    output = output.slice(0, edit.start) + edit.after + output.slice(edit.end);
+  }
+  return {
+    text: output,
+    changed: output !== original,
+    changes: edits.map(({ rule, index, before, after }) => ({
+      rule,
+      index,
+      before,
+      after,
+    })),
+  };
+}
+
+/** Strip a single outer ```markdown fence added by some AI models. */
+function stripWrappingCodeFence(text) {
+  if (typeof text !== 'string') return '';
+  const trimmed = text.trim();
+  const match = /^(`{3,}|~{3,})[^\n]*\n([\s\S]*?)\n\1\s*$/.exec(trimmed);
+  if (!match) return text;
+  return match[2];
+}
+
 module.exports = {
   SLOP_VOCABULARY,
   SLOP_PHRASES,
@@ -1616,4 +1833,6 @@ module.exports = {
   formatReport,
   buildRewriteSystemPrompt,
   buildRewriteUserPrompt,
+  offlineRewrite,
+  stripWrappingCodeFence,
 };

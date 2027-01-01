@@ -18,12 +18,15 @@ const {
   formatReport,
   buildRewriteSystemPrompt,
   buildRewriteUserPrompt,
+  offlineRewrite,
+  stripWrappingCodeFence,
 } = require('../ai-slop/AiSlop');
 
 // Matches the ~200 KB cap applied before sending a document to an AI provider.
 const AI_REWRITE_MAX_CHARS = 200 * 1024;
 const CLEAN_MESSAGE = 'No AI slop patterns found — this reads like a practitioner wrote it.';
-const UNAVAILABLE_HINT = 'AI rewrite unavailable — configure the AI Assistant provider in settings';
+const UNAVAILABLE_HINT =
+  'Offline analysis works without AI. AI rewrite needs a configured provider — set it up in AI Chat → Setup.';
 const DEFAULT_AI_ERROR = 'AI rewrite failed.';
 
 let modalEl = null;
@@ -108,13 +111,13 @@ function buildDialogDom() {
         <div class="ai-slop-status hidden" id="ai-slop-status" role="status"></div>
         <div class="ai-slop-findings" id="ai-slop-findings"></div>
         <div class="ai-slop-preview hidden" id="ai-slop-preview">
-          <h4 class="ai-slop-preview-title">AI rewrite preview</h4>
+          <h4 class="ai-slop-preview-title">Rewrite preview</h4>
           <textarea
             id="ai-slop-preview-text"
             class="ai-slop-preview-text"
             readonly
             spellcheck="false"
-            aria-label="AI rewrite preview"
+            aria-label="Rewrite preview"
           ></textarea>
           <div class="ai-slop-preview-actions">
             <button type="button" id="ai-slop-replace" class="btn btn-primary">Replace document</button>
@@ -127,6 +130,7 @@ function buildDialogDom() {
         <button type="button" id="ai-slop-close-footer" class="btn btn-secondary" data-close>Close</button>
         <button type="button" id="ai-slop-recheck" class="btn btn-secondary">Re-check</button>
         <button type="button" id="ai-slop-copy" class="btn btn-secondary">Copy report</button>
+        <button type="button" id="ai-slop-offline-fix" class="btn btn-secondary" title="Apply safe rule-based cleanup — no AI required">Offline cleanup</button>
         <button type="button" id="ai-slop-rewrite" class="btn btn-primary">Rewrite with AI</button>
       </div>
     </div>
@@ -148,11 +152,13 @@ function buildDialogDom() {
     discardBtn: modalEl.querySelector('#ai-slop-discard'),
     recheckBtn: modalEl.querySelector('#ai-slop-recheck'),
     copyBtn: modalEl.querySelector('#ai-slop-copy'),
+    offlineFixBtn: modalEl.querySelector('#ai-slop-offline-fix'),
     rewriteBtn: modalEl.querySelector('#ai-slop-rewrite'),
   };
 
   els.recheckBtn.addEventListener('click', handleRecheck);
   els.copyBtn.addEventListener('click', handleCopyReport);
+  els.offlineFixBtn.addEventListener('click', handleOfflineFix);
   els.rewriteBtn.addEventListener('click', handleRewrite);
   els.replaceBtn.addEventListener('click', handleReplaceDocument);
   els.insertBtn.addEventListener('click', handleInsertAtCursor);
@@ -207,6 +213,7 @@ function updateButtonStates() {
   const busy = state.busy;
   els.recheckBtn.disabled = busy;
   els.copyBtn.disabled = busy;
+  els.offlineFixBtn.disabled = busy;
   els.rewriteBtn.disabled = busy || !state.aiConfigured;
   els.replaceBtn.disabled = busy;
   els.insertBtn.disabled = busy;
@@ -356,13 +363,35 @@ async function refreshAiStatus() {
     const provider =
       typeof status.provider === 'string' && status.provider ? status.provider : 'AI provider';
     const model = typeof status.model === 'string' && status.model ? status.model : '';
-    els.providerHint.textContent = `AI rewrite: configured (${provider}${model ? ` · ${model}` : ''})`;
+    els.providerHint.textContent = `AI rewrite: configured (${provider}${model ? ` · ${model}` : ''}) · offline analysis always runs`;
     els.providerHint.classList.remove('ai-slop-provider-hint--unavailable');
   } else {
     els.providerHint.textContent = UNAVAILABLE_HINT;
     els.providerHint.classList.add('ai-slop-provider-hint--unavailable');
   }
   updateButtonStates();
+}
+
+function handleOfflineFix() {
+  if (state.busy) return;
+  const markdown = readMarkdown();
+  if (!markdown.trim()) {
+    showStatus('Open a Markdown document with text first.', 'warning');
+    return;
+  }
+  const result = offlineRewrite(markdown);
+  if (!result.changed) {
+    showStatus(
+      'No high-confidence offline fixes found — review the findings manually (no AI used).',
+      'info'
+    );
+    return;
+  }
+  showPreview(result.text);
+  showStatus(
+    `Offline cleanup ready: ${result.changes.length} safe replacement(s) — no AI used. Review before applying.`,
+    'info'
+  );
 }
 
 async function handleRewrite() {
@@ -409,7 +438,8 @@ async function handleRewrite() {
     return;
   }
 
-  const content = response && typeof response.content === 'string' ? response.content : '';
+  const rawContent = response && typeof response.content === 'string' ? response.content : '';
+  const content = stripWrappingCodeFence(rawContent);
   if (!content.trim()) {
     showStatus(DEFAULT_AI_ERROR, 'error');
     return;
@@ -478,7 +508,7 @@ function showAiSlopDialog(deps = {}) {
 
   hidePreview();
   clearStatus();
-  els.providerHint.textContent = 'Checking AI rewrite availability…';
+  els.providerHint.textContent = 'Checking AI rewrite availability (offline analysis ready)…';
   els.providerHint.classList.remove('ai-slop-provider-hint--unavailable');
   renderAnalysis();
   updateButtonStates();

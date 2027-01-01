@@ -213,6 +213,40 @@ describe('AiProviders', () => {
       ).rejects.toThrow(/HTTP 401/);
     });
 
+    it('normalises OpenAI content arrays and legacy text responses', async () => {
+      const arrayFetch = okFetch({
+        choices: [
+          {
+            message: {
+              content: [
+                { type: 'text', text: 'Hello ' },
+                { type: 'text', text: 'array' },
+              ],
+            },
+          },
+        ],
+      });
+      await expect(
+        complete({ provider: 'openai', apiKey: 'k', messages }, { fetchImpl: arrayFetch })
+      ).resolves.toEqual({ content: 'Hello array' });
+
+      const legacyFetch = okFetch({ choices: [{ text: 'legacy text' }] });
+      await expect(
+        complete({ provider: 'openai', apiKey: 'k', messages }, { fetchImpl: legacyFetch })
+      ).resolves.toEqual({ content: 'legacy text' });
+    });
+
+    it('includes a short provider error message when the HTTP body has one', async () => {
+      const fetchImpl = jest.fn().mockResolvedValue({
+        ok: false,
+        status: 404,
+        json: async () => ({ error: { message: 'model gpt-missing not found' } }),
+      });
+      await expect(
+        complete({ provider: 'openai', apiKey: 'k', messages }, { fetchImpl })
+      ).rejects.toThrow(/HTTP 404.*model gpt-missing not found/);
+    });
+
     it('rejects unexpected response shapes', async () => {
       const fetchImpl = okFetch({ unexpected: true });
       await expect(
