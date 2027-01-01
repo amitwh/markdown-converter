@@ -107176,7 +107176,12 @@ Please report this to https://github.com/markedjs/marked.`;
         card.appendChild(head4);
         if (change.type === "changed" || change.type === "removed") {
           if (Number.isFinite(change.oldLevel) && Number.isFinite(change.newLevel) && change.type === "changed") {
-            appendElement(card, "p", "review-change-note", `Heading level ${change.oldLevel} \u2192 ${change.newLevel}`);
+            appendElement(
+              card,
+              "p",
+              "review-change-note",
+              `Heading level ${change.oldLevel} \u2192 ${change.newLevel}`
+            );
           }
           appendElement(card, "p", "review-change-label", "Original");
           appendElement(card, "pre", "review-change-text review-change-old", change.oldText || "");
@@ -107313,7 +107318,12 @@ Please report this to https://github.com/markedjs/marked.`;
           );
         }
         if (result.identical) {
-          appendElement(summary, "p", "review-identical", "No differences were found between the two documents.");
+          appendElement(
+            summary,
+            "p",
+            "review-identical",
+            "No differences were found between the two documents."
+          );
         }
         els.result.appendChild(summary);
         const movedNonHeading = Array.isArray(result.moved) ? result.moved : [];
@@ -107356,7 +107366,10 @@ Please report this to https://github.com/markedjs/marked.`;
           showStatus("No differences were found between the two documents.", "info");
         } else {
           const total = result.summary && Number.isFinite(result.summary.totalChanges) ? result.summary.totalChanges : 0;
-          showStatus(`${total} change(s) found. Mark Accept or Reject on each change, then export the review report.`, "success");
+          showStatus(
+            `${total} change(s) found. Mark Accept or Reject on each change, then export the review report.`,
+            "success"
+          );
         }
       }
       async function exportReview(kind) {
@@ -107395,10 +107408,7 @@ Please report this to https://github.com/markedjs/marked.`;
             ]
           });
           if (saved && saved.canceled === true) return;
-          showStatus(
-            kind === "report" ? "Review report saved." : "Reviewed copy saved.",
-            "success"
-          );
+          showStatus(kind === "report" ? "Review report saved." : "Reviewed copy saved.", "success");
         } catch (err) {
           showStatus(`Export failed: ${err.message}`, "warning");
         }
@@ -285495,10 +285505,7 @@ ${appended}` : appended,
             return;
           }
           if (!result || result.success !== true) {
-            setStatus(
-              sanitizeError(result && result.error, "Could not export the backup."),
-              "error"
-            );
+            setStatus(sanitizeError(result && result.error, "Could not export the backup."), "error");
             return;
           }
           const warningText = Array.isArray(result.warnings) && result.warnings.length ? ` Warnings: ${result.warnings.join(" ")}` : "";
@@ -285524,17 +285531,17 @@ ${appended}` : appended,
             return;
           }
           if (!result || result.success !== true) {
-            setStatus(
-              sanitizeError(result && result.error, "Could not restore the backup."),
-              "error"
-            );
+            setStatus(sanitizeError(result && result.error, "Could not restore the backup."), "error");
             return;
           }
           const rollback = result.rollbackBackupPath ? ` Rollback backup: ${result.rollbackBackupPath}.` : "";
           const message = `Backup restored (${result.restoredFiles || 0} file(s)). Restart PageWeaver to apply the restored settings.${rollback}`;
           setStatus(message, "success");
           if (currentDeps && typeof currentDeps.notify === "function") {
-            currentDeps.notify("Backup restored. Restart PageWeaver to apply the restored settings.", "success");
+            currentDeps.notify(
+              "Backup restored. Restart PageWeaver to apply the restored settings.",
+              "success"
+            );
           }
           await loadBackupStatus();
         } catch (error) {
@@ -289053,10 +289060,17 @@ ${appended}` : appended,
             result.capturedAt ? `Captured: ${result.capturedAt}` : "",
             `${bytes.toLocaleString("en-IN")} chars`
           ].filter(Boolean);
-          showPreview(result.document || result.markdown || "", metaParts.join(" \xB7 "), result.title || "");
+          showPreview(
+            result.document || result.markdown || "",
+            metaParts.join(" \xB7 "),
+            result.title || ""
+          );
           setStatus("Page captured. Review the Markdown, then insert it into a new tab.", "success");
         } catch (error) {
-          setStatus(`Capture failed: ${error && error.message ? error.message : "unknown error"}`, "error");
+          setStatus(
+            `Capture failed: ${error && error.message ? error.message : "unknown error"}`,
+            "error"
+          );
         } finally {
           setBusy(false);
         }

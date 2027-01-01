@@ -7,7 +7,7 @@
 Electron desktop app for Markdown editing, PDF viewing/editing, and universal file conversion (Pandoc, FFmpeg, MarkItDown). Cross-platform (Win/macOS/Linux). Features: multi-tab CodeMirror 6 editor with live preview, 37 themes, PDF viewer/editor (merge/split/compress/rotate/delete/reorder/watermark/password/permissions), export to 20+ formats, batch conversion, Mermaid + visual flowchart generator, Git integration, quick switcher, inline AI assist, comments/wiki-links, version history, crash recovery, and a manifest-based plugin system.
 
 - **Brand:** ConcreteInfo PageWeaver · Product name: **PageWeaver** · **A ConcreteInfo product** · Tagline: **Write. Shape. Transform.** (Write = Markdown/rich text/AI writing; Shape = formatting, diagrams, tables, document design; Transform = conversion, PDF tools, AI processing). Renamed from MarkdownConverter; GitHub repo renamed `amitwh/markdown-converter` → `amitwh/pageweaver`.
-- **Version:** 5.0.0 · **License:** MIT · **App ID:** `com.concreteinfo.pageweaver`
+- **Version:** 5.1.0 · **License:** MIT · **App ID:** `com.concreteinfo.pageweaver`
 - **Stack:** Electron 45, Node 24 LTS, vanilla CommonJS JavaScript, **no renderer framework/bundler except the esbuild bundles (maxGraph flowchart + Lucide icons)**, CodeMirror 6, Jest 30 (jsdom). Key libraries: maxGraph 0.25, Lucide 1.98 (bundled icons), marked 18, Mermaid 13, pdfjs-dist 6, KaTeX 0.19, simple-git 4, ESLint 10, node-llama-cpp 3.22 (built-in local GGUF AI), mammoth 1.13 (DOCX preview).
 
 ## Branch Roles
@@ -190,7 +190,7 @@ secrets; macOS stays unsigned.
 - `npm run test:e2e` launches the real Electron window under Xvfb/CDP; `tests/smoke-e2e-monospace.js` remains a manual script.
 - `tests/lint-quality.test.js` fails on any ESLint "warning" text; `tests/no-diagnostic-logs.test.js` scans only `src/main.js` + `src/renderer.js`.
 - ESLint 10 flat config uses `sourceType: 'commonjs'` and `ecmaVersion: 'latest'`; `eslint-plugin-prettier` is installed but unused.
-- **Local baseline (2027-01-01, v5.0.0):** 203 suites, 4,214 cases (4,212 passed, 2 skipped), 0 failures; E2E 42/42. CI runs `npm audit --omit=dev --audit-level=high`. `npm run test:e2e` runs axe-core 4.14.1 plus Chromium accessibility-tree and keyboard/focus checks against the live main window, v5 dialogs and the AI chat panel, sidebar icon colour/Lucide checks, and attachment IPC validation (see `docs/accessibility/2027-01-01-accessibility-audit.md`).
+- **Local baseline (2027-01-01, v5.1.0):** 203 suites, 4,214 cases (4,212 passed, 2 skipped), 0 failures; E2E 42/42. CI runs `npm audit --omit=dev --audit-level=high`. `npm run test:e2e` runs axe-core 4.14.1 plus Chromium accessibility-tree and keyboard/focus checks against the live main window, v5 dialogs and the AI chat panel, sidebar icon colour/Lucide checks, and attachment IPC validation (see `docs/accessibility/2027-01-01-accessibility-audit.md`).
 - `npm audit --omit=dev` is clean (0 vulnerabilities). `npm audit` still reports 23 moderate advisories confined to the `electron-builder`/Jest dev toolchain (transitive `minimatch`/`glob`); they do not ship in the app.
 
 ## Known Gotchas / Drift
