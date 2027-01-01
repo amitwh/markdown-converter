@@ -6,7 +6,7 @@
 
 A local-first Markdown studio, AI writing workspace, PDF toolkit and universal document converter powered by Pandoc, built with Electron 45 and Node 24. 100% open source (MIT) with no proprietary dependencies.
 
-**Current release: v4.19.4** — includes the hardened sandboxed renderer with strict CSP, local GGUF/GPU AI with streaming chat, folder context and vision image attachments, persistent batch jobs, multi-page Visio import, Templates & Snippets manager with JSON import/export, English/Hindi UI, automated accessibility checks, colour-coded Lucide sidebar icons and the in-app User Guide.
+**Current release: v4.19.5** — includes the hardened sandboxed renderer with strict CSP, local GGUF/GPU AI with streaming chat, folder context and vision image attachments, persistent batch jobs, multi-page Visio import, Templates & Snippets manager with JSON import/export, English/Hindi UI, automated accessibility checks, colour-coded Lucide sidebar icons and the in-app User Guide.
 
 ![MarkdownConverter editor with rich-text toolbar, live preview and colour-coded Lucide sidebar icons, CAMS2 light appearance](docs/screenshots/editor-light.png)
 
@@ -402,4 +402,4 @@ Other open-source projects by ConcreteInfo:
 
 ## Version
 
-v4.19.4
+v4.19.5
