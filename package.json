@@ -1,6 +1,6 @@
 {
   "name": "pageweaver",
-  "version": "4.19.10",
+  "version": "4.19.11",
   "description": "ConcreteInfo PageWeaver — Write. Shape. Transform. Markdown, rich text, AI, PDF tools, diagrams and universal document conversion",
   "main": "src/main.js",
   "desktopName": "PageWeaver",
@@ -139,7 +139,7 @@
   },
   "buildInfo": {
     "date": "2027-01-01",
-    "commit": "34497c0",
+    "commit": "bda5305",
     "electron": "45.8.3"
   }
 }
