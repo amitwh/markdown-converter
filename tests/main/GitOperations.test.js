@@ -4,6 +4,10 @@ const path = require('path');
 const { simpleGit } = require('simple-git');
 const GitOperations = require('../../src/main/GitOperations');
 
+// macOS/Windows CI runners run git init + commits noticeably slower than Linux;
+// the default 5 s Jest hook timeout is too tight for the per-test repo setup.
+jest.setTimeout(60000);
+
 describe('GitOperations', () => {
   let tmpDir, filePath;
 
