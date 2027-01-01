@@ -55,6 +55,9 @@ const DEFAULT_SNIPPET_LOAD_ERROR = 'Could not load snippets.';
 const DEFAULT_SNIPPET_SAVE_ERROR = 'Could not save snippet.';
 const DEFAULT_SNIPPET_DELETE_ERROR = 'Could not delete snippet.';
 const DEFAULT_SNIPPET_USE_ERROR = 'Could not use snippet.';
+const DEFAULT_SNIPPET_IMPORT_ERROR = 'Could not import snippets.';
+const DEFAULT_SNIPPET_EXPORT_ERROR = 'Could not export snippets.';
+const SNIPPET_FILE_VERSION = 1;
 
 let modalEl = null;
 let modalManager = null;
@@ -211,6 +214,10 @@ function todayIstDate() {
   return new Date(Date.now() + IST_OFFSET_MS).toISOString().slice(0, 10);
 }
 
+function nowIstIso() {
+  return new Date(Date.now() + IST_OFFSET_MS).toISOString().replace('Z', '+05:30');
+}
+
 function showStatus(message, type = 'info') {
   if (!els || !els.status) return;
   els.status.textContent = message;
@@ -314,6 +321,27 @@ function reportSnippetError(message, type = 'error') {
   notify(message, type);
 }
 
+function renderSnippetImportErrors(errors) {
+  if (!els || !els.snippetImportErrors) return;
+  els.snippetImportErrors.textContent = '';
+  if (!Array.isArray(errors) || errors.length === 0) {
+    els.snippetImportErrors.classList.add('hidden');
+    return;
+  }
+  errors.forEach((message) => {
+    if (typeof message !== 'string' || !message.trim()) return;
+    const item = document.createElement('li');
+    item.className = 'template-manager-error-item';
+    item.textContent = message.slice(0, 300);
+    els.snippetImportErrors.appendChild(item);
+  });
+  els.snippetImportErrors.classList.toggle('hidden', els.snippetImportErrors.children.length === 0);
+}
+
+function clearSnippetImportErrors() {
+  renderSnippetImportErrors([]);
+}
+
 function markSnippetInvalidField(field) {
   if (!els) return;
   const entries = [
@@ -397,7 +425,7 @@ function normalizeTemplates(raw) {
 function normalizeSnippet(raw, index) {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
   const id = toStr(raw.id) || `snippet-${index + 1}`;
-  const name = toStr(raw.name) || id;
+  const name = toStr(raw.name) || toStr(raw.title) || id;
   const rawCode = raw.code !== undefined && raw.code !== null ? raw.code : raw.content;
   const code = toStr(rawCode);
   const extra = {};
@@ -405,6 +433,7 @@ function normalizeSnippet(raw, index) {
     if (
       key === 'id' ||
       key === 'name' ||
+      key === 'title' ||
       key === 'language' ||
       key === 'category' ||
       key === 'description' ||
@@ -432,15 +461,19 @@ function normalizeSnippets(raw) {
   return raw.map(normalizeSnippet).filter(Boolean);
 }
 
-function generateSnippetId() {
+function generateUniqueSnippetId(taken) {
   const stamp = Date.now().toString(36);
   let id;
   do {
     snippetIdCounter += 1;
     const salt = Math.random().toString(36).slice(2, 8);
     id = `snippet-${stamp}-${snippetIdCounter}-${salt}`;
-  } while (state.snippets.some((snippet) => snippet.id === id));
+  } while (taken.has(id));
   return id;
+}
+
+function generateSnippetId() {
+  return generateUniqueSnippetId(new Set(state.snippets.map((snippet) => snippet.id)));
 }
 
 function filterSnippets(snippets, query, category) {
@@ -546,11 +579,14 @@ function buildDialogDom() {
         </div>
         <div class="template-manager-panel hidden" id="template-manager-panel-snippets" data-role="panel-snippets" role="tabpanel" aria-labelledby="template-manager-tab-snippets">
           <div class="snippet-manager-status hidden" id="template-manager-snippet-status" data-role="snippets-status" role="status" aria-live="polite"></div>
+          <ul class="template-manager-errors hidden" id="template-manager-snippet-import-errors" data-role="snippet-import-errors" aria-label="Snippet import errors"></ul>
           <p class="snippet-manager-summary" id="template-manager-snippet-summary" data-role="snippet-summary"></p>
           <div class="snippet-manager-controls">
             <input type="search" id="template-manager-snippet-search" data-role="snippets-search" placeholder="Search snippets…" aria-label="Search snippets" />
             <select id="template-manager-snippet-category-filter" data-role="snippet-category-filter" aria-label="Filter snippets by category"></select>
             <button type="button" id="template-manager-snippet-new" class="btn btn-primary" data-role="snippet-new">New Snippet</button>
+            <button type="button" id="template-manager-snippet-import" class="btn btn-secondary" data-role="snippet-import">Import JSON…</button>
+            <button type="button" id="template-manager-snippet-export" class="btn btn-secondary" data-role="snippet-export">Export JSON…</button>
           </div>
           <div class="snippet-manager-form hidden" id="template-manager-snippet-form" data-role="snippet-form">
             <h4 class="snippet-manager-form-heading" id="template-manager-snippet-form-heading"></h4>
@@ -620,10 +656,13 @@ function buildDialogDom() {
     panelTemplates: modalEl.querySelector('#template-manager-panel-templates'),
     panelSnippets: modalEl.querySelector('#template-manager-panel-snippets'),
     snippetStatus: modalEl.querySelector('#template-manager-snippet-status'),
+    snippetImportErrors: modalEl.querySelector('#template-manager-snippet-import-errors'),
     snippetSummary: modalEl.querySelector('#template-manager-snippet-summary'),
     snippetSearch: modalEl.querySelector('#template-manager-snippet-search'),
     snippetCategoryFilter: modalEl.querySelector('#template-manager-snippet-category-filter'),
     snippetNew: modalEl.querySelector('#template-manager-snippet-new'),
+    snippetImport: modalEl.querySelector('#template-manager-snippet-import'),
+    snippetExport: modalEl.querySelector('#template-manager-snippet-export'),
     snippetForm: modalEl.querySelector('#template-manager-snippet-form'),
     snippetFormHeading: modalEl.querySelector('#template-manager-snippet-form-heading'),
     snippetFormError: modalEl.querySelector('#template-manager-snippet-form-error'),
@@ -666,6 +705,8 @@ function buildDialogDom() {
   els.snippetSearch.addEventListener('input', handleSnippetSearchInput);
   els.snippetCategoryFilter.addEventListener('change', handleSnippetCategoryChange);
   els.snippetNew.addEventListener('click', handleSnippetOpenCreate);
+  els.snippetImport.addEventListener('click', handleSnippetImport);
+  els.snippetExport.addEventListener('click', handleSnippetExport);
   els.snippetFormCancel.addEventListener('click', handleSnippetCancelEdit);
   els.snippetFormSave.addEventListener('click', handleSnippetSubmitForm);
   modalEl.addEventListener('modal:close', handleModalClose);
@@ -857,6 +898,8 @@ function updateControls() {
   }
   const snippetBlocked = snippetControlsDisabled();
   els.snippetNew.disabled = snippetBlocked;
+  els.snippetImport.disabled = snippetBlocked;
+  els.snippetExport.disabled = snippetBlocked;
   els.snippetSearch.disabled = snippetBlocked;
   els.snippetCategoryFilter.disabled = snippetBlocked;
   els.snippetFormSave.disabled = snippetBlocked;
@@ -1574,6 +1617,7 @@ function handleSnippetOpenCreate() {
     return;
   }
   clearSnippetStatus();
+  clearSnippetImportErrors();
   clearSnippetFormError();
   clearSnippetDeleteTimer();
   state.snippetDeleteConfirmId = null;
@@ -1596,6 +1640,7 @@ function handleSnippetOpenEdit(snippet) {
     return;
   }
   clearSnippetStatus();
+  clearSnippetImportErrors();
   clearSnippetFormError();
   clearSnippetDeleteTimer();
   state.snippetDeleteConfirmId = null;
@@ -1640,6 +1685,7 @@ function handleSnippetSubmitForm() {
   }
   clearSnippetFormError();
   clearSnippetStatus();
+  clearSnippetImportErrors();
 
   const fields = {
     name: values.name.trim(),
@@ -1734,6 +1780,7 @@ function handleSnippetRequestDelete(snippet) {
     return;
   }
   clearSnippetStatus();
+  clearSnippetImportErrors();
   clearSnippetFormError();
   state.snippetDeleteConfirmId = snippet.id;
   armSnippetDeleteTimer();
@@ -1752,6 +1799,7 @@ function handleSnippetConfirmDelete(snippet) {
   if (state.busy || state.saving || state.snippetBusy || state.snippetSaving) return;
   clearSnippetDeleteTimer();
   clearSnippetStatus();
+  clearSnippetImportErrors();
   clearSnippetFormError();
 
   const session = state.session;
@@ -1817,6 +1865,7 @@ function handleSnippetInsert(snippet) {
   if (!state.open || !snippet) return;
   if (state.busy || state.saving || state.snippetBusy || state.snippetSaving) return;
   clearSnippetStatus();
+  clearSnippetImportErrors();
   clearSnippetFormError();
 
   const insertFn = currentDeps ? currentDeps.insertContent : null;
@@ -1860,6 +1909,304 @@ function handleSnippetInsert(snippet) {
     return;
   }
   succeed();
+}
+
+function snippetToExportRecord(snippet) {
+  return {
+    id: snippet.id,
+    name: snippet.name,
+    language: snippet.language,
+    category: snippet.category,
+    description: snippet.description,
+    code: snippet.code,
+    content: snippet.code,
+  };
+}
+
+function extractSnippetEntries(parsed) {
+  if (Array.isArray(parsed)) return { entries: parsed };
+  if (parsed && typeof parsed === 'object') {
+    if (parsed.version !== undefined && parsed.version !== SNIPPET_FILE_VERSION) {
+      return { error: `Unsupported snippets version (${String(parsed.version)}).` };
+    }
+    if (!Array.isArray(parsed.snippets)) {
+      return { error: 'The file does not contain a snippets list.' };
+    }
+    return { entries: parsed.snippets };
+  }
+  return { error: 'The file does not contain a snippets list.' };
+}
+
+function prepareImportedSnippet(raw) {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
+    return { error: 'Snippet must be an object' };
+  }
+  const rawName = raw.name !== undefined && raw.name !== null ? raw.name : raw.title;
+  const name = toStr(rawName).trim().slice(0, MAX_NAME_LENGTH);
+  if (!name) return { error: 'Snippet name is required' };
+  const rawCode = raw.code !== undefined && raw.code !== null ? raw.code : raw.content;
+  const codeValue = toStr(rawCode);
+  if (!codeValue.trim()) return { error: 'Snippet code is required' };
+  const code = codeValue.slice(0, MAX_CONTENT_LENGTH);
+  const language = (toStr(raw.language).trim() || DEFAULT_SNIPPET_LANGUAGE).slice(
+    0,
+    MAX_LANGUAGE_LENGTH
+  );
+  const category = (toStr(raw.category).trim() || DEFAULT_SNIPPET_CATEGORY).slice(
+    0,
+    MAX_CATEGORY_LENGTH
+  );
+  const description = toStr(raw.description).trim().slice(0, MAX_DESCRIPTION_LENGTH);
+  const explicitId = toStr(raw.id).trim();
+  return {
+    explicitId,
+    fields: { name, language, category, description, code, content: code },
+  };
+}
+
+async function handleSnippetImport() {
+  if (
+    !state.open ||
+    state.busy ||
+    state.saving ||
+    state.snippetBusy ||
+    state.snippetSaving ||
+    state.snippetLoading
+  ) {
+    return;
+  }
+  clearSnippetStatus();
+  clearSnippetImportErrors();
+  clearSnippetFormError();
+
+  const session = state.session;
+  state.snippetBusy = true;
+  updateControls();
+  showSnippetStatus('Opening import file…', 'info');
+
+  let fileResult;
+  try {
+    fileResult = await openTextFileWithFallback({
+      title: 'Import Snippets',
+      filters: [
+        { name: 'JSON', extensions: ['json'] },
+        { name: 'All Files', extensions: ['*'] },
+      ],
+    });
+  } catch (err) {
+    if (!isCurrent(session)) return;
+    state.snippetBusy = false;
+    updateControls();
+    reportSnippetError(errorText(err, DEFAULT_SNIPPET_IMPORT_ERROR), 'error');
+    return;
+  }
+  if (!isCurrent(session)) return;
+
+  if (
+    fileResult === null ||
+    fileResult === undefined ||
+    (typeof fileResult === 'object' && fileResult.canceled === true)
+  ) {
+    state.snippetBusy = false;
+    updateControls();
+    showSnippetStatus('Import canceled.', 'info');
+    return;
+  }
+
+  let text;
+  if (typeof fileResult === 'string') text = fileResult;
+  else if (typeof fileResult === 'object' && typeof fileResult.content === 'string') {
+    text = fileResult.content;
+  }
+  if (typeof text !== 'string') {
+    state.snippetBusy = false;
+    updateControls();
+    reportSnippetError('Could not read the selected file.', 'error');
+    return;
+  }
+
+  let parsed;
+  try {
+    parsed = JSON.parse(text);
+  } catch (err) {
+    state.snippetBusy = false;
+    updateControls();
+    reportSnippetError(`Invalid JSON: ${errorText(err, 'parse error')}`, 'error');
+    return;
+  }
+
+  const extracted = extractSnippetEntries(parsed);
+  if (extracted.error) {
+    state.snippetBusy = false;
+    updateControls();
+    reportSnippetError(extracted.error, 'error');
+    return;
+  }
+
+  const existingIds = new Set(state.snippets.map((snippet) => snippet.id));
+  const takenIds = new Set(existingIds);
+  const errors = [];
+  const payloads = [];
+  let skipped = 0;
+
+  extracted.entries.forEach((rawEntry, index) => {
+    const label = `Item ${index + 1}`;
+    const prepared = prepareImportedSnippet(rawEntry);
+    if (prepared.error) {
+      skipped += 1;
+      errors.push(`${label}: ${prepared.error}`);
+      return;
+    }
+    let id;
+    if (prepared.explicitId) {
+      if (existingIds.has(prepared.explicitId)) {
+        skipped += 1;
+        errors.push(`${label}: Snippet "${prepared.explicitId}" already exists`);
+        return;
+      }
+      id = takenIds.has(prepared.explicitId)
+        ? generateUniqueSnippetId(takenIds)
+        : prepared.explicitId;
+    } else {
+      id = generateUniqueSnippetId(takenIds);
+    }
+    takenIds.add(id);
+    payloads.push({ label, entry: { id, ...prepared.fields } });
+  });
+
+  let imported = 0;
+  let saveFailed = false;
+  let needsRefresh = false;
+  const saver =
+    currentDeps && currentDeps.saveSnippet
+      ? (entry) => currentDeps.saveSnippet(entry)
+      : (entry) => callInvoke('save-snippet', entry);
+
+  for (const item of payloads) {
+    let saved;
+    try {
+      saved = await Promise.resolve(saver(item.entry));
+    } catch (err) {
+      if (!isCurrent(session)) return;
+      saveFailed = true;
+      skipped += 1;
+      errors.push(`${item.label}: ${errorText(err, DEFAULT_SNIPPET_IMPORT_ERROR)}`);
+      continue;
+    }
+    if (!isCurrent(session)) return;
+    imported += 1;
+    if (Array.isArray(saved)) {
+      state.snippets = normalizeSnippets(saved);
+      state.snippetsLoaded = true;
+      state.snippetLoadError = null;
+    } else if (saved && typeof saved === 'object' && toStr(saved.id)) {
+      applySavedSnippet(saved, session);
+    } else {
+      needsRefresh = true;
+    }
+  }
+
+  state.snippetBusy = false;
+  updateControls();
+  if (imported > 0) {
+    state.changed = true;
+    if (needsRefresh) refreshSnippets(session);
+  }
+  renderSnippets();
+
+  const summary = `Imported ${imported}, skipped ${skipped}.`;
+  const type = imported > 0 ? 'success' : saveFailed ? 'error' : 'info';
+  showSnippetStatus(summary, type);
+  renderSnippetImportErrors(errors);
+  notify(summary, type);
+}
+
+async function handleSnippetExport() {
+  if (
+    !state.open ||
+    state.busy ||
+    state.saving ||
+    state.snippetBusy ||
+    state.snippetSaving ||
+    state.snippetLoading
+  ) {
+    return;
+  }
+  clearSnippetStatus();
+  clearSnippetImportErrors();
+  clearSnippetFormError();
+
+  if (state.snippets.length === 0) {
+    showSnippetStatus('No snippets to export.', 'info');
+    return;
+  }
+
+  const session = state.session;
+  state.snippetBusy = true;
+  updateControls();
+  showSnippetStatus('Preparing export…', 'info');
+
+  let content;
+  try {
+    content = JSON.stringify(
+      {
+        version: SNIPPET_FILE_VERSION,
+        exportedAt: nowIstIso(),
+        snippets: state.snippets.map(snippetToExportRecord),
+      },
+      null,
+      2
+    );
+  } catch {
+    content = '';
+  }
+  if (!content) {
+    state.snippetBusy = false;
+    updateControls();
+    reportSnippetError(DEFAULT_SNIPPET_EXPORT_ERROR, 'error');
+    return;
+  }
+
+  let result;
+  try {
+    result = await saveTextFileWithFallback({
+      content,
+      defaultName: `snippets-${todayIstDate()}.json`,
+      title: 'Export Snippets',
+      filters: [
+        { name: 'JSON', extensions: ['json'] },
+        { name: 'All Files', extensions: ['*'] },
+      ],
+    });
+  } catch (err) {
+    if (!isCurrent(session)) return;
+    state.snippetBusy = false;
+    updateControls();
+    reportSnippetError(errorText(err, DEFAULT_SNIPPET_EXPORT_ERROR), 'error');
+    return;
+  }
+  if (!isCurrent(session)) return;
+  state.snippetBusy = false;
+  updateControls();
+
+  if (result && typeof result === 'object' && result.canceled === true) {
+    showSnippetStatus('Export canceled.', 'info');
+    return;
+  }
+  if (
+    result === true ||
+    (result &&
+      typeof result === 'object' &&
+      result.canceled === false &&
+      typeof result.path === 'string' &&
+      result.path)
+  ) {
+    const path = result && typeof result.path === 'string' && result.path ? result.path : '';
+    showSnippetStatus(path ? `Snippets exported to ${path}.` : 'Snippets exported.', 'success');
+    notify('Snippets exported.', 'success');
+    return;
+  }
+  reportSnippetError(DEFAULT_SNIPPET_EXPORT_ERROR, 'error');
 }
 
 function applyLoadedSnippets(value) {
@@ -2288,6 +2635,7 @@ function showTemplateManagerDialog(deps = {}) {
     els.snippetSearch.value = '';
     fillSnippetForm();
     clearSnippetStatus();
+    clearSnippetImportErrors();
     clearSnippetFormError();
     renderTabs();
     render();

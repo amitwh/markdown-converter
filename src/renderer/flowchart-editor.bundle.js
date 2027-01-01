@@ -3477,6 +3477,7 @@
       var PAGE_TOO_LARGE_ERROR = "Visio page XML exceeds the supported size limit.";
       var MALFORMED_PAGE_ERROR = "Invalid or malformed Visio page XML.";
       var NO_SHAPES_ERROR = "No shapes found in the Visio page.";
+      var INVALID_PAGE_INDEX_ERROR = "Page index must be a non-negative integer.";
       var UNSAFE_KEYS = /* @__PURE__ */ new Set(["__proto__", "prototype", "constructor"]);
       var XML_ENTITIES = Object.assign(/* @__PURE__ */ Object.create(null), {
         amp: "&",
@@ -4244,23 +4245,181 @@
           });
         }
       }
-      function fail(message) {
-        return { nodes: [], edges: [], errors: [message], warnings: [] };
+      function fail(message, extra) {
+        const result = {
+          nodes: [],
+          edges: [],
+          errors: [message],
+          warnings: [],
+          pageIndex: null,
+          pageCount: 0,
+          pageName: "",
+          pageNames: []
+        };
+        if (extra && typeof extra === "object") Object.assign(result, extra);
+        if (Array.isArray(result.warnings)) result.warnings = result.warnings.slice();
+        return result;
       }
-      function findPagePath(entries) {
-        if (entries.has("visio/pages/page1.xml")) return "visio/pages/page1.xml";
-        let bestPath = null;
-        let bestNumber = Infinity;
+      async function openVsdxEntries(input) {
+        const bytes = toUint8Array(input);
+        if (!bytes) return { error: NON_BINARY_ERROR };
+        if (bytes.length === 0) return { error: EMPTY_INPUT_ERROR };
+        if (!hasZipSignature(bytes)) return { error: NOT_ZIP_ERROR };
+        let zip;
+        try {
+          zip = await JSZip.loadAsync(bytes);
+        } catch {
+          return { error: CORRUPT_ERROR };
+        }
+        const zipFiles = zip && zip.files || {};
+        const rawNames = Object.keys(zipFiles);
+        if (rawNames.length > MAX_ZIP_ENTRIES) return { error: TOO_MANY_ENTRIES_ERROR };
+        const entries = /* @__PURE__ */ new Map();
+        for (const rawName of rawNames) {
+          const entry = zipFiles[rawName];
+          if (!entry || entry.dir) continue;
+          const normalized = rawName.replace(/\\/g, "/").replace(/^\/+/, "").toLowerCase();
+          if (!entries.has(normalized)) entries.set(normalized, entry);
+        }
+        return { entries };
+      }
+      function listPageEntries(entries) {
+        const found = [];
         for (const path of entries.keys()) {
           const match = /^visio\/pages\/page(\d+)\.xml$/.exec(path);
-          if (!match) continue;
-          const number = Number(match[1]);
-          if (number < bestNumber) {
-            bestNumber = number;
-            bestPath = path;
+          if (match) found.push({ path, number: Number(match[1]) });
+        }
+        found.sort((a, b) => a.number - b.number || (a.path < b.path ? -1 : a.path > b.path ? 1 : 0));
+        return found;
+      }
+      function normalizeRelTarget(target) {
+        const text = String(target || "").trim().replace(/\\/g, "/");
+        if (!text) return "";
+        if (text.startsWith("/")) return text.replace(/^\/+/, "").toLowerCase();
+        const parts = `visio/pages/${text}`.split("/");
+        const out = [];
+        for (const part of parts) {
+          if (!part || part === ".") continue;
+          if (part === "..") {
+            if (out.length) out.pop();
+            continue;
+          }
+          out.push(part);
+        }
+        return out.join("/").toLowerCase();
+      }
+      function parsePageRels(xml) {
+        const map = /* @__PURE__ */ new Map();
+        const tree = xml ? parseXmlTree(xml) : null;
+        if (!tree) return map;
+        for (const rel of collectDescendants(tree, "relationship")) {
+          const id = attr(rel, "id").trim();
+          const target = attr(rel, "target").trim();
+          if (id && target) map.set(id, target);
+        }
+        return map;
+      }
+      function pageRelId(pageNode) {
+        for (const child of pageNode.children) {
+          if (child.local !== "rel") continue;
+          for (const key of Object.keys(child.attrs || {})) {
+            if (key === "id" || key.endsWith(":id")) {
+              const value = attr(child, key).trim();
+              if (value) return value;
+            }
           }
         }
-        return bestPath;
+        return "";
+      }
+      function pageFileName(path) {
+        const prefix = "visio/pages/";
+        return path.startsWith(prefix) ? path.slice(prefix.length) : path;
+      }
+      async function resolvePages(entries, warnings) {
+        const pagesXml = await readOptionalXml(entries, "visio/pages/pages.xml", warnings);
+        const pagesTree = pagesXml ? parseXmlTree(pagesXml) : null;
+        const relsXml = await readOptionalXml(entries, "visio/pages/_rels/pages.xml.rels", warnings);
+        const rels = parsePageRels(relsXml);
+        const pageEntries = listPageEntries(entries);
+        const usedPaths = /* @__PURE__ */ new Set();
+        const pages = [];
+        const pageNodes = pagesTree ? collectDescendants(pagesTree, "page") : [];
+        for (let position = 0; position < pageNodes.length; position += 1) {
+          const node = pageNodes[position];
+          const nameU = normalizeLabel(attr(node, "nameu"));
+          const displayName = normalizeLabel(attr(node, "name")) || nameU;
+          const relId = pageRelId(node);
+          let path = relId && rels.has(relId) ? normalizeRelTarget(rels.get(relId)) : "";
+          if (!path || !entries.has(path) || usedPaths.has(path)) {
+            path = "";
+            const sequential = `visio/pages/page${position + 1}.xml`;
+            if (entries.has(sequential) && !usedPaths.has(sequential)) {
+              path = sequential;
+            } else {
+              const next = pageEntries.find((entry) => !usedPaths.has(entry.path));
+              if (next) path = next.path;
+            }
+          }
+          if (!path) {
+            warnings.push(
+              `Skipped Visio page "${displayName || `Page ${pages.length + 1}`}": page XML not found.`
+            );
+            continue;
+          }
+          usedPaths.add(path);
+          pages.push({
+            index: pages.length,
+            name: displayName || `Page ${pages.length + 1}`,
+            nameU,
+            fileName: pageFileName(path),
+            path,
+            pageNode: node
+          });
+        }
+        if (pages.length === 0) {
+          for (const entry of pageEntries) {
+            pages.push({
+              index: pages.length,
+              name: `Page ${entry.number}`,
+              nameU: "",
+              fileName: pageFileName(entry.path),
+              path: entry.path,
+              pageNode: null
+            });
+          }
+        }
+        return { pages, pagesTree };
+      }
+      function pageOutOfRangeError(index, count) {
+        return `Page index ${index} is out of range (the VSDX archive has ${count} ${count === 1 ? "page" : "pages"}).`;
+      }
+      function selectPage(pages, options) {
+        const opts = options && typeof options === "object" ? options : {};
+        if (opts.pageIndex !== void 0 && opts.pageIndex !== null) {
+          if (typeof opts.pageIndex !== "number" || !Number.isInteger(opts.pageIndex) || opts.pageIndex < 0) {
+            return { error: INVALID_PAGE_INDEX_ERROR };
+          }
+          if (opts.pageIndex >= pages.length) {
+            return { error: pageOutOfRangeError(opts.pageIndex, pages.length) };
+          }
+          return { page: pages[opts.pageIndex] };
+        }
+        if (opts.pageName !== void 0 && opts.pageName !== null) {
+          const wanted = String(opts.pageName).trim();
+          if (wanted) {
+            const exact = pages.find(
+              (page) => page.name === wanted || page.nameU && page.nameU === wanted
+            );
+            if (exact) return { page: exact };
+            const lower = wanted.toLowerCase();
+            const loose = pages.find(
+              (page) => page.name.toLowerCase() === lower || page.nameU && page.nameU.toLowerCase() === lower
+            );
+            if (loose) return { page: loose };
+            return { error: `No Visio page named "${wanted}" found in the VSDX archive.` };
+          }
+        }
+        return { page: pages[0] };
       }
       async function readXmlEntry(entries, path) {
         const entry = entries.get(path);
@@ -4287,50 +4446,69 @@
           return null;
         }
       }
-      async function fromVsdx(input) {
+      async function listVsdxPages(input) {
         try {
-          const bytes = toUint8Array(input);
-          if (!bytes) return fail(NON_BINARY_ERROR);
-          if (bytes.length === 0) return fail(EMPTY_INPUT_ERROR);
-          if (!hasZipSignature(bytes)) return fail(NOT_ZIP_ERROR);
-          let zip;
-          try {
-            zip = await JSZip.loadAsync(bytes);
-          } catch {
-            return fail(CORRUPT_ERROR);
-          }
-          const zipFiles = zip && zip.files || {};
-          const rawNames = Object.keys(zipFiles);
-          if (rawNames.length > MAX_ZIP_ENTRIES) return fail(TOO_MANY_ENTRIES_ERROR);
-          const entries = /* @__PURE__ */ new Map();
-          for (const rawName of rawNames) {
-            const entry = zipFiles[rawName];
-            if (!entry || entry.dir) continue;
-            const normalized = rawName.replace(/\\/g, "/").replace(/^\/+/, "").toLowerCase();
-            if (!entries.has(normalized)) entries.set(normalized, entry);
-          }
-          const pagePath = findPagePath(entries);
-          if (!pagePath) return fail(NO_PAGE_ERROR);
+          const opened = await openVsdxEntries(input);
+          if (opened.error) return { pages: [], errors: [opened.error], warnings: [] };
+          const warnings = [];
+          const { pages } = await resolvePages(opened.entries, warnings);
+          if (pages.length === 0) return { pages: [], errors: [NO_PAGE_ERROR], warnings };
+          return {
+            pages: pages.map((page) => ({
+              index: page.index,
+              name: page.name,
+              fileName: page.fileName
+            })),
+            errors: [],
+            warnings
+          };
+        } catch {
+          return { pages: [], errors: [CORRUPT_ERROR], warnings: [] };
+        }
+      }
+      async function fromVsdx(input, options) {
+        try {
+          const opened = await openVsdxEntries(input);
+          if (opened.error) return fail(opened.error);
+          const entries = opened.entries;
+          const warnings = [];
+          const { pages, pagesTree } = await resolvePages(entries, warnings);
+          if (pages.length === 0) return fail(NO_PAGE_ERROR, { warnings });
+          const pageNames = pages.map((page2) => page2.name);
+          const selectionMeta = {
+            pageIndex: null,
+            pageCount: pages.length,
+            pageName: "",
+            pageNames,
+            warnings
+          };
+          const selection = selectPage(pages, options);
+          if (selection.error) return fail(selection.error, selectionMeta);
+          const page = selection.page;
+          const pageMeta = {
+            pageIndex: page.index,
+            pageCount: pages.length,
+            pageName: page.name,
+            pageNames
+          };
           let pageRead;
           try {
-            pageRead = await readXmlEntry(entries, pagePath);
+            pageRead = await readXmlEntry(entries, page.path);
           } catch {
-            return fail(CORRUPT_ERROR);
+            return fail(CORRUPT_ERROR, { ...pageMeta, warnings });
           }
-          if (pageRead.tooLarge) return fail(PAGE_TOO_LARGE_ERROR);
-          if (!pageRead.text) return fail(MALFORMED_PAGE_ERROR);
+          if (pageRead.tooLarge) return fail(PAGE_TOO_LARGE_ERROR, { ...pageMeta, warnings });
+          if (!pageRead.text) return fail(MALFORMED_PAGE_ERROR, { ...pageMeta, warnings });
           const pageTree = parseXmlTree(pageRead.text);
           const pageRoot = pageTree && pageTree[0];
           if (!pageRoot || pageRoot.local !== "pagecontents" && pageRoot.local !== "shapes") {
-            return fail(MALFORMED_PAGE_ERROR);
+            return fail(MALFORMED_PAGE_ERROR, { ...pageMeta, warnings });
           }
-          const warnings = [];
-          const pagesXml = await readOptionalXml(entries, "visio/pages/pages.xml", warnings);
           const documentXml = await readOptionalXml(entries, "visio/document.xml", warnings);
           const mastersXml = await readOptionalXml(entries, "visio/masters/masters.xml", warnings);
-          const pagesTree = pagesXml ? parseXmlTree(pagesXml) : null;
           const documentTree = documentXml ? parseXmlTree(documentXml) : null;
           let pageHeight = extractPageHeight(pageTree);
+          if (pageHeight === null && page.pageNode) pageHeight = extractPageHeight([page.pageNode]);
           if (pageHeight === null && pagesTree) pageHeight = extractPageHeight(pagesTree);
           if (pageHeight === null && documentTree) pageHeight = extractPageHeight(documentTree);
           if (pageHeight === null) pageHeight = DEFAULT_PAGE_HEIGHT_IN;
@@ -4360,14 +4538,26 @@
           }
           buildEdges(pageRoot, ctx);
           if (ctx.nodes.length === 0) {
-            return { nodes: [], edges: [], errors: [NO_SHAPES_ERROR], warnings: ctx.warnings };
+            return {
+              nodes: [],
+              edges: [],
+              errors: [NO_SHAPES_ERROR],
+              warnings: ctx.warnings,
+              ...pageMeta
+            };
           }
-          return { nodes: ctx.nodes, edges: ctx.edges, errors: [], warnings: ctx.warnings };
+          return {
+            nodes: ctx.nodes,
+            edges: ctx.edges,
+            errors: [],
+            warnings: ctx.warnings,
+            ...pageMeta
+          };
         } catch {
           return fail(CORRUPT_ERROR);
         }
       }
-      module.exports = { fromVsdx, isVsdxBytes, isVsdxFilename };
+      module.exports = { fromVsdx, listVsdxPages, isVsdxBytes, isVsdxFilename };
     }
   });
 
@@ -32744,6 +32934,80 @@
   // src/flowchart-editor/index.js
   var import_flowchart_drawio_import = __toESM(require_flowchart_drawio_import(), 1);
   var import_flowchart_vsdx_import = __toESM(require_flowchart_vsdx_import(), 1);
+
+  // src/flowchart-editor/vsdx-page-chooser.js
+  function buildPageChooserOptions(select, pages) {
+    const doc = select.ownerDocument || document;
+    select.replaceChildren();
+    for (const page of pages) {
+      const option = doc.createElement("option");
+      option.value = String(page.index);
+      option.textContent = page.name || `Page ${page.index + 1}`;
+      select.appendChild(option);
+    }
+    select.selectedIndex = pages.length > 0 ? 0 : -1;
+  }
+  function openVsdxPageChooser(pages, elements) {
+    const { overlay, modal, form, select, cancelButton } = elements || {};
+    if (!overlay || !modal || !form || !select) {
+      return { promise: Promise.resolve(null), cancel: () => {
+      } };
+    }
+    const doc = select.ownerDocument || document;
+    const previouslyFocused = doc.activeElement;
+    buildPageChooserOptions(select, pages);
+    modal.hidden = false;
+    overlay.hidden = false;
+    if (typeof select.focus === "function") select.focus();
+    let settle = () => {
+    };
+    const promise = new Promise((resolve) => {
+      let settled = false;
+      let onSubmit = () => {
+      };
+      let onModalKeyDown = () => {
+      };
+      let onCancel = () => {
+      };
+      const finish = (value) => {
+        if (settled) return;
+        settled = true;
+        form.removeEventListener("submit", onSubmit);
+        modal.removeEventListener("keydown", onModalKeyDown);
+        if (cancelButton) cancelButton.removeEventListener("click", onCancel);
+        overlay.removeEventListener("click", onCancel);
+        modal.hidden = true;
+        overlay.hidden = true;
+        select.replaceChildren();
+        select.selectedIndex = -1;
+        if (previouslyFocused && typeof previouslyFocused.focus === "function") {
+          previouslyFocused.focus();
+        }
+        resolve(value);
+      };
+      onSubmit = (event) => {
+        if (event) event.preventDefault();
+        const value = Number(select.value);
+        finish(Number.isInteger(value) ? value : null);
+      };
+      onCancel = () => finish(null);
+      onModalKeyDown = (event) => {
+        if (event.key !== "Enter") return;
+        const tag = event.target && event.target.tagName;
+        if (tag === "BUTTON") return;
+        event.preventDefault();
+        onSubmit(event);
+      };
+      settle = finish;
+      form.addEventListener("submit", onSubmit);
+      modal.addEventListener("keydown", onModalKeyDown);
+      if (cancelButton) cancelButton.addEventListener("click", onCancel);
+      overlay.addEventListener("click", onCancel);
+    });
+    return { promise, cancel: () => settle(null) };
+  }
+
+  // src/flowchart-editor/index.js
   var api = window.electronAPI && window.electronAPI.flowchart || {};
   var canvasEl = document.getElementById("fc-canvas");
   var statusEl = document.getElementById("fc-status");
@@ -32759,6 +33023,11 @@
   var templateSelect = document.getElementById("fc-template-select");
   var vsdxButton = document.getElementById("fc-import-vsdx");
   var vsdxInput = document.getElementById("fc-import-vsdx-input");
+  var pageOverlay = document.getElementById("fc-page-overlay");
+  var pageModal = document.getElementById("fc-page-modal");
+  var pageForm = document.getElementById("fc-page-form");
+  var pageSelect = document.getElementById("fc-page-select");
+  var pageCancel = document.getElementById("fc-page-cancel");
   var fields = {
     label: document.getElementById("insp-label"),
     shape: document.getElementById("insp-shape"),
@@ -32782,6 +33051,7 @@
   var inspectorTimer = null;
   var labelTimer = null;
   var suppressInspector = false;
+  var pageChooserCancel = null;
   var SESSION_FILE = "flowchart-session.json";
   function setStatus(message) {
     if (!statusEl) return;
@@ -33185,6 +33455,21 @@
     refreshInspector();
     setStatus(`Opened ${result.path || "file"}`);
   }
+  async function chooseVsdxPage(pages) {
+    const chooser = openVsdxPageChooser(pages, {
+      overlay: pageOverlay,
+      modal: pageModal,
+      form: pageForm,
+      select: pageSelect,
+      cancelButton: pageCancel
+    });
+    pageChooserCancel = chooser.cancel;
+    try {
+      return await chooser.promise;
+    } finally {
+      pageChooserCancel = null;
+    }
+  }
   async function importVsdxFile(file) {
     if (!file || !graph) return;
     if (!import_flowchart_vsdx_import.default.isVsdxFilename(file.name)) {
@@ -33198,7 +33483,23 @@
         setStatus("Visio import failed: Not a VSDX ZIP archive");
         return;
       }
-      const imported = await import_flowchart_vsdx_import.default.fromVsdx(bytes);
+      const listed = await import_flowchart_vsdx_import.default.listVsdxPages(bytes);
+      const listErrors = listed && Array.isArray(listed.errors) ? listed.errors : [];
+      if (listErrors.length > 0) {
+        setStatus(`Visio import failed: ${listErrors[0]}`);
+        return;
+      }
+      const pages = listed && Array.isArray(listed.pages) ? listed.pages : [];
+      let pageIndex = 0;
+      if (pages.length > 1) {
+        const chosen = await chooseVsdxPage(pages);
+        if (chosen === null) {
+          setStatus("Visio import cancelled");
+          return;
+        }
+        pageIndex = chosen;
+      }
+      const imported = await import_flowchart_vsdx_import.default.fromVsdx(bytes, { pageIndex });
       const errors = imported && Array.isArray(imported.errors) ? imported.errors : [];
       if (!imported || errors.length > 0 || !imported.nodes || imported.nodes.length === 0) {
         setStatus(`Visio import failed: ${errors[0] || "No shapes found in the Visio diagram"}`);
@@ -33216,8 +33517,12 @@
       const connectorSuffix = edgeCount ? ` and ${edgeCount} connector${edgeCount === 1 ? "" : "s"}` : "";
       const warningCount = Array.isArray(imported.warnings) ? imported.warnings.length : 0;
       const warningSuffix = warningCount ? ` (${warningCount} warning${warningCount === 1 ? "" : "s"})` : "";
+      const resultPageCount = imported && Number.isInteger(imported.pageCount) && imported.pageCount > 0 ? imported.pageCount : pages.length;
+      const resultPageIndex = imported && Number.isInteger(imported.pageIndex) ? imported.pageIndex : pageIndex;
+      const resultPageName = imported && typeof imported.pageName === "string" ? imported.pageName : "";
+      const pageSuffix = resultPageCount ? ` (page ${resultPageIndex + 1} of ${resultPageCount}${resultPageName ? `: ${resultPageName}` : ""})` : "";
       setStatus(
-        `Imported ${shapeCount} shape${shapeCount === 1 ? "" : "s"}${connectorSuffix} from ${file.name}${warningSuffix}`
+        `Imported ${shapeCount} shape${shapeCount === 1 ? "" : "s"}${connectorSuffix} from ${file.name}${pageSuffix}${warningSuffix}`
       );
     } catch (err) {
       setStatus(`Visio import failed: ${err && err.message ? err.message : err}`);
@@ -33456,11 +33761,17 @@
   function wireKeyboard() {
     document.addEventListener("keydown", (event) => {
       if (event.key === "Escape") {
+        if (pageChooserCancel) {
+          pageChooserCancel();
+          event.preventDefault();
+          return;
+        }
         if (shortcutsModal && !shortcutsModal.hidden) hideShortcuts();
         else if (connectMode) setConnectMode(false);
         else graph.clearSelection();
         return;
       }
+      if (pageChooserCancel) return;
       if (event.key === "?" && !isEditingField(event.target)) {
         showShortcuts();
         event.preventDefault();

@@ -142,14 +142,14 @@ function buildDialogDom() {
     <div class="modal-backdrop" data-close></div>
     <div class="modal-content large preferences-dialog-content">
       <div class="modal-header">
-        <h3 id="preferences-title">Preferences</h3>
+        <h2 id="preferences-title">Preferences</h2>
         <button type="button" class="modal-close" id="preferences-close" aria-label="Close"><i data-lucide="x"></i></button>
       </div>
       <div class="modal-body">
         <div class="preferences-status" id="preferences-status" role="status" aria-live="polite"></div>
 
         <div class="export-section preferences-section">
-          <h4 class="preferences-section-title">Appearance</h4>
+          <h3 class="preferences-section-title">Appearance</h3>
           <div class="form-row preferences-row">
             <label for="pref-app-theme">App appearance</label>
             <select id="pref-app-theme" data-value="1"></select>
@@ -170,7 +170,7 @@ function buildDialogDom() {
         </div>
 
         <div class="export-section preferences-section">
-          <h4 class="preferences-section-title">Editor</h4>
+          <h3 class="preferences-section-title">Editor</h3>
           <label class="preferences-checkbox"><input type="checkbox" id="pref-vim" /> Vim keybindings</label>
           <label class="preferences-checkbox"><input type="checkbox" id="pref-sync-scroll" /> Synchronise editor and preview scrolling</label>
           <label class="preferences-checkbox"><input type="checkbox" id="pref-spellcheck" /> Spell check</label>
@@ -181,12 +181,12 @@ function buildDialogDom() {
         </div>
 
         <div class="export-section preferences-section">
-          <h4 class="preferences-section-title">Privacy &amp; Export</h4>
+          <h3 class="preferences-section-title">Privacy &amp; Export</h3>
           <label class="preferences-checkbox"><input type="checkbox" id="pref-strip-metadata" /> Clean AI metadata on export (default)</label>
         </div>
 
         <div class="export-section preferences-section">
-          <h4 class="preferences-section-title">Tools</h4>
+          <h3 class="preferences-section-title">Tools</h3>
           <div class="preferences-tool-buttons">
             <button type="button" class="btn btn-secondary" id="pref-open-shortcuts">Keyboard Shortcuts…</button>
             <button type="button" class="btn btn-secondary" id="pref-open-ai">AI Assistant Settings…</button>

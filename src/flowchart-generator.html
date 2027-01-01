@@ -366,7 +366,18 @@
       .fc-modal-actions {
         display: flex;
         justify-content: flex-end;
+        gap: 8px;
         margin-top: 14px;
+      }
+      .fc-modal-field {
+        display: grid;
+        gap: 4px;
+        margin-bottom: 10px;
+      }
+      .fc-modal-field > label {
+        font-size: 11px;
+        font-weight: 600;
+        color: var(--fc-muted);
       }
     </style>
   </head>
@@ -434,7 +445,7 @@
               class="fc-btn"
               id="fc-import-vsdx"
               type="button"
-              title="Import Visio .vsdx (first page)"
+              title="Import Visio .vsdx (choose a page for multi-page files)"
             >
               Import VSDX…
             </button>
@@ -571,6 +582,31 @@
       <div class="fc-modal-actions">
         <button class="fc-btn primary" id="fc-shortcuts-close">Close</button>
       </div>
+    </div>
+
+    <div class="fc-modal-overlay" id="fc-page-overlay" hidden></div>
+    <div
+      class="fc-modal"
+      id="fc-page-modal"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="fc-page-modal-title"
+      hidden
+    >
+      <h2 id="fc-page-modal-title">Select Visio page</h2>
+      <form id="fc-page-form">
+        <p class="fc-hint">
+          This Visio file has multiple pages. Choose the page to import.
+        </p>
+        <div class="fc-modal-field">
+          <label for="fc-page-select">Page</label>
+          <select id="fc-page-select"></select>
+        </div>
+        <div class="fc-modal-actions">
+          <button class="fc-btn" id="fc-page-cancel" type="button">Cancel</button>
+          <button class="fc-btn primary" id="fc-page-confirm" type="submit">Import</button>
+        </div>
+      </form>
     </div>
 
     <script src="renderer/flowchart-editor.bundle.js"></script>

@@ -4,18 +4,19 @@
 | -------------- | ------------------------------------------------------------- |
 | **Doc type**   | Report                                                        |
 | **Status**     | Active                                                        |
-| **Version**    | v1.0                                                          |
+| **Version**    | v1.1                                                          |
 | **Date**       | 01/01/2027 (IST)                                              |
 | **Owner**      | ConcreteInfo                                                  |
 | **Applies to** | MarkdownConverter 4.19.2 (Electron 45, main window + dialogs) |
 
-> Automated WCAG 2.2 A/AA audit of the hardened sandboxed main window run with axe-core inside a real Electron process. The main workspace and the primary v5 dialogs now report **zero critical or serious violations**.
+> Automated WCAG 2.2 A/AA audit of the hardened sandboxed main window run with axe-core inside a real Electron process, plus a Chromium accessibility-tree and keyboard-only traversal pass. The main workspace and all audited v5 dialogs report **zero violations** (including moderate best-practice rules), and the keyboard/AX-tree checks pass.
 
 ## 1. Method
 
 - **Engine:** axe-core 4.14.1 (devDependency; test-only, not shipped in the app), injected into the live renderer through Chrome DevTools Protocol by `scripts/e2e-smoke.js`.
 - **Environment:** real Electron 45 window under Xvfb, launched through the production preload/contextBridge boundary (`npm run test:e2e`).
-- **Rules:** default axe rule set with colour contrast enabled. The harness gates on `critical` and `serious` impact violations for both the main page and every dialog audited while open and fully transitioned.
+- **Rules:** default axe rule set with colour contrast enabled for the main page and every dialog audited while open and fully transitioned; gates `critical` and `serious`, and the final run reports zero violations of any impact.
+- **Screen-reader-oriented audit:** in the same Electron session, `Accessibility.getFullAXTree()` verifies the `main` landmark, accessible editor textbox name, heading presence and that no visible `button` lacks an accessible name; keyboard-only CDP key events verify the skip link, modal focus trap, Escape close and focus restoration.
 - **Surfaces audited:**
   - Main workspace with Markdown preview, Mermaid diagram, and KaTeX math rendered.
   - Preferences, Keyboard Shortcuts, Publish, PDF annotations, Office preview, Local models, Diagnostics, Template Manager (Templates and Snippets tabs), Batch Jobs, and AI settings dialogs.
@@ -36,30 +37,41 @@
 | Batch Jobs                                          |        0 |       0 |        0 | Modal close transition now awaited before scans |
 | AI settings                                         |        0 |       0 |        0 |                                                 |
 
-Two moderate best-practice (not WCAG A/AA failure) findings remain: axe `heading-order` on the Preferences and Keyboard Shortcuts dialogs, whose modal titles use `h3` without an intervening `h2`. They do not affect the critical/serious gate and are recorded here for a future heading-hierarchy pass.
+No axe violations remain across the main workspace or any audited dialog (critical, serious, moderate or minor). The earlier moderate `heading-order` findings were fixed by promoting Preferences/Keyboard Shortcuts modal titles to `h2` and Preferences section titles to `h3`.
+
+### Keyboard and accessibility-tree results
+
+| Check                                                                            | Result | Evidence                                                                                                         |
+| -------------------------------------------------------------------------------- | ------ | ---------------------------------------------------------------------------------------------------------------- |
+| Main landmark, named editor textbox, headings, no unnamed visible buttons        | PASS   | `Accessibility.getFullAXTree()` snapshot: `main=true`, `editorNamed=true`, `unnamedButtons=0`, `headings=1`      |
+| Skip link is first focus stop and moves focus to the editor                      | PASS   | Single Tab from body focuses `.skip-link`; Enter focuses `#editor-container`                                     |
+| Modal focus trap (Shift+Tab wraps first → last), Escape close, focus restoration | PASS   | Publish dialog: `focusedFirst=true`, `wrappedToLast=true`, `closedByEscape=true`, `focusRestored=true`           |
+| Quick Note preload bridge on sandboxed data-URL window                           | PASS   | Electron probe: `window.electronAPI` object/`invoke`/`send` present; `window.require`/`window.process` undefined |
+| Dynamic Hindi status translation and English restore                             | PASS   | `preferences-status` "No changes to save." ↔ "सहेजने के लिए कोई बदलाव नहीं।" via E2E                                 |
 
 ## 3. Fixes applied
 
-| Issue found                                                                                   | Fix                                                                                                 | Files                                     |
-| --------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------- | ----------------------------------------- |
-| Skip link target missing / main landmark absent                                               | Moved skip link inside the main container, added `role="main"`, targeted `#editor-container`        | `src/index.html`                          |
-| CodeMirror editor had no accessible name                                                      | Added `aria-label="Markdown editor"` and `aria-multiline="true"` via `EditorView.contentAttributes` | `src/editor/codemirror-setup.js`          |
-| Tab bar used invalid `tablist`/`tab` ARIA without matching panels                             | Removed misleading tab roles; keeps plain buttons with labels                                       | `src/index.html`, `src/renderer.js`       |
-| Brand primary buttons (white on `#e5461f`, 4.02:1) failed AA text contrast                    | Primary buttons now use brand-dark `#c93a18` (5.12:1), hover `#a62b0f` (7.06:1)                     | `src/styles/cams2-theme.css`              |
-| Danger buttons (white on light red) failed AA text contrast                                   | Modal danger buttons use `hsl(0, 74%, 30%)` (4.72:1), hover 26% lightness                           | `src/styles/cams2-theme.css`              |
-| Template manager selected tab, built-in badge, and delete warning colours were below 4.5:1    | Switched to brand-dark (`#c93a18`) and dark red (`hsl(0, 74%, 30%)`)                                | `src/styles/lint-dialog.css`              |
-| Scrollable template/snippet previews were not keyboard-focusable                              | Added `tabindex="0"` to preview `<pre>` elements                                                    | `src/renderer/template-manager-dialog.js` |
-| `aria-label` on a generic office-preview `<div>` is prohibited                                | Added `role="region"`                                                                               | `src/renderer/office-preview-dialog.js`   |
-| Dialog axe scans ran mid-fade, reporting false contrast failures from previous/opening modals | Harness waits for open transition opacity and for `hidden` after close before scanning              | `scripts/e2e-smoke.js`                    |
+| Issue found                                                                                   | Fix                                                                                                                                                       | Files                                                                                                                          |
+| --------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------ |
+| Skip link target missing / main landmark absent                                               | Moved skip link inside the main container, added `role="main"`, targeted `#editor-container` with `tabindex="-1"` so activating the skip link moves focus | `src/index.html`                                                                                                               |
+| Modal title heading levels skipped `h2` (`heading-order`)                                     | Preferences and Keyboard Shortcuts modal titles use `h2`; Preferences section titles use `h3`; shared modal CSS styles both levels                        | `src/renderer/preferences-dialog.js`, `src/renderer/shortcuts-dialog.js`, `src/styles/modal.css`, `src/styles/cams2-theme.css` |
+| CodeMirror editor had no accessible name                                                      | Added `aria-label="Markdown editor"` and `aria-multiline="true"` via `EditorView.contentAttributes`                                                       | `src/editor/codemirror-setup.js`                                                                                               |
+| Tab bar used invalid `tablist`/`tab` ARIA without matching panels                             | Removed misleading tab roles; keeps plain buttons with labels                                                                                             | `src/index.html`, `src/renderer.js`                                                                                            |
+| Brand primary buttons (white on `#e5461f`, 4.02:1) failed AA text contrast                    | Primary buttons now use brand-dark `#c93a18` (5.12:1), hover `#a62b0f` (7.06:1)                                                                           | `src/styles/cams2-theme.css`                                                                                                   |
+| Danger buttons (white on light red) failed AA text contrast                                   | Modal danger buttons use `hsl(0, 74%, 30%)` (4.72:1), hover 26% lightness                                                                                 | `src/styles/cams2-theme.css`                                                                                                   |
+| Template manager selected tab, built-in badge, and delete warning colours were below 4.5:1    | Switched to brand-dark (`#c93a18`) and dark red (`hsl(0, 74%, 30%)`)                                                                                      | `src/styles/lint-dialog.css`                                                                                                   |
+| Scrollable template/snippet previews were not keyboard-focusable                              | Added `tabindex="0"` to preview `<pre>` elements                                                                                                          | `src/renderer/template-manager-dialog.js`                                                                                      |
+| `aria-label` on a generic office-preview `<div>` is prohibited                                | Added `role="region"`                                                                                                                                     | `src/renderer/office-preview-dialog.js`                                                                                        |
+| Dialog axe scans ran mid-fade, reporting false contrast failures from previous/opening modals | Harness waits for open transition opacity and for `hidden` after close before scanning                                                                    | `scripts/e2e-smoke.js`                                                                                                         |
 
 ## 4. Regression coverage
 
-- `npm run test:e2e` runs the axe-core audit on the main workspace and each dialog in a real Electron session; it currently passes 28/28 checks.
+- `npm run test:e2e` runs the axe-core audit, accessibility-tree snapshot, keyboard-only skip-link/modal-focus checks and locale/dynamic-Hindi checks in a real Electron session; it currently passes 31/31 checks.
 - CI (`.github/workflows/ci.yml`) installs the headless Electron libraries and executes `xvfb-run -a npm run test:e2e` on every push/PR.
-- Unit tests cover the Template Manager tab keyboard interactions (`tests/template-manager-snippets.test.js`); E2E also switches the UI to Hindi and back to verify translation and restore without affecting user content.
+- Unit tests cover the Template Manager tab keyboard interactions (`tests/template-manager-snippets.test.js`), Hindi phrase/pattern schema and dynamic translation (`tests/i18n-dom.test.js`, `tests/i18n-dom-dynamic.test.js`), Quick Note hardening (`tests/quick-note.test.js`) and VSDX page chooser keyboard behavior (`tests/vsdx-page-chooser.test.js`). E2E also switches the UI to Hindi and back to verify static and dynamic translation/restore without affecting user content.
 
 ## 5. Remaining limitations
 
-- This is automated coverage of the surfaces reached by the smoke harness; it is not a manual screen-reader (NVDA/VoiceOver/Orca) walkthrough of every panel or document-editor interaction.
-- Native application menus and the standalone flowchart/ASCII/table windows are outside this axe run.
-- Full renderer string localisation is tracked separately in the i18n work; translated strings are longer and should be re-audited for truncation and contrast.
+- The screen-reader pass is performed programmatically through Chromium's accessibility tree and keyboard-only traversal in the live Electron window; audible speech-output checks with platform screen readers (NVDA/VoiceOver/Orca) require desktop audio environments and are recommended on release hosts.
+- Native Electron menu labels and the standalone flowchart/ASCII/table windows are outside this renderer axe/AX-tree run.
+- Translated Hindi strings are longer than English; spot-check truncation and contrast when adding new UI.

@@ -759,7 +759,7 @@ function buildDialogDom() {
     <div class="modal-backdrop" data-close></div>
     <div class="modal-content large shortcuts-dialog-content">
       <div class="modal-header">
-        <h3 id="shortcuts-dialog-title">Keyboard Shortcuts</h3>
+        <h2 id="shortcuts-dialog-title">Keyboard Shortcuts</h2>
         <button type="button" class="modal-close" id="shortcuts-dialog-close" aria-label="Close"><i data-lucide="x"></i></button>
       </div>
       <div class="modal-body">

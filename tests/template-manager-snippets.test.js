@@ -174,12 +174,45 @@ function snippetStatus() {
   return document.getElementById('template-manager-snippet-status');
 }
 
+function snippetImportButton() {
+  return q('snippet-import');
+}
+
+function snippetExportButton() {
+  return q('snippet-export');
+}
+
+function snippetImportErrors() {
+  return document.getElementById('template-manager-snippet-import-errors');
+}
+
+function snippetImportErrorItems() {
+  return Array.from(snippetImportErrors().querySelectorAll('li')).map((item) => item.textContent);
+}
+
+function exportPayload(snippets, overrides = {}) {
+  return {
+    version: 1,
+    exportedAt: '2027-01-01T12:00:00.000+05:30',
+    snippets,
+    ...overrides,
+  };
+}
+
 function statusEl() {
   return document.getElementById('template-manager-status');
 }
 
 function openSnippetsTab() {
   q('tab-snippets').click();
+}
+
+async function openSnippetDialog(deps) {
+  const promise = showTemplateManagerDialog(deps);
+  await flush();
+  openSnippetsTab();
+  await flush();
+  return { promise };
 }
 
 afterEach(async () => {
@@ -1354,5 +1387,667 @@ describe('Snippet manager accessibility, XSS safety and races', () => {
     expect(deps.notify).not.toHaveBeenCalled();
     expect(snippetStatus().classList.contains('hidden')).toBe(true);
     expect(isTemplateManagerDialogOpen()).toBe(false);
+  });
+});
+
+describe('Snippet manager JSON export', () => {
+  it('exports normalized snippets as versioned pretty JSON via saveTextFile', async () => {
+    const deps = baseDeps({
+      saveTextFile: jest.fn(() => ({ canceled: false, path: '/tmp/snippets.json' })),
+    });
+    const { promise } = await openSnippetDialog(deps);
+
+    snippetExportButton().click();
+    await flush();
+
+    expect(deps.saveTextFile).toHaveBeenCalledTimes(1);
+    const payload = deps.saveTextFile.mock.calls[0][0];
+    const parsed = JSON.parse(payload.content);
+    expect(parsed.version).toBe(1);
+    expect(parsed.exportedAt).toMatch(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}\+05:30$/);
+    expect(parsed.snippets).toEqual([
+      {
+        id: 'snip-1',
+        name: 'Log Debug',
+        language: 'javascript',
+        category: 'Debugging',
+        description: 'Prints a debug line',
+        code: 'console.log("debug", value);',
+        content: 'console.log("debug", value);',
+      },
+      {
+        id: 'snip-2',
+        name: 'Python Loop',
+        language: 'python',
+        category: 'Utility',
+        description: 'Iterate a list',
+        code: 'for item in items:\n    print(item)',
+        content: 'for item in items:\n    print(item)',
+      },
+      {
+        id: 'legacy-1',
+        name: 'Legacy Echo',
+        language: 'text',
+        category: 'General',
+        description: '',
+        code: 'echo hello',
+        content: 'echo hello',
+      },
+    ]);
+    expect(payload.content.split('\n').length).toBeGreaterThan(1);
+    expect(payload.defaultName).toMatch(/^snippets-\d{4}-\d{2}-\d{2}\.json$/);
+    expect(payload.title).toBe('Export Snippets');
+    expect(payload.filters).toEqual(
+      expect.arrayContaining([{ name: 'JSON', extensions: ['json'] }])
+    );
+    expect(snippetStatus().textContent).toBe('Snippets exported to /tmp/snippets.json.');
+    expect(snippetStatus().classList.contains('snippet-manager-status--success')).toBe(true);
+    expect(deps.notify).toHaveBeenCalledWith('Snippets exported.', 'success');
+    expect(snippetExportButton().disabled).toBe(false);
+    expect(snippetImportButton().disabled).toBe(false);
+
+    closeTemplateManagerDialog();
+    await expect(promise).resolves.toBe(false);
+  });
+
+  it('shows info and does not open a save dialog when there are no snippets', async () => {
+    const deps = baseDeps({
+      listSnippets: jest.fn(() => []),
+      saveTextFile: jest.fn(),
+    });
+    const { promise } = await openSnippetDialog(deps);
+
+    snippetExportButton().click();
+    await flush();
+
+    expect(snippetStatus().textContent).toBe('No snippets to export.');
+    expect(snippetStatus().classList.contains('snippet-manager-status--info')).toBe(true);
+    expect(deps.saveTextFile).not.toHaveBeenCalled();
+    expect(snippetExportButton().disabled).toBe(false);
+
+    closeTemplateManagerDialog();
+    await expect(promise).resolves.toBe(false);
+  });
+
+  it('handles export cancellation, pathless success and failures', async () => {
+    const canceled = baseDeps({ saveTextFile: jest.fn(() => ({ canceled: true })) });
+    const { promise: first } = await openSnippetDialog(canceled);
+    snippetExportButton().click();
+    await flush();
+    expect(snippetStatus().textContent).toBe('Export canceled.');
+    expect(snippetStatus().classList.contains('snippet-manager-status--info')).toBe(true);
+    expect(canceled.notify).not.toHaveBeenCalled();
+    expect(snippetExportButton().disabled).toBe(false);
+    closeTemplateManagerDialog();
+    await expect(first).resolves.toBe(false);
+
+    const pathless = baseDeps({ saveTextFile: jest.fn(() => true) });
+    const { promise: second } = await openSnippetDialog(pathless);
+    snippetExportButton().click();
+    await flush();
+    expect(snippetStatus().textContent).toBe('Snippets exported.');
+    expect(snippetStatus().classList.contains('snippet-manager-status--success')).toBe(true);
+    expect(pathless.notify).toHaveBeenCalledWith('Snippets exported.', 'success');
+    closeTemplateManagerDialog();
+    await expect(second).resolves.toBe(false);
+
+    const failing = baseDeps({
+      saveTextFile: jest.fn(() => Promise.reject(new Error('Disk full'))),
+    });
+    const { promise: third } = await openSnippetDialog(failing);
+    snippetExportButton().click();
+    await flush();
+    expect(snippetStatus().textContent).toBe('Disk full');
+    expect(snippetStatus().classList.contains('snippet-manager-status--error')).toBe(true);
+    expect(failing.notify).toHaveBeenCalledWith('Disk full', 'error');
+    expect(snippetExportButton().disabled).toBe(false);
+    closeTemplateManagerDialog();
+    await expect(third).resolves.toBe(false);
+  });
+
+  it('disables snippet controls while the export is pending and re-enables on success', async () => {
+    const pending = deferred();
+    const deps = baseDeps({ saveTextFile: jest.fn(() => pending.promise) });
+    const { promise } = await openSnippetDialog(deps);
+
+    snippetExportButton().click();
+    expect(snippetExportButton().disabled).toBe(true);
+    expect(snippetImportButton().disabled).toBe(true);
+    expect(q('snippet-new').disabled).toBe(true);
+    expect(snippetSearch().disabled).toBe(true);
+    expect(dialogEl().getAttribute('aria-busy')).toBe('true');
+    expect(snippetStatus().textContent).toBe('Preparing export…');
+
+    pending.resolve({ canceled: false, path: '/tmp/snippets.json' });
+    await flush();
+
+    expect(snippetStatus().textContent).toBe('Snippets exported to /tmp/snippets.json.');
+    expect(snippetExportButton().disabled).toBe(false);
+    expect(snippetImportButton().disabled).toBe(false);
+    expect(snippetSearch().disabled).toBe(false);
+    expect(dialogEl().getAttribute('aria-busy')).toBe('false');
+
+    closeTemplateManagerDialog();
+    await expect(promise).resolves.toBe(false);
+  });
+});
+
+describe('Snippet manager JSON import', () => {
+  it('imports a versioned payload, saves each snippet and refreshes the list', async () => {
+    const imported = [
+      snippet({
+        id: 'snip-new-1',
+        name: 'Array Map',
+        language: 'javascript',
+        category: 'Arrays',
+        description: 'Maps items',
+        code: 'items.map(fn)',
+      }),
+      snippet({
+        id: 'snip-new-2',
+        name: 'SQL Count',
+        language: 'sql',
+        category: 'Database',
+        description: '',
+        code: 'SELECT COUNT(*) FROM t;',
+      }),
+    ];
+    const deps = baseDeps({
+      openTextFile: jest.fn(() => ({
+        path: '/tmp/snippets.json',
+        content: JSON.stringify(exportPayload(imported)),
+      })),
+    });
+    const { promise } = await openSnippetDialog(deps);
+
+    snippetImportButton().click();
+    await flush();
+
+    expect(deps.openTextFile).toHaveBeenCalledTimes(1);
+    const openPayload = deps.openTextFile.mock.calls[0][0];
+    expect(openPayload.title).toBe('Import Snippets');
+    expect(openPayload.filters).toEqual(
+      expect.arrayContaining([{ name: 'JSON', extensions: ['json'] }])
+    );
+    expect(deps.saveSnippet).toHaveBeenCalledTimes(2);
+    expect(deps.saveSnippet).toHaveBeenNthCalledWith(1, {
+      id: 'snip-new-1',
+      name: 'Array Map',
+      language: 'javascript',
+      category: 'Arrays',
+      description: 'Maps items',
+      code: 'items.map(fn)',
+      content: 'items.map(fn)',
+    });
+    expect(deps.saveSnippet).toHaveBeenNthCalledWith(2, {
+      id: 'snip-new-2',
+      name: 'SQL Count',
+      language: 'sql',
+      category: 'Database',
+      description: '',
+      code: 'SELECT COUNT(*) FROM t;',
+      content: 'SELECT COUNT(*) FROM t;',
+    });
+    expect(snippetCards()).toHaveLength(5);
+    expect(snippetCardById('snip-new-1')).not.toBeNull();
+    expect(snippetCardById('snip-new-2')).not.toBeNull();
+    expect(snippetStatus().textContent).toBe('Imported 2, skipped 0.');
+    expect(snippetStatus().classList.contains('snippet-manager-status--success')).toBe(true);
+    expect(snippetImportErrors().classList.contains('hidden')).toBe(true);
+    expect(deps.notify).toHaveBeenCalledWith('Imported 2, skipped 0.', 'success');
+    expect(snippetImportButton().disabled).toBe(false);
+    expect(snippetExportButton().disabled).toBe(false);
+
+    closeTemplateManagerDialog();
+    await expect(promise).resolves.toBe(true);
+  });
+
+  it('skips existing ids and assigns new ids for in-batch duplicates and missing ids', async () => {
+    const entries = [
+      snippet({ id: 'snip-1', name: 'Overwrite Attempt', code: 'evil()' }),
+      snippet({ id: 'batch-1', name: 'First Batch', code: 'one()' }),
+      snippet({ id: 'batch-1', name: 'Second Batch', code: 'two()' }),
+      { name: 'No Id Snippet', code: 'three()' },
+    ];
+    const deps = baseDeps({
+      openTextFile: jest.fn(() => ({
+        path: '/tmp/snippets.json',
+        content: JSON.stringify(exportPayload(entries)),
+      })),
+    });
+    const { promise } = await openSnippetDialog(deps);
+
+    snippetImportButton().click();
+    await flush();
+
+    expect(deps.saveSnippet).toHaveBeenCalledTimes(3);
+    const saved = deps.saveSnippet.mock.calls.map((call) => call[0]);
+    expect(saved.map((entry) => entry.name)).toEqual([
+      'First Batch',
+      'Second Batch',
+      'No Id Snippet',
+    ]);
+    expect(saved[0].id).toBe('batch-1');
+    expect(saved[1].id).not.toBe('batch-1');
+    expect(saved[1].id).toMatch(/^snippet-/);
+    expect(saved[2].id).toMatch(/^snippet-/);
+    expect(saved[2].id).not.toBe(saved[1].id);
+
+    expect(snippetStatus().textContent).toBe('Imported 3, skipped 1.');
+    expect(snippetStatus().classList.contains('snippet-manager-status--success')).toBe(true);
+    expect(snippetImportErrorItems()).toEqual(['Item 1: Snippet "snip-1" already exists']);
+    expect(snippetImportErrors().classList.contains('hidden')).toBe(false);
+    expect(snippetCardById('snip-1').querySelector('.snippet-manager-card-title').textContent).toBe(
+      'Log Debug'
+    );
+    expect(snippetCards()).toHaveLength(6);
+
+    closeTemplateManagerDialog();
+    await expect(promise).resolves.toBe(true);
+  });
+
+  it('imports a plain array using title/content aliases and clamps field lengths', async () => {
+    const entries = [
+      {
+        title: '  Alias Snippet  ',
+        content: 'legacy body',
+        category: '  Misc  ',
+        description: '  keep me  ',
+        language: '  ',
+      },
+      {
+        name: 'L'.repeat(200),
+        language: 'x'.repeat(50),
+        category: 'c'.repeat(80),
+        description: 'd'.repeat(600),
+        code: 'y'.repeat(500005),
+      },
+    ];
+    const deps = baseDeps({
+      openTextFile: jest.fn(() => ({
+        path: '/tmp/array.json',
+        content: JSON.stringify(entries),
+      })),
+    });
+    const { promise } = await openSnippetDialog(deps);
+
+    snippetImportButton().click();
+    await flush();
+
+    expect(deps.saveSnippet).toHaveBeenCalledTimes(2);
+    const saved = deps.saveSnippet.mock.calls.map((call) => call[0]);
+    expect(saved[0]).toMatchObject({
+      name: 'Alias Snippet',
+      language: 'text',
+      category: 'Misc',
+      description: 'keep me',
+      code: 'legacy body',
+      content: 'legacy body',
+    });
+    expect(saved[0].id).toMatch(/^snippet-/);
+    expect(saved[1].name).toHaveLength(120);
+    expect(saved[1].language).toHaveLength(40);
+    expect(saved[1].category).toHaveLength(60);
+    expect(saved[1].description).toHaveLength(500);
+    expect(saved[1].code).toHaveLength(500000);
+    expect(saved[1].content).toHaveLength(500000);
+    expect(snippetStatus().textContent).toBe('Imported 2, skipped 0.');
+    expect(snippetCards()).toHaveLength(5);
+
+    closeTemplateManagerDialog();
+    await expect(promise).resolves.toBe(true);
+  });
+
+  it('skips invalid entries with per-item errors and keeps existing snippets', async () => {
+    const entries = [
+      null,
+      { name: 'Missing Code' },
+      { name: '   ', code: 'x()' },
+      { name: 'Empty Content', content: '   ' },
+      { name: 'Valid One', code: 'ok()' },
+      'not-an-object',
+    ];
+    const deps = baseDeps({
+      openTextFile: jest.fn(() => ({
+        path: '/tmp/mixed.json',
+        content: JSON.stringify(entries),
+      })),
+    });
+    const { promise } = await openSnippetDialog(deps);
+
+    snippetImportButton().click();
+    await flush();
+
+    expect(deps.saveSnippet).toHaveBeenCalledTimes(1);
+    expect(deps.saveSnippet.mock.calls[0][0]).toMatchObject({
+      name: 'Valid One',
+      language: 'text',
+      category: 'General',
+      description: '',
+      code: 'ok()',
+      content: 'ok()',
+    });
+    expect(snippetStatus().textContent).toBe('Imported 1, skipped 5.');
+    expect(snippetStatus().classList.contains('snippet-manager-status--success')).toBe(true);
+    expect(snippetImportErrorItems()).toEqual([
+      'Item 1: Snippet must be an object',
+      'Item 2: Snippet code is required',
+      'Item 3: Snippet name is required',
+      'Item 4: Snippet code is required',
+      'Item 6: Snippet must be an object',
+    ]);
+    expect(snippetImportErrors().classList.contains('hidden')).toBe(false);
+    expect(snippetCards()).toHaveLength(4);
+    expect(snippetCardById('snip-1')).not.toBeNull();
+
+    closeTemplateManagerDialog();
+    await expect(promise).resolves.toBe(true);
+  });
+
+  it('rejects invalid JSON, wrong shapes and unsupported versions without changing snippets', async () => {
+    const invalidJson = baseDeps({
+      openTextFile: jest.fn(() => ({ path: '/tmp/bad.json', content: '{ not json' })),
+    });
+    const { promise: first } = await openSnippetDialog(invalidJson);
+    snippetImportButton().click();
+    await flush();
+    expect(snippetStatus().textContent.startsWith('Invalid JSON:')).toBe(true);
+    expect(snippetStatus().classList.contains('snippet-manager-status--error')).toBe(true);
+    expect(invalidJson.saveSnippet).not.toHaveBeenCalled();
+    expect(snippetCards()).toHaveLength(3);
+    expect(snippetImportButton().disabled).toBe(false);
+    closeTemplateManagerDialog();
+    await expect(first).resolves.toBe(false);
+
+    const wrongShape = baseDeps({
+      openTextFile: jest.fn(() => ({
+        path: '/tmp/shape.json',
+        content: JSON.stringify({ snippets: 'nope' }),
+      })),
+    });
+    const { promise: second } = await openSnippetDialog(wrongShape);
+    snippetImportButton().click();
+    await flush();
+    expect(snippetStatus().textContent).toBe('The file does not contain a snippets list.');
+    expect(snippetStatus().classList.contains('snippet-manager-status--error')).toBe(true);
+    expect(wrongShape.saveSnippet).not.toHaveBeenCalled();
+    expect(snippetCards()).toHaveLength(3);
+    closeTemplateManagerDialog();
+    await expect(second).resolves.toBe(false);
+
+    const oldVersion = baseDeps({
+      openTextFile: jest.fn(() => ({
+        path: '/tmp/version.json',
+        content: JSON.stringify({ version: 2, snippets: [] }),
+      })),
+    });
+    const { promise: third } = await openSnippetDialog(oldVersion);
+    snippetImportButton().click();
+    await flush();
+    expect(snippetStatus().textContent).toBe('Unsupported snippets version (2).');
+    expect(snippetStatus().classList.contains('snippet-manager-status--error')).toBe(true);
+    expect(oldVersion.saveSnippet).not.toHaveBeenCalled();
+    closeTemplateManagerDialog();
+    await expect(third).resolves.toBe(false);
+  });
+
+  it('handles canceled selection and unreadable file content', async () => {
+    const canceled = baseDeps({ openTextFile: jest.fn(() => null) });
+    const { promise: first } = await openSnippetDialog(canceled);
+    snippetImportButton().click();
+    await flush();
+    expect(snippetStatus().textContent).toBe('Import canceled.');
+    expect(snippetStatus().classList.contains('snippet-manager-status--info')).toBe(true);
+    expect(canceled.saveSnippet).not.toHaveBeenCalled();
+    expect(snippetImportButton().disabled).toBe(false);
+    closeTemplateManagerDialog();
+    await expect(first).resolves.toBe(false);
+
+    const canceledFlag = baseDeps({ openTextFile: jest.fn(() => ({ canceled: true })) });
+    const { promise: second } = await openSnippetDialog(canceledFlag);
+    snippetImportButton().click();
+    await flush();
+    expect(snippetStatus().textContent).toBe('Import canceled.');
+    expect(canceledFlag.saveSnippet).not.toHaveBeenCalled();
+    closeTemplateManagerDialog();
+    await expect(second).resolves.toBe(false);
+
+    const unreadable = baseDeps({ openTextFile: jest.fn(() => ({ path: '/tmp/x.json' })) });
+    const { promise: third } = await openSnippetDialog(unreadable);
+    snippetImportButton().click();
+    await flush();
+    expect(snippetStatus().textContent).toBe('Could not read the selected file.');
+    expect(snippetStatus().classList.contains('snippet-manager-status--error')).toBe(true);
+    expect(unreadable.saveSnippet).not.toHaveBeenCalled();
+    closeTemplateManagerDialog();
+    await expect(third).resolves.toBe(false);
+  });
+
+  it('accepts an empty list without changing existing snippets', async () => {
+    const deps = baseDeps({
+      openTextFile: jest.fn(() => ({
+        path: '/tmp/empty.json',
+        content: JSON.stringify({ version: 1, snippets: [] }),
+      })),
+    });
+    const { promise } = await openSnippetDialog(deps);
+
+    snippetImportButton().click();
+    await flush();
+
+    expect(deps.saveSnippet).not.toHaveBeenCalled();
+    expect(snippetStatus().textContent).toBe('Imported 0, skipped 0.');
+    expect(snippetStatus().classList.contains('snippet-manager-status--info')).toBe(true);
+    expect(snippetImportErrors().classList.contains('hidden')).toBe(true);
+    expect(snippetCards()).toHaveLength(3);
+
+    closeTemplateManagerDialog();
+    await expect(promise).resolves.toBe(false);
+  });
+
+  it('applies updated snippet arrays returned by saveSnippet', async () => {
+    const store = baseSnippets();
+    const deps = baseDeps({
+      openTextFile: jest.fn(() => ({
+        path: '/tmp/array-result.json',
+        content: JSON.stringify([{ id: 'arr-1', name: 'From Array', code: 'arr()' }]),
+      })),
+      saveSnippet: jest.fn((entry) => {
+        store.push({ ...entry });
+        return store;
+      }),
+    });
+    const { promise } = await openSnippetDialog(deps);
+
+    snippetImportButton().click();
+    await flush();
+
+    expect(deps.saveSnippet).toHaveBeenCalledTimes(1);
+    expect(snippetCardById('arr-1')).not.toBeNull();
+    expect(snippetCards()).toHaveLength(4);
+    expect(snippetStatus().textContent).toBe('Imported 1, skipped 0.');
+    expect(snippetStatus().classList.contains('snippet-manager-status--success')).toBe(true);
+
+    closeTemplateManagerDialog();
+    await expect(promise).resolves.toBe(true);
+  });
+
+  it('refreshes via listSnippets when saveSnippet returns no payload', async () => {
+    let store = baseSnippets();
+    const deps = baseDeps({
+      listSnippets: jest.fn(() => store),
+      openTextFile: jest.fn(() => ({
+        path: '/tmp/refresh.json',
+        content: JSON.stringify([{ id: 'undef-1', name: 'Needs Refresh', code: 'r()' }]),
+      })),
+      saveSnippet: jest.fn((entry) => {
+        store = [...store, { ...entry }];
+      }),
+    });
+    const { promise } = await openSnippetDialog(deps);
+
+    snippetImportButton().click();
+    await flush();
+
+    expect(deps.listSnippets).toHaveBeenCalledTimes(2);
+    expect(snippetCardById('undef-1')).not.toBeNull();
+    expect(snippetCards()).toHaveLength(4);
+    expect(snippetStatus().textContent).toBe('Imported 1, skipped 0.');
+
+    closeTemplateManagerDialog();
+    await expect(promise).resolves.toBe(true);
+  });
+
+  it('reports saveSnippet failures, keeps existing snippets and re-enables controls', async () => {
+    const deps = baseDeps({
+      openTextFile: jest.fn(() => ({
+        path: '/tmp/fail.json',
+        content: JSON.stringify([{ id: 'fail-1', name: 'Will Fail', code: 'fail()' }]),
+      })),
+      saveSnippet: jest.fn(() => Promise.reject(new Error('Disk full'))),
+    });
+    const { promise } = await openSnippetDialog(deps);
+
+    snippetImportButton().click();
+    await flush();
+
+    expect(snippetStatus().textContent).toBe('Imported 0, skipped 1.');
+    expect(snippetStatus().classList.contains('snippet-manager-status--error')).toBe(true);
+    expect(snippetImportErrorItems()).toEqual(['Item 1: Disk full']);
+    expect(deps.notify).toHaveBeenCalledWith('Imported 0, skipped 1.', 'error');
+    expect(snippetCards()).toHaveLength(3);
+    expect(snippetImportButton().disabled).toBe(false);
+    expect(snippetExportButton().disabled).toBe(false);
+
+    closeTemplateManagerDialog();
+    await expect(promise).resolves.toBe(false);
+  });
+
+  it('disables snippet controls while the import dialog or save is pending', async () => {
+    const pendingOpen = deferred();
+    const openDeps = baseDeps({ openTextFile: jest.fn(() => pendingOpen.promise) });
+    const { promise: first } = await openSnippetDialog(openDeps);
+
+    snippetImportButton().click();
+    expect(snippetImportButton().disabled).toBe(true);
+    expect(snippetExportButton().disabled).toBe(true);
+    expect(q('snippet-new').disabled).toBe(true);
+    expect(snippetSearch().disabled).toBe(true);
+    expect(dialogEl().getAttribute('aria-busy')).toBe('true');
+    expect(snippetStatus().textContent).toBe('Opening import file…');
+
+    pendingOpen.reject(new Error('Access denied'));
+    await flush();
+    expect(snippetStatus().textContent).toBe('Access denied');
+    expect(snippetStatus().classList.contains('snippet-manager-status--error')).toBe(true);
+    expect(snippetImportButton().disabled).toBe(false);
+    expect(snippetExportButton().disabled).toBe(false);
+    expect(dialogEl().getAttribute('aria-busy')).toBe('false');
+    closeTemplateManagerDialog();
+    await expect(first).resolves.toBe(false);
+
+    const pendingSave = deferred();
+    const saveDeps = baseDeps({
+      openTextFile: jest.fn(() => ({
+        path: '/tmp/slow.json',
+        content: JSON.stringify([{ id: 'slow-1', name: 'Slow', code: 'slow()' }]),
+      })),
+      saveSnippet: jest.fn(() => pendingSave.promise),
+    });
+    const { promise: second } = await openSnippetDialog(saveDeps);
+
+    snippetImportButton().click();
+    await flush();
+    expect(saveDeps.saveSnippet).toHaveBeenCalledTimes(1);
+    expect(snippetImportButton().disabled).toBe(true);
+    expect(snippetExportButton().disabled).toBe(true);
+    expect(q('snippet-new').disabled).toBe(true);
+    expect(snippetSearch().disabled).toBe(true);
+    expect(dialogEl().getAttribute('aria-busy')).toBe('true');
+
+    pendingSave.resolve({ ...saveDeps.saveSnippet.mock.calls[0][0] });
+    await flush();
+    expect(snippetStatus().textContent).toBe('Imported 1, skipped 0.');
+    expect(snippetImportButton().disabled).toBe(false);
+    expect(snippetExportButton().disabled).toBe(false);
+    expect(q('snippet-new').disabled).toBe(false);
+    expect(dialogEl().getAttribute('aria-busy')).toBe('false');
+
+    closeTemplateManagerDialog();
+    await expect(second).resolves.toBe(true);
+  });
+
+  it('falls back to invoke dialogs and re-imports the same file without overwriting', async () => {
+    const payloadJson = JSON.stringify(
+      exportPayload([snippet({ id: 'inv-1', name: 'Invoke Snippet', code: 'invoke()' })])
+    );
+    let store = baseSnippets();
+    const invoke = jest.fn((channel, arg) => {
+      if (channel === 'get-snippets') return Promise.resolve(store);
+      if (channel === 'open-text-file-dialog') {
+        return Promise.resolve({ path: '/tmp/snippets.json', content: payloadJson });
+      }
+      if (channel === 'save-text-file') {
+        return Promise.resolve({ canceled: false, path: '/tmp/exported-snippets.json' });
+      }
+      if (channel === 'save-snippet') {
+        store = [...store, arg];
+        return Promise.resolve(store);
+      }
+      return Promise.reject(new Error(`Unexpected channel: ${channel}`));
+    });
+    const deps = baseDeps({
+      listSnippets: undefined,
+      saveSnippet: undefined,
+      openTextFile: undefined,
+      saveTextFile: undefined,
+      invoke,
+    });
+    const { promise } = await openSnippetDialog(deps);
+    expect(snippetCards()).toHaveLength(3);
+
+    snippetImportButton().click();
+    await flush();
+
+    const openCall = invoke.mock.calls.find(([channel]) => channel === 'open-text-file-dialog');
+    expect(openCall).toBeTruthy();
+    expect(openCall[1].title).toBe('Import Snippets');
+    expect(openCall[1].filters).toEqual(
+      expect.arrayContaining([{ name: 'JSON', extensions: ['json'] }])
+    );
+    const saveSnippetCalls = invoke.mock.calls.filter(([channel]) => channel === 'save-snippet');
+    expect(saveSnippetCalls).toHaveLength(1);
+    expect(saveSnippetCalls[0][1]).toMatchObject({
+      id: 'inv-1',
+      name: 'Invoke Snippet',
+      code: 'invoke()',
+    });
+    expect(snippetCardById('inv-1')).not.toBeNull();
+    expect(snippetCards()).toHaveLength(4);
+    expect(snippetStatus().textContent).toBe('Imported 1, skipped 0.');
+
+    snippetExportButton().click();
+    await flush();
+    const saveCall = invoke.mock.calls.find(([channel]) => channel === 'save-text-file');
+    expect(saveCall).toBeTruthy();
+    const exportedPayload = JSON.parse(saveCall[1].content);
+    expect(exportedPayload.version).toBe(1);
+    expect(exportedPayload.snippets.map((entry) => entry.id)).toContain('inv-1');
+    expect(saveCall[1].defaultName).toMatch(/^snippets-\d{4}-\d{2}-\d{2}\.json$/);
+    expect(snippetStatus().textContent).toBe('Snippets exported to /tmp/exported-snippets.json.');
+
+    snippetImportButton().click();
+    await flush();
+    const saveSnippetCallsAfter = invoke.mock.calls.filter(
+      ([channel]) => channel === 'save-snippet'
+    );
+    expect(saveSnippetCallsAfter).toHaveLength(1);
+    expect(snippetStatus().textContent).toBe('Imported 0, skipped 1.');
+    expect(snippetStatus().classList.contains('snippet-manager-status--info')).toBe(true);
+    expect(snippetImportErrorItems()).toEqual(['Item 1: Snippet "inv-1" already exists']);
+    expect(snippetCards()).toHaveLength(4);
+
+    closeTemplateManagerDialog();
+    await expect(promise).resolves.toBe(true);
   });
 });

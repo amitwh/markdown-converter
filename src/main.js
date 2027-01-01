@@ -7599,10 +7599,10 @@ function openQuickNoteWindow() {
     title: 'Quick Note',
     icon: path.join(__dirname, '../assets/icon.png'),
     webPreferences: {
-      // Small self-contained page; nodeIntegration lets it save via IPC
-      // without shipping a dedicated preload for one textarea.
-      nodeIntegration: true,
-      contextIsolation: false,
+      preload: path.join(__dirname, 'preload.js'),
+      nodeIntegration: false,
+      contextIsolation: true,
+      sandbox: true,
     },
   });
   hardenWindowNavigation(quickNoteWindow);
@@ -7611,6 +7611,7 @@ function openQuickNoteWindow() {
     'data:text/html;charset=utf-8,' +
       encodeURIComponent(`<!doctype html>
 <html><head><meta charset="utf-8"><title>Quick Note</title>
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'">
 <style>
   body { margin:0; background:#f7f8fa; font-family: 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif; font-size:13px; color:#1f2429; display:flex; flex-direction:column; height:100vh; }
   textarea { flex:1; border:0; resize:none; padding:14px; font:inherit; color:inherit; background:#fff; box-sizing:border-box; outline:none; }
@@ -7626,13 +7627,12 @@ function openQuickNoteWindow() {
     <button id="save" type="button">Save note</button>
   </footer>
 <script>
-  const { ipcRenderer } = require('electron');
   const note = document.getElementById('note');
   const status = document.getElementById('status');
   function save() {
     const text = note.value.trim();
     if (!text) return;
-    ipcRenderer.invoke('quick-note:save', text).then(() => {
+    window.electronAPI.invoke('quick-note:save', text).then(() => {
       note.value = '';
       status.textContent = 'Saved ' + new Date().toLocaleTimeString();
     }).catch((e) => { status.textContent = 'Save failed: ' + e.message; });
@@ -7640,7 +7640,7 @@ function openQuickNoteWindow() {
   document.getElementById('save').addEventListener('click', save);
   note.addEventListener('keydown', (e) => {
     if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); save(); }
-    if (e.key === 'Escape') ipcRenderer.send('quick-note:hide');
+    if (e.key === 'Escape') window.electronAPI.send('quick-note:hide');
   });
   note.focus();
 </script>

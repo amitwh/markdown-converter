@@ -564,6 +564,7 @@ body[data-app-theme] .modal-header {
   padding: 18px 22px 14px;
   min-height: 58px;
 }
+body[data-app-theme] .modal-header h2,
 body[data-app-theme] .modal-header h3 {
   font-family: var(--cams-font-sans);
   font-size: 16px;

@@ -25,6 +25,7 @@ import { flowModelToMermaid, mermaidToFlowModel } from './mermaid.js';
 import { instantiateTemplate, listTemplates } from './templates.js';
 import drawioLib from '../flowchart/flowchart-drawio-import.js';
 import vsdxLib from '../flowchart/flowchart-vsdx-import.js';
+import { openVsdxPageChooser } from './vsdx-page-chooser.js';
 
 const api = (window.electronAPI && window.electronAPI.flowchart) || {};
 const canvasEl = document.getElementById('fc-canvas');
@@ -41,6 +42,11 @@ const shortcutsModal = document.getElementById('fc-shortcuts-modal');
 const templateSelect = document.getElementById('fc-template-select');
 const vsdxButton = document.getElementById('fc-import-vsdx');
 const vsdxInput = document.getElementById('fc-import-vsdx-input');
+const pageOverlay = document.getElementById('fc-page-overlay');
+const pageModal = document.getElementById('fc-page-modal');
+const pageForm = document.getElementById('fc-page-form');
+const pageSelect = document.getElementById('fc-page-select');
+const pageCancel = document.getElementById('fc-page-cancel');
 
 const fields = {
   label: document.getElementById('insp-label'),
@@ -67,6 +73,8 @@ let saveTimer = null;
 let inspectorTimer = null;
 let labelTimer = null;
 let suppressInspector = false;
+// Resolves the open VSDX page chooser with null (cancel); null when closed.
+let pageChooserCancel = null;
 
 const SESSION_FILE = 'flowchart-session.json';
 
@@ -522,6 +530,29 @@ async function openFromFile() {
   setStatus(`Opened ${result.path || 'file'}`);
 }
 
+/**
+ * Show the in-window page chooser for multi-page VSDX files.
+ * Focus lands on the page select; Escape cancels, Enter confirms.
+ *
+ * @param {Array<{index: number, name: string}>} pages
+ * @returns {Promise<number|null>} selected page index, or null when cancelled
+ */
+async function chooseVsdxPage(pages) {
+  const chooser = openVsdxPageChooser(pages, {
+    overlay: pageOverlay,
+    modal: pageModal,
+    form: pageForm,
+    select: pageSelect,
+    cancelButton: pageCancel,
+  });
+  pageChooserCancel = chooser.cancel;
+  try {
+    return await chooser.promise;
+  } finally {
+    pageChooserCancel = null;
+  }
+}
+
 async function importVsdxFile(file) {
   if (!file || !graph) return;
   if (!vsdxLib.isVsdxFilename(file.name)) {
@@ -537,7 +568,24 @@ async function importVsdxFile(file) {
       setStatus('Visio import failed: Not a VSDX ZIP archive');
       return;
     }
-    const imported = await vsdxLib.fromVsdx(bytes);
+    const listed = await vsdxLib.listVsdxPages(bytes);
+    const listErrors = listed && Array.isArray(listed.errors) ? listed.errors : [];
+    if (listErrors.length > 0) {
+      setStatus(`Visio import failed: ${listErrors[0]}`);
+      return;
+    }
+    const pages = listed && Array.isArray(listed.pages) ? listed.pages : [];
+    let pageIndex = 0;
+    if (pages.length > 1) {
+      const chosen = await chooseVsdxPage(pages);
+      if (chosen === null) {
+        setStatus('Visio import cancelled');
+        return;
+      }
+      pageIndex = chosen;
+    }
+
+    const imported = await vsdxLib.fromVsdx(bytes, { pageIndex });
     const errors = imported && Array.isArray(imported.errors) ? imported.errors : [];
     if (!imported || errors.length > 0 || !imported.nodes || imported.nodes.length === 0) {
       setStatus(`Visio import failed: ${errors[0] || 'No shapes found in the Visio diagram'}`);
@@ -559,8 +607,21 @@ async function importVsdxFile(file) {
     const warningSuffix = warningCount
       ? ` (${warningCount} warning${warningCount === 1 ? '' : 's'})`
       : '';
+    const resultPageCount =
+      imported && Number.isInteger(imported.pageCount) && imported.pageCount > 0
+        ? imported.pageCount
+        : pages.length;
+    const resultPageIndex =
+      imported && Number.isInteger(imported.pageIndex) ? imported.pageIndex : pageIndex;
+    const resultPageName =
+      imported && typeof imported.pageName === 'string' ? imported.pageName : '';
+    const pageSuffix = resultPageCount
+      ? ` (page ${resultPageIndex + 1} of ${resultPageCount}${
+          resultPageName ? `: ${resultPageName}` : ''
+        })`
+      : '';
     setStatus(
-      `Imported ${shapeCount} shape${shapeCount === 1 ? '' : 's'}${connectorSuffix} from ${file.name}${warningSuffix}`
+      `Imported ${shapeCount} shape${shapeCount === 1 ? '' : 's'}${connectorSuffix} from ${file.name}${pageSuffix}${warningSuffix}`
     );
   } catch (err) {
     setStatus(`Visio import failed: ${err && err.message ? err.message : err}`);
@@ -817,11 +878,17 @@ function hideShortcuts() {
 function wireKeyboard() {
   document.addEventListener('keydown', (event) => {
     if (event.key === 'Escape') {
+      if (pageChooserCancel) {
+        pageChooserCancel();
+        event.preventDefault();
+        return;
+      }
       if (shortcutsModal && !shortcutsModal.hidden) hideShortcuts();
       else if (connectMode) setConnectMode(false);
       else graph.clearSelection();
       return;
     }
+    if (pageChooserCancel) return;
     if (event.key === '?' && !isEditingField(event.target)) {
       showShortcuts();
       event.preventDefault();

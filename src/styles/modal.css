@@ -79,6 +79,7 @@
   background: hsl(var(--muted, 210 40% 96.1%));
 }
 
+.modal-header h2,
 .modal-header h3 {
   margin: 0;
   font-size: var(--text-lg, 1.125rem);

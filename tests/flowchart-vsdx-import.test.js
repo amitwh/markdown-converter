@@ -7,7 +7,12 @@
  */
 
 const JSZip = require('jszip');
-const { fromVsdx, isVsdxBytes, isVsdxFilename } = require('../src/flowchart/flowchart-vsdx-import');
+const {
+  fromVsdx,
+  listVsdxPages,
+  isVsdxBytes,
+  isVsdxFilename,
+} = require('../src/flowchart/flowchart-vsdx-import');
 const { toVisioPageXml, visioBoilerplate } = require('../src/flowchart/flowchart-vsdx-export');
 
 const PAGES_XML =
@@ -68,6 +73,69 @@ function basicVsdx(shapes, connects = '') {
   return makeZip({
     'visio/pages/pages.xml': PAGES_XML,
     'visio/pages/page1.xml': pageXml(shapes, connects),
+  });
+}
+
+function pagesXml(pages) {
+  const entries = pages
+    .map((page, index) => {
+      const rel = page.relId ? `<Rel r:id="${page.relId}"/>` : '';
+      return (
+        `<Page ID="${index}" NameU="${page.nameU || page.name}" Name="${page.name}">` +
+        '<PageSheet><Cell N="PageWidth" V="8.5"/>' +
+        `<Cell N="PageHeight" V="${page.height || 11}"/></PageSheet>` +
+        `${rel}</Page>`
+      );
+    })
+    .join('');
+  return (
+    '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
+    '<Pages xmlns="http://schemas.microsoft.com/office/visio/2012/main" ' +
+    'xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">' +
+    `${entries}</Pages>`
+  );
+}
+
+function relsXml(rels) {
+  const entries = Object.entries(rels)
+    .map(
+      ([id, target]) =>
+        `<Relationship Id="${id}" Type="http://schemas.microsoft.com/visio/2010/relationships/page" Target="${target}"/>`
+    )
+    .join('');
+  return (
+    '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
+    '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">' +
+    `${entries}</Relationships>`
+  );
+}
+
+function multiPageVsdx() {
+  const page1 = pageXml(shape('1', 'Start', geometry(2, 9, 1, 0.5), '<Text>First</Text>'));
+  const page2Shapes =
+    shape(
+      '2',
+      'Decision',
+      { ...geometry(2, 5, 1.5, 0.75), FillForegnd: '#DDEBF7' },
+      '<Text>Second</Text>'
+    ) +
+    shape('3', 'Process', geometry(5, 5, 1.5, 0.75), '<Text>Third</Text>') +
+    '<Shape ID="4" NameU="Dynamic connector" Type="Shape">' +
+    '<Cell N="BeginX" V="2"/><Cell N="BeginY" V="5"/>' +
+    '<Cell N="EndX" V="5"/><Cell N="EndY" V="5"/>' +
+    '<Cell N="LinePattern" V="2"/><Cell N="LineColor" V="#112233"/>' +
+    '</Shape>';
+  const page2Connects =
+    '<Connect FromSheet="4" FromCell="BeginX" FromPart="9" ToSheet="2" ToPart="3"/>' +
+    '<Connect FromSheet="4" FromCell="EndX" FromPart="12" ToSheet="3" ToPart="3"/>';
+  return makeZip({
+    'visio/pages/pages.xml': pagesXml([
+      { name: 'Start Page', nameU: 'Start-Page', relId: 'rId1', height: 11 },
+      { name: 'Details', nameU: 'Details', relId: 'rId2', height: 7 },
+    ]),
+    'visio/pages/_rels/pages.xml.rels': relsXml({ rId1: 'page1.xml', rId2: 'page2.xml' }),
+    'visio/pages/page1.xml': page1,
+    'visio/pages/page2.xml': pageXml(page2Shapes, page2Connects),
   });
 }
 
@@ -507,7 +575,7 @@ describe('fromVsdx: pages, caps and exporter round-trip', () => {
     expect(result.nodes[0]).toMatchObject({ x: 126, y: 414, width: 36, height: 36 });
   });
 
-  test('imports page 1 only and falls back to the lowest-numbered page', async () => {
+  test('defaults to page 1 and falls back to sorted pageN files without pages.xml', async () => {
     const page1 = pageXml(shape('1', 'Process', geometry(2, 5, 1, 0.5), '<Text>First</Text>'));
     const page2 = pageXml(shape('2', 'Process', geometry(3, 5, 1, 0.5), '<Text>Second</Text>'));
     const multi = await makeZip({
@@ -602,6 +670,241 @@ describe('fromVsdx: pages, caps and exporter round-trip', () => {
     ).toEqual([
       [nodeIdByLabel.get('Start'), nodeIdByLabel.get('Check?'), 'solid', ''],
       [nodeIdByLabel.get('Check?'), nodeIdByLabel.get('Do work'), 'solid', ''],
+    ]);
+  });
+});
+
+describe('fromVsdx: multi-page import', () => {
+  test('imports page 1 by default and reports page metadata', async () => {
+    const result = await fromVsdx(await multiPageVsdx());
+
+    expect(result.errors).toEqual([]);
+    expect(result.warnings).toEqual([]);
+    expect(result.nodes.map((node) => node.label)).toEqual(['First']);
+    expect(result.edges).toEqual([]);
+    expect(result).toMatchObject({
+      pageIndex: 0,
+      pageCount: 2,
+      pageName: 'Start Page',
+      pageNames: ['Start Page', 'Details'],
+    });
+  });
+
+  test('imports the selected pageIndex with its nodes, edges and page height', async () => {
+    const result = await fromVsdx(await multiPageVsdx(), { pageIndex: 1 });
+
+    expect(result.errors).toEqual([]);
+    expect(result.warnings).toEqual([]);
+    expect(result).toMatchObject({
+      pageIndex: 1,
+      pageCount: 2,
+      pageName: 'Details',
+      pageNames: ['Start Page', 'Details'],
+    });
+    expect(result.nodes.map((node) => node.label)).toEqual(['Second', 'Third']);
+    expect(result.nodes.map((node) => node.shapeId)).toEqual(['decision', 'process']);
+    expect(result.nodes[0].fillColor).toBe('#ddebf7');
+    // Page 2 has its own PageHeight of 7 in: (7 - 5) * 72 - 27 = 117.
+    expect(result.nodes[0].y).toBe(117);
+    expect(result.edges).toEqual([
+      {
+        id: 'e_4',
+        fromNodeId: 'n_2',
+        toNodeId: 'n_3',
+        kind: 'dotted',
+        label: '',
+        strokeColor: '#112233',
+      },
+    ]);
+  });
+
+  test('selects pages by display name, NameU or case-insensitive name', async () => {
+    const bytes = await multiPageVsdx();
+
+    const exact = await fromVsdx(bytes, { pageName: 'Details' });
+    expect(exact.pageIndex).toBe(1);
+    expect(exact.pageName).toBe('Details');
+    expect(exact.nodes.map((node) => node.label)).toEqual(['Second', 'Third']);
+
+    const byNameU = await fromVsdx(bytes, { pageName: 'Start-Page' });
+    expect(byNameU.pageIndex).toBe(0);
+    expect(byNameU.nodes.map((node) => node.label)).toEqual(['First']);
+
+    const loose = await fromVsdx(bytes, { pageName: 'details' });
+    expect(loose.pageIndex).toBe(1);
+
+    const pageIndexWins = await fromVsdx(bytes, { pageIndex: 1, pageName: 'Start Page' });
+    expect(pageIndexWins.pageIndex).toBe(1);
+  });
+
+  test('reports an unknown pageName cleanly with page metadata', async () => {
+    const result = await fromVsdx(await multiPageVsdx(), { pageName: 'Missing' });
+
+    expect(result.errors).toEqual(['No Visio page named "Missing" found in the VSDX archive.']);
+    expect(result.nodes).toEqual([]);
+    expect(result.edges).toEqual([]);
+    expect(result.pageIndex).toBeNull();
+    expect(result.pageCount).toBe(2);
+    expect(result.pageName).toBe('');
+    expect(result.pageNames).toEqual(['Start Page', 'Details']);
+  });
+
+  test('reports out-of-range and invalid page indexes cleanly', async () => {
+    const bytes = await multiPageVsdx();
+
+    const outOfRange = await fromVsdx(bytes, { pageIndex: 2 });
+    expect(outOfRange.errors).toEqual([
+      'Page index 2 is out of range (the VSDX archive has 2 pages).',
+    ]);
+    expect(outOfRange.nodes).toEqual([]);
+    expect(outOfRange.pageIndex).toBeNull();
+    expect(outOfRange.pageCount).toBe(2);
+    expect(outOfRange.pageNames).toEqual(['Start Page', 'Details']);
+
+    for (const bad of [-1, 1.5, '1', NaN, Infinity, {}]) {
+      const result = await fromVsdx(bytes, { pageIndex: bad });
+      expect(result.errors).toEqual(['Page index must be a non-negative integer.']);
+      expect(result.nodes).toEqual([]);
+      expect(result.pageCount).toBe(2);
+      expect(result.pageNames).toEqual(['Start Page', 'Details']);
+    }
+  });
+
+  test('maps pages through relationship targets even when files are not sequential', async () => {
+    const zip = await makeZip({
+      'visio/pages/pages.xml': pagesXml([
+        { name: 'Alpha', relId: 'rId1' },
+        { name: 'Beta', relId: 'rId2' },
+      ]),
+      'visio/pages/_rels/pages.xml.rels': relsXml({ rId1: 'page2.xml', rId2: 'page1.xml' }),
+      'visio/pages/page1.xml': pageXml(
+        shape('1', 'Process', geometry(2, 5, 1, 0.5), '<Text>File One</Text>')
+      ),
+      'visio/pages/page2.xml': pageXml(
+        shape('2', 'Process', geometry(2, 5, 1, 0.5), '<Text>File Two</Text>')
+      ),
+    });
+
+    const first = await fromVsdx(zip);
+    expect(first.errors).toEqual([]);
+    expect(first.pageName).toBe('Alpha');
+    expect(first.nodes.map((node) => node.label)).toEqual(['File Two']);
+
+    const second = await fromVsdx(zip, { pageIndex: 1 });
+    expect(second.errors).toEqual([]);
+    expect(second.pageName).toBe('Beta');
+    expect(second.nodes.map((node) => node.label)).toEqual(['File One']);
+  });
+
+  test('falls back to sequential pageN files when pages.xml has no relationships', async () => {
+    const zip = await makeZip({
+      'visio/pages/pages.xml': pagesXml([
+        { name: 'One', relId: 'rId1' },
+        { name: 'Two', relId: 'rId2' },
+      ]),
+      'visio/pages/page1.xml': pageXml(
+        shape('1', 'Process', geometry(2, 5, 1, 0.5), '<Text>First</Text>')
+      ),
+      'visio/pages/page2.xml': pageXml(
+        shape('2', 'Process', geometry(2, 5, 1, 0.5), '<Text>Second</Text>')
+      ),
+    });
+
+    const second = await fromVsdx(zip, { pageIndex: 1 });
+    expect(second.errors).toEqual([]);
+    expect(second.warnings).toEqual([]);
+    expect(second.pageName).toBe('Two');
+    expect(second.nodes.map((node) => node.label)).toEqual(['Second']);
+  });
+
+  test('warns and skips a pages.xml entry whose page XML is missing', async () => {
+    const zip = await makeZip({
+      'visio/pages/pages.xml': pagesXml([
+        { name: 'Present', relId: 'rId1' },
+        { name: 'Gone', relId: 'rId2' },
+      ]),
+      'visio/pages/_rels/pages.xml.rels': relsXml({
+        rId1: 'page1.xml',
+        rId2: 'missing.xml',
+      }),
+      'visio/pages/page1.xml': pageXml(
+        shape('1', 'Process', geometry(2, 5, 1, 0.5), '<Text>Present</Text>')
+      ),
+    });
+
+    const result = await fromVsdx(zip);
+    expect(result.errors).toEqual([]);
+    expect(result.pageCount).toBe(1);
+    expect(result.pageNames).toEqual(['Present']);
+    expect(result.nodes.map((node) => node.label)).toEqual(['Present']);
+    expect(result.warnings).toEqual(['Skipped Visio page "Gone": page XML not found.']);
+  });
+
+  test('uses a non-sequential single pageN.xml when pages.xml is absent', async () => {
+    const zip = await makeZip({
+      'visio/pages/page3.xml': pageXml(
+        shape('3', 'Process', geometry(2, 5, 1, 0.5), '<Text>Lone</Text>')
+      ),
+    });
+
+    const result = await fromVsdx(zip);
+    expect(result.errors).toEqual([]);
+    expect(result.pageCount).toBe(1);
+    expect(result.pageName).toBe('Page 3');
+    expect(result.pageNames).toEqual(['Page 3']);
+    expect(result.nodes.map((node) => node.label)).toEqual(['Lone']);
+  });
+});
+
+describe('listVsdxPages', () => {
+  test('enumerates pages with display names and file names', async () => {
+    const result = await listVsdxPages(await multiPageVsdx());
+    expect(result).toEqual({
+      pages: [
+        { index: 0, name: 'Start Page', fileName: 'page1.xml' },
+        { index: 1, name: 'Details', fileName: 'page2.xml' },
+      ],
+      errors: [],
+      warnings: [],
+    });
+  });
+
+  test('falls back to numerically sorted pageN.xml entries', async () => {
+    const zip = await makeZip({
+      'visio/pages/page2.xml': pageXml(shape('2', 'Process', geometry(2, 5, 1, 0.5))),
+      'visio/pages/page10.xml': pageXml(shape('3', 'Process', geometry(2, 5, 1, 0.5))),
+    });
+    const result = await listVsdxPages(zip);
+    expect(result.errors).toEqual([]);
+    expect(result.pages).toEqual([
+      { index: 0, name: 'Page 2', fileName: 'page2.xml' },
+      { index: 1, name: 'Page 10', fileName: 'page10.xml' },
+    ]);
+  });
+
+  test('enumerates without reading page XML bodies', async () => {
+    const zip = await makeZip({
+      'visio/pages/pages.xml': pagesXml([{ name: 'Broken', relId: 'rId1' }]),
+      'visio/pages/_rels/pages.xml.rels': relsXml({ rId1: 'page1.xml' }),
+      'visio/pages/page1.xml': '<html/>',
+    });
+    const result = await listVsdxPages(zip);
+    expect(result.errors).toEqual([]);
+    expect(result.pages).toEqual([{ index: 0, name: 'Broken', fileName: 'page1.xml' }]);
+  });
+
+  test('returns input and archive errors without throwing', async () => {
+    expect((await listVsdxPages(null)).errors).toEqual([
+      'VSDX input must be a Uint8Array, ArrayBuffer, or Buffer.',
+    ]);
+    const corrupt = new Uint8Array([0x50, 0x4b, 0x03, 0x04, 0x14, 0x00, 0x00, 0x00]);
+    expect((await listVsdxPages(corrupt)).errors).toEqual(['Invalid or corrupt VSDX archive.']);
+    const noPages = await makeZip({
+      '[Content_Types].xml': '<Types/>',
+      'word/document.xml': '<w:document/>',
+    });
+    expect((await listVsdxPages(noPages)).errors).toEqual([
+      'No Visio page XML found in the VSDX archive.',
     ]);
   });
 });

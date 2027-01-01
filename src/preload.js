@@ -266,6 +266,7 @@ const ALLOWED_SEND_CHANNELS = [
 
   // Quick Note scratchpad
   'quick-note:save',
+  'quick-note:hide',
 
   // Quick-switcher (Cmd+P workspace file picker)
   'quick-switcher:list-files',

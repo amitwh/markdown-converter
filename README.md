@@ -12,16 +12,16 @@ A powerful cross-platform Markdown editor and document converter powered by Pand
 
 ![AI Slop Checker dialog showing score, severity counts and findings with line references](docs/screenshots/ai-slop.png)
 
-| Surface | Surface |
-|---|---|
-| ![Text colour picker and rich-text formatting toolbar](docs/screenshots/rich-text.png) | ![Table Editor dialog](docs/screenshots/table-editor.png) |
-| **Rich text formatting** — text colours, highlight, sub/sup, underline, kbd and callouts | **Table Editor** — rows/columns, alignment, live GFM preview and insert |
-| ![Insert Image dialog](docs/screenshots/insert-image.png) | ![Find & Replace dialog](docs/screenshots/find-replace.png) |
-| **Insert Image** — resize, compress and convert to WebP with width and caption syntax | **Find & Replace** — plain-text search with a live match counter |
-| ![Visual flowchart editor](docs/screenshots/flowchart.png) | ![PDF editor](docs/screenshots/pdf-editor.png) |
+| Surface                                                                                                 | Surface                                                                     |
+| ------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------- |
+| ![Text colour picker and rich-text formatting toolbar](docs/screenshots/rich-text.png)                  | ![Table Editor dialog](docs/screenshots/table-editor.png)                   |
+| **Rich text formatting** — text colours, highlight, sub/sup, underline, kbd and callouts                | **Table Editor** — rows/columns, alignment, live GFM preview and insert     |
+| ![Insert Image dialog](docs/screenshots/insert-image.png)                                               | ![Find & Replace dialog](docs/screenshots/find-replace.png)                 |
+| **Insert Image** — resize, compress and convert to WebP with width and caption syntax                   | **Find & Replace** — plain-text search with a live match counter            |
+| ![Visual flowchart editor](docs/screenshots/flowchart.png)                                              | ![PDF editor](docs/screenshots/pdf-editor.png)                              |
 | **Visio-style flowchart editor** — maxGraph canvas, connector tool, SVG/PNG/VSDX export and VSDX import | **PDF toolkit** — merge, split, rotate, delete, reorder, watermark, encrypt |
-| ![About window](docs/screenshots/about.png) | ![Dependencies & Requirements dialog](docs/screenshots/dependencies.png) |
-| **About** — version, runtime/build metadata, links and ConcreteInfo projects | **Dependencies & Requirements** — required, optional and bundled tools |
+| ![About window](docs/screenshots/about.png)                                                             | ![Dependencies & Requirements dialog](docs/screenshots/dependencies.png)    |
+| **About** — version, runtime/build metadata, links and ConcreteInfo projects                            | **Dependencies & Requirements** — required, optional and bundled tools      |
 
 ## Features
 
@@ -85,6 +85,7 @@ The toolbar adds **Highlight**, **Underline**, **Subscript**, **Superscript**, *
   - Set permissions
 
 ### Export Options
+
 - **PDF** - Export to PDF with customizable page sizes and orientation (falls back to the built-in renderer when no TeX engine is installed)
 - **DOCX** - Standard and Enhanced (template-based) Word export
 - **ODT** - OpenDocument text
@@ -101,9 +102,10 @@ The toolbar adds **Highlight**, **Underline**, **Subscript**, **Superscript**, *
 - **Branded templates** - Plain (non-Word-template) exports follow ConcreteInfo brand templates: HTML (`ci-html`: embedded Inter, brand tables/code/print/dark CSS, footer and OG meta), PDF (`ci-pdf`: brand typography, colours, rule and footer; Electron fallback uses branded HTML plus a page footer), plain DOCX (`ci-docx`: Inter typography, brand headings, table header/zebra, branded header/footer with PAGE/NUMPAGES, code shading), PPTX (`ci-pptx`: 16:9, brand theme fonts and colours, title/content chrome, footer), XLSX (`ci-xlsx`: README sheet, brand styles, freeze/filter/column widths, Indian number/currency formats, print setup), and Markdown export/conversion (`ci-md`: front-block and fence language tagging). Monospace code and ASCII always render in the active Fira Code / JetBrains Mono or a system monospace fallback, embedded in HTML/PDF/DOCX/EPUB.
 
 ### Advanced Features
+
 - **Custom headers & footers** - Add headers/footers to exports with dynamic fields
 - **Page size configuration** - A3, A4, A5, B4, B5, Letter, Legal, Tabloid, or custom sizes
-- **Visio-style flow chart editor** - maxGraph canvas with direct drag/resize, a Connector tool (click a source shape, then a target; `C` toggles it) plus hover drag handles, snap-to-grid and alignment guides, a property inspector, undo/redo, multi-select, alignment/distribution, SVG/PNG/JPG/VSDX export, and Visio `.vsdx` import (first page, shapes, connectors and colours). Insert Mermaid at cursor; Ctrl+Alt+F opens the standalone generator.
+- **Visio-style flow chart editor** - maxGraph canvas with direct drag/resize, a Connector tool (click a source shape, then a target; `C` toggles it) plus hover drag handles, snap-to-grid and alignment guides, a property inspector, undo/redo, multi-select, alignment/distribution, SVG/PNG/JPG/VSDX export, and Visio `.vsdx` import with a page chooser for multi-page files (shapes, connectors and colours). Insert Mermaid at cursor; Ctrl+Alt+F opens the standalone generator.
 - **Quick switcher** - Ctrl+P fuzzy search across open tabs and recent files, with workspace search when a folder context is available.
 - **Daily notes** - Ctrl+Alt+D opens today's note from a configurable daily-notes folder/template.
 - **Batch conversion** - Convert entire folders of markdown files through the persistent Batch Jobs dialog (Tools → Batch Jobs…): background queue with progress, per-file status, cancel, retry failed, remove/clear, and completion summary; jobs persist across restarts.
@@ -117,7 +119,7 @@ The toolbar adds **Highlight**, **Underline**, **Subscript**, **Superscript**, *
 - **PDF viewer & editor** - Tabbed PDF viewer with selectable text layer, in-document search, fit width/page, rotation, zoom, annotations/signature/redaction modal (sticky notes, highlights, underlines, visible signature images, opaque cover redaction with true rasterized removal when poppler + sharp are available), merge/split/compress/reorder/delete, watermark, cover area, page numbers, crop, password/permissions, extract text/images, fill forms, OCR/PDF→Markdown.
 - **Office without LibreOffice** - Preview DOCX/PPTX/XLSX/ODT/ODP/ODS locally with structured preview and Markdown/HTML export (mammoth for DOCX), native ODP 1.3 export via JSZip, and DOCX→PDF fallback using the built-in Office renderer + Chromium printToPDF; LibreOffice remains optional for best-fidelity conversion.
 - **Publish** - File → Publish… exports a self-contained HTML bundle (local images inlined, CSS embedded, no CDN) or publishes Markdown/HTML to a GitHub Gist using an ephemeral token or `GITHUB_TOKEN`.
-- **Templates, snippets, history & diagnostics** - Template Manager with Templates and Snippets tabs (built-ins + custom templates/snippets, search/category, create/edit/duplicate/delete, JSON import/export for templates), opt-in local Diagnostics with redacted error reports (no automatic upload), Trash, rename-refactor, version-history pruning/export, configurable keyboard shortcuts (Preferences → Keyboard Shortcuts… or Ctrl+,), and English/Hindi UI including an in-place DOM translator for static and dialog strings.
+- **Templates, snippets, history & diagnostics** - Template Manager with Templates and Snippets tabs (built-ins + custom templates/snippets, search/category, create/edit/duplicate/delete, JSON import/export for both templates and snippets), opt-in local Diagnostics with redacted error reports (no automatic upload), Trash, rename-refactor, version-history pruning/export, configurable keyboard shortcuts (Preferences → Keyboard Shortcuts… or Ctrl+,), and English/Hindi UI including an in-place DOM translator for static, dialog and dynamic UI strings (1,683 exact phrases + 402 parameterised patterns).
 - **Inline comments** - Anchor-based document comments in `.comments/` sidecars with F8 navigation
 - **Wiki-links & Backlinks** - `[[Note]]` links with click-to-create and a "what links here?" panel (local knowledge base)
 - **Crash recovery** - Session restore of open tabs and unsaved buffers after a crash
@@ -130,30 +132,34 @@ The toolbar adds **Highlight**, **Underline**, **Subscript**, **Superscript**, *
 - **AI metadata stripping** - Tools → Strip AI Metadata… removes C2PA/JUMBF, EXIF/XMP, PDF Info, DOCX/EPUB docProps, media tags, and AI frontmatter/comments from `.md`/HTML — losslessly, with content verification. “Clean AI Metadata on Export” is on by default.
 - **AI Slop Checker** — Tools → AI Slop Checker… (also command palette) runs the ConcreteInfo `ci-ai-slop-remover` rules on the active Markdown document offline: vocabulary and phrase blocklist, em-dash density, paragraph-length rhythm, rule-of-three triads, bullet/bold inflation, sycophantic openers/closers, hedging stacks, and [VERIFY]-style precision flags, with line/column jumps. **Rewrite with AI** sends the document to your configured AI Assistant provider with the skill's practitioner-voice rewrite prompt and previews the result before replacing or inserting.
 - **Visible-mark tools** - Remove separate PDF watermark annotations, cover a PDF region, or crop/cover an image region. Burned-in marks require content editing; pixel-perfect automatic removal is not possible.
-- **AI paraphrase** - Rewrites selected text as a watermark *mitigation*; statistical AI text watermarks cannot be guaranteed removed and meaning may change.
+- **AI paraphrase** - Rewrites selected text as a watermark _mitigation_; statistical AI text watermarks cannot be guaranteed removed and meaning may change.
 - **Auto-update** - Checks GitHub releases via `electron-updater` (Help → Check for Updates)
 - **Offline math & diagrams** - KaTeX is bundled; PlantUML renders locally when the CLI is installed, otherwise through the PlantUML server
 
 ## Installation
 
 ### Prerequisites
+
 - [Node.js](https://nodejs.org/) **v24 or later** (see `engines` in `package.json`) — development and builds only
 - [Pandoc](https://pandoc.org/installing.html) **3.9.0.2** — bundled in release builds; in a source checkout run `npm run download-tools` (the app also falls back to a system Pandoc on `PATH`)
 - [MarkItDown](https://github.com/microsoft/markitdown) — bundled in release builds when `npm run bundle:markitdown` succeeds; otherwise the app uses a system `markitdown`. Core formats: PDF / DOCX / PPTX / XLSX / Outlook / EPUB / HTML / images / ZIP / CSV / JSON / XML
 - Optional for advanced import only: `pip install "markitdown[all]"` adds **audio transcription** (Whisper) and **OCR** (EasyOCR/Tesseract) — multi-GB model downloads, not bundled
 
 ### Install Dependencies
+
 ```bash
 npm install
 npm run download-tools   # fetches Pandoc 3.9.0.2 for the host platform
 ```
 
 ### Run the Application
+
 ```bash
 npm start
 ```
 
 ### Build for Distribution
+
 ```bash
 npm run download-tools        # once per platform
 npm run bundle:markitdown     # optional, bundles MarkItDown for this host
@@ -165,8 +171,8 @@ Build output goes to `dist/`. Linux produces deb + AppImage + snap; Windows prod
 ## Development
 
 ```bash
-npm test                   # Jest — 184 suites, 3,895 tests
-npm run test:e2e           # Electron smoke under Xvfb (28 checks incl. axe-core a11y)
+npm test                   # Jest — 187 suites, 3,960 tests
+npm run test:e2e           # Electron smoke under Xvfb (31 checks incl. axe-core, keyboard and AX-tree a11y)
 npm run test:watch | test:coverage
 npm run lint               # ESLint (flat config)
 npm run format             # Prettier
@@ -183,16 +189,16 @@ Git tag or GitHub release. Add `-- --bump minor` for a minor release. The older
 `release:local` command remains available when GitHub Releases are re-enabled
 (`-- --publish` pushes the tag for CI).
 
-| Path | Contents |
-|---|---|
-| `src/main.js`, `src/main/` | Electron main process, IPC, export/conversion pipeline |
-| `src/preload.js` | contextBridge IPC bridge for the sandboxed main window and auxiliary windows |
-| `src/renderer.js`, `src/renderer/` | Renderer entry (bundled into `app.bundle.js`), tabs, preview, dialogs, feature controllers |
-| `src/sidebar/`, `src/editor/`, `src/flowchart/` | Panels, CodeMirror setup, flowchart model/geometry/export |
-| `src/plugins/` | Plugin loader/registry plus built-in plugins |
-| `tests/` | Jest suites (`tests/main/` uses the Node environment) |
-| `scripts/` | Tool download, MarkItDown bundling, flowchart bundling, icons |
-| `docs/plans/` | Written plans for work that is designed but not built (see [Roadmap](#roadmap)) |
+| Path                                            | Contents                                                                                   |
+| ----------------------------------------------- | ------------------------------------------------------------------------------------------ |
+| `src/main.js`, `src/main/`                      | Electron main process, IPC, export/conversion pipeline                                     |
+| `src/preload.js`                                | contextBridge IPC bridge for the sandboxed main window and auxiliary windows               |
+| `src/renderer.js`, `src/renderer/`              | Renderer entry (bundled into `app.bundle.js`), tabs, preview, dialogs, feature controllers |
+| `src/sidebar/`, `src/editor/`, `src/flowchart/` | Panels, CodeMirror setup, flowchart model/geometry/export                                  |
+| `src/plugins/`                                  | Plugin loader/registry plus built-in plugins                                               |
+| `tests/`                                        | Jest suites (`tests/main/` uses the Node environment)                                      |
+| `scripts/`                                      | Tool download, MarkItDown bundling, flowchart bundling, icons                              |
+| `docs/plans/`                                   | Written plans for work that is designed but not built (see [Roadmap](#roadmap))            |
 
 Architecture, security model, packaging details, and known issues live in
 [`CLAUDE.md`](CLAUDE.md); build tooling is documented in
@@ -212,41 +218,41 @@ is built. Nothing listed there has started.
 
 ## Keyboard Shortcuts
 
-| Action | Shortcut |
-|--------|----------|
-| New File | Ctrl+N |
-| Open File | Ctrl+O |
-| Open PDF | Ctrl+Shift+O |
-| Save | Ctrl+S |
-| Save As | Ctrl+Shift+S |
-| Export | Ctrl+E |
-| Quick Switcher | Ctrl+P |
-| Print | File → Print (no default shortcut) |
-| Print Preview | File → Print → Print Preview |
-| Find | Ctrl+F |
-| Undo | Ctrl+Z |
-| Redo | Ctrl+Shift+Z |
-| New Tab | Ctrl+T |
-| Close Tab | Ctrl+W |
-| Toggle Preview | Ctrl+Shift+V |
-| Zoom In | Ctrl+Shift++ |
-| Zoom Out | Ctrl+Shift+- |
-| Command Palette | Ctrl+Shift+P |
-| Preferences | Ctrl+, |
-| Keyboard Shortcuts (remappable) | Edit → Keyboard Shortcuts… |
-| Zen Mode | F11 |
-| Writing Analytics | Command Palette only (Ctrl+Shift+A belongs to ASCII Art) |
-| Quick Note | Ctrl+Alt+Q |
-| Universal Converter | Ctrl+Shift+C |
-| Table Generator | Ctrl+Shift+T |
-| ASCII Art Generator | Ctrl+Shift+A |
-| Daily Notes | Ctrl+Alt+D |
-| Flowchart Generator | Ctrl+Alt+F |
-| Next Comment | F8 |
-| Add Comment at Cursor | Ctrl+Alt+M |
-| Flowchart window: Undo | Ctrl+Z |
-| Flowchart window: Redo | Ctrl+Shift+Z |
-| Flowchart window: Delete selected | Delete |
+| Action                            | Shortcut                                                 |
+| --------------------------------- | -------------------------------------------------------- |
+| New File                          | Ctrl+N                                                   |
+| Open File                         | Ctrl+O                                                   |
+| Open PDF                          | Ctrl+Shift+O                                             |
+| Save                              | Ctrl+S                                                   |
+| Save As                           | Ctrl+Shift+S                                             |
+| Export                            | Ctrl+E                                                   |
+| Quick Switcher                    | Ctrl+P                                                   |
+| Print                             | File → Print (no default shortcut)                       |
+| Print Preview                     | File → Print → Print Preview                             |
+| Find                              | Ctrl+F                                                   |
+| Undo                              | Ctrl+Z                                                   |
+| Redo                              | Ctrl+Shift+Z                                             |
+| New Tab                           | Ctrl+T                                                   |
+| Close Tab                         | Ctrl+W                                                   |
+| Toggle Preview                    | Ctrl+Shift+V                                             |
+| Zoom In                           | Ctrl+Shift++                                             |
+| Zoom Out                          | Ctrl+Shift+-                                             |
+| Command Palette                   | Ctrl+Shift+P                                             |
+| Preferences                       | Ctrl+,                                                   |
+| Keyboard Shortcuts (remappable)   | Edit → Keyboard Shortcuts…                               |
+| Zen Mode                          | F11                                                      |
+| Writing Analytics                 | Command Palette only (Ctrl+Shift+A belongs to ASCII Art) |
+| Quick Note                        | Ctrl+Alt+Q                                               |
+| Universal Converter               | Ctrl+Shift+C                                             |
+| Table Generator                   | Ctrl+Shift+T                                             |
+| ASCII Art Generator               | Ctrl+Shift+A                                             |
+| Daily Notes                       | Ctrl+Alt+D                                               |
+| Flowchart Generator               | Ctrl+Alt+F                                               |
+| Next Comment                      | F8                                                       |
+| Add Comment at Cursor             | Ctrl+Alt+M                                               |
+| Flowchart window: Undo            | Ctrl+Z                                                   |
+| Flowchart window: Redo            | Ctrl+Shift+Z                                             |
+| Flowchart window: Delete selected | Delete                                                   |
 
 ## Appearance
 
@@ -268,54 +274,54 @@ CAMS2 design system: brand `#e5461f`, the warm ConcreteInfo gray scale, **Inter*
 
 ### Light (14)
 
-| Theme | Id |
-|---|---|
-| Atom One Light (Default) | `atomonelight` |
-| GitHub Light | `github` |
-| Light | `light` |
-| Solarized Light | `solarized` |
-| Gruvbox Light | `gruvbox-light` |
-| Ayu Light | `ayu-light` |
-| Sepia | `sepia` |
-| Paper | `paper` |
-| Rose Pine Dawn | `rosepine-dawn` |
-| Concrete Light | `concrete-light` |
-| Catppuccin Latte | `catppuccin-latte` |
-| One Light | `one-light` |
-| Winter is Coming (Light) | `winter-is-coming-light` |
-| Spring Light *(seasonal)* | `spring-light` |
+| Theme                     | Id                       |
+| ------------------------- | ------------------------ |
+| Atom One Light (Default)  | `atomonelight`           |
+| GitHub Light              | `github`                 |
+| Light                     | `light`                  |
+| Solarized Light           | `solarized`              |
+| Gruvbox Light             | `gruvbox-light`          |
+| Ayu Light                 | `ayu-light`              |
+| Sepia                     | `sepia`                  |
+| Paper                     | `paper`                  |
+| Rose Pine Dawn            | `rosepine-dawn`          |
+| Concrete Light            | `concrete-light`         |
+| Catppuccin Latte          | `catppuccin-latte`       |
+| One Light                 | `one-light`              |
+| Winter is Coming (Light)  | `winter-is-coming-light` |
+| Spring Light _(seasonal)_ | `spring-light`           |
 
 ### Dark (22)
 
-| Theme | Id |
-|---|---|
-| Dark | `dark` |
-| One Dark | `onedark` |
-| Dracula | `dracula` |
-| Nord | `nord` |
-| Monokai | `monokai` |
-| Material | `material` |
-| Gruvbox Dark | `gruvbox-dark` |
-| Tokyo Night | `tokyonight` |
-| Palenight | `palenight` |
-| Ayu Dark | `ayu-dark` |
-| Ayu Mirage | `ayu-mirage` |
-| Oceanic Next | `oceanic-next` |
-| Cobalt2 | `cobalt2` |
-| Concrete Dark | `concrete-dark` |
-| Concrete Warm | `concrete-warm` |
-| Catppuccin Frappé | `catppuccin-frappe` |
-| Catppuccin Macchiato | `catppuccin-macchiato` |
-| Catppuccin Mocha | `catppuccin-mocha` |
-| Tokyo Night Storm | `tokyo-night-storm` |
-| Synthwave '84 | `synthwave-84` |
-| Outrun | `outrun` |
+| Theme                   | Id                      |
+| ----------------------- | ----------------------- |
+| Dark                    | `dark`                  |
+| One Dark                | `onedark`               |
+| Dracula                 | `dracula`               |
+| Nord                    | `nord`                  |
+| Monokai                 | `monokai`               |
+| Material                | `material`              |
+| Gruvbox Dark            | `gruvbox-dark`          |
+| Tokyo Night             | `tokyonight`            |
+| Palenight               | `palenight`             |
+| Ayu Dark                | `ayu-dark`              |
+| Ayu Mirage              | `ayu-mirage`            |
+| Oceanic Next            | `oceanic-next`          |
+| Cobalt2                 | `cobalt2`               |
+| Concrete Dark           | `concrete-dark`         |
+| Concrete Warm           | `concrete-warm`         |
+| Catppuccin Frappé       | `catppuccin-frappe`     |
+| Catppuccin Macchiato    | `catppuccin-macchiato`  |
+| Catppuccin Mocha        | `catppuccin-mocha`      |
+| Tokyo Night Storm       | `tokyo-night-storm`     |
+| Synthwave '84           | `synthwave-84`          |
+| Outrun                  | `outrun`                |
 | Winter is Coming (Dark) | `winter-is-coming-dark` |
 
 ### High-Contrast (1)
 
-| Theme | Id |
-|---|---|
+| Theme                          | Id                  |
+| ------------------------------ | ------------------- |
 | Solarized Dark (High Contrast) | `solarized-dark-hc` |
 
 The currently-selected theme persists across restarts in `<userData>/settings.json` (key `theme`, default `atomonelight`). Adding a new theme is one `register()` call in the bootstrap plus one CSS file under `src/styles/themes/`.
@@ -323,6 +329,7 @@ The currently-selected theme persists across restarts in `<userData>/settings.js
 ## PDF Viewer
 
 Open PDF files directly in MarkdownConverter:
+
 - **File > Open PDF** or **Ctrl+Shift+O**
 - Navigate pages with arrow buttons or page input
 - Zoom controls: +/- buttons, Fit Width, Fit Page
@@ -337,14 +344,14 @@ the system when present.
 
 ### Bundled with the app
 
-| Component | License | Role |
-|---|---|---|
-| [Pandoc](https://pandoc.org) 3.9.0.2 | GPL-2.0+ (separate process) | 25+ export/import formats |
-| [FFmpeg](https://ffmpeg.org) (via ffmpeg-static) | GPL-3.0+ build (separate process) | audio/video tools |
-| [MarkItDown](https://github.com/microsoft/markitdown) (MIT) + embedded Python runtime (PSF) | MIT / PSF | any-file → Markdown import (PDF/DOCX/PPTX/XLSX/Outlook/EPUB/images/ZIP) |
-| [sharp](https://sharp.pixelplumbing.com) + libvips | Apache-2.0 / LGPL-2.1+ (dynamic) | image tools |
-| [KaTeX](https://katex.org), [marked](https://marked.js.org), [highlight.js], [DOMPurify], [mermaid], [CodeMirror 6], pdf-lib (@cantoo fork), pdfjs-dist, JSZip, simple-git | MIT / Apache-2.0 / BSD-3 / MPL-2.0 | editor, preview, PDF, Git |
-| JetBrains Mono & Fira Code fonts | SIL OFL 1.1 | editor typography |
+| Component                                                                                                                                                                  | License                            | Role                                                                    |
+| -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------- | ----------------------------------------------------------------------- |
+| [Pandoc](https://pandoc.org) 3.9.0.2                                                                                                                                       | GPL-2.0+ (separate process)        | 25+ export/import formats                                               |
+| [FFmpeg](https://ffmpeg.org) (via ffmpeg-static)                                                                                                                           | GPL-3.0+ build (separate process)  | audio/video tools                                                       |
+| [MarkItDown](https://github.com/microsoft/markitdown) (MIT) + embedded Python runtime (PSF)                                                                                | MIT / PSF                          | any-file → Markdown import (PDF/DOCX/PPTX/XLSX/Outlook/EPUB/images/ZIP) |
+| [sharp](https://sharp.pixelplumbing.com) + libvips                                                                                                                         | Apache-2.0 / LGPL-2.1+ (dynamic)   | image tools                                                             |
+| [KaTeX](https://katex.org), [marked](https://marked.js.org), [highlight.js], [DOMPurify], [mermaid], [CodeMirror 6], pdf-lib (@cantoo fork), pdfjs-dist, JSZip, simple-git | MIT / Apache-2.0 / BSD-3 / MPL-2.0 | editor, preview, PDF, Git                                               |
+| JetBrains Mono & Fira Code fonts                                                                                                                                           | SIL OFL 1.1                        | editor typography                                                       |
 
 GPL-licensed tools run as **separate processes** (never linked into the app)
 and their complete corresponding sources are offered in
@@ -387,6 +394,7 @@ MarkdownConverter's application code is MIT-licensed. Third-party components kee
 their own licenses; the GPL-licensed tools (Pandoc, FFmpeg) run as separate
 processes and their sources are offered in [SOURCES.md](SOURCES.md). Main
 components:
+
 - **Electron** - MIT License
 - **pdf-lib** (`@cantoo` fork) - MIT License
 - **pdfjs-dist** - Apache 2.0 License

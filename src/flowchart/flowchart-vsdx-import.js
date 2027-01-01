@@ -1,5 +1,5 @@
 /**
- * Pure translator: Visio (.vsdx) first page → flow model.
+ * Pure translator: Visio (.vsdx) page → flow model.
  *
  * Reads a .vsdx OOXML archive with JSZip (works in Node and in the sandboxed
  * flowchart renderer — no Node fs, no DOM) and produces the same model
@@ -13,9 +13,24 @@
  * `manualInput`, `delay`); `kind` carries the closest Mermaid kind.
  * Edge kinds are `solid` / `dotted` / `thick`.
  *
+ * Pages (multi-page import):
+ *   - `visio/pages/pages.xml` supplies the ordered `<Page>` list with display
+ *     names (`Name`, falling back to `NameU`). Each page's `<Rel r:id="…"/>`
+ *     resolves through `visio/pages/_rels/pages.xml.rels` to its `pageN.xml`
+ *     part when the relationship target exists; otherwise pages fall back to
+ *     the next unused `visio/pages/pageM.xml` in order.
+ *   - When pages.xml is absent or unusable, pages are the numerically sorted
+ *     `visio/pages/pageN.xml` entries (display name `Page N`).
+ *   - `fromVsdx(bytes, options)` imports page index 0 by default. Pass
+ *     `options.pageIndex` (0-based integer) or `options.pageName` (matches the
+ *     display name or `NameU`, exact first then case-insensitive) to pick
+ *     another page. `pageIndex` wins when both are supplied. The result
+ *     carries `pageIndex`, `pageCount`, `pageName` and `pageNames`.
+ *   - `listVsdxPages(bytes)` enumerates `{ pages: [{ index, name, fileName }],
+ *     errors, warnings }` without reading/importing page shapes; `fileName` is
+ *     the part name relative to `visio/pages/` (e.g. `page1.xml`).
+ *
  * Supported subset:
- *   - First page only (`visio/pages/page1.xml`, else the lowest-numbered
- *     `visio/pages/pageN.xml`). Multi-page drawings import page 1.
  *   - Shapes with direct `<Cell N="PinX" V="…"/>` cells (real Visio) or the
  *     `<XForm><PinX>…</PinX></XForm>` layout written by
  *     `flowchart-vsdx-export.js`, so exports round-trip.
@@ -41,14 +56,16 @@
  *   - No DOM/DOMParser: a small tolerant XML tokenizer handles comments,
  *     CDATA, processing instructions, entities, arbitrary attribute order and
  *     nesting.
- *   - Only page-1 shapes/connectors; stencil masters, layers, themes,
- *     embedded images, text formatting and sub-shape geometry are not read.
+ *   - Only the selected page's shapes/connectors; stencil masters, layers,
+ *     themes, embedded images, text formatting and sub-shape geometry are not
+ *     read.
  *   - No zlib dependency of our own: JSZip handles ZIP decompression.
  *   - Caps: MAX_NODES shapes, MAX_EDGES connectors, MAX_ZIP_ENTRIES archive
  *     entries, MAX_XML_CHARS per XML part, MAX_GROUP_DEPTH nesting.
  *
  * Never throws: fatal problems return `{ nodes: [], edges: [], errors: [msg],
- * warnings: [] }`; recoverable skips are listed in `warnings`.
+ * warnings: [], pageIndex, pageCount, pageName, pageNames }`; recoverable
+ * skips are listed in `warnings`.
  *
  * @module flowchart-vsdx-import
  */
@@ -78,6 +95,7 @@ const NO_PAGE_ERROR = 'No Visio page XML found in the VSDX archive.';
 const PAGE_TOO_LARGE_ERROR = 'Visio page XML exceeds the supported size limit.';
 const MALFORMED_PAGE_ERROR = 'Invalid or malformed Visio page XML.';
 const NO_SHAPES_ERROR = 'No shapes found in the Visio page.';
+const INVALID_PAGE_INDEX_ERROR = 'Page index must be a non-negative integer.';
 
 const UNSAFE_KEYS = new Set(['__proto__', 'prototype', 'constructor']);
 
@@ -999,24 +1017,211 @@ function buildEdges(root, ctx) {
 // Archive reading
 // ---------------------------------------------------------------------------
 
-function fail(message) {
-  return { nodes: [], edges: [], errors: [message], warnings: [] };
+function fail(message, extra) {
+  const result = {
+    nodes: [],
+    edges: [],
+    errors: [message],
+    warnings: [],
+    pageIndex: null,
+    pageCount: 0,
+    pageName: '',
+    pageNames: [],
+  };
+  if (extra && typeof extra === 'object') Object.assign(result, extra);
+  if (Array.isArray(result.warnings)) result.warnings = result.warnings.slice();
+  return result;
 }
 
-function findPagePath(entries) {
-  if (entries.has('visio/pages/page1.xml')) return 'visio/pages/page1.xml';
-  let bestPath = null;
-  let bestNumber = Infinity;
+async function openVsdxEntries(input) {
+  const bytes = toUint8Array(input);
+  if (!bytes) return { error: NON_BINARY_ERROR };
+  if (bytes.length === 0) return { error: EMPTY_INPUT_ERROR };
+  if (!hasZipSignature(bytes)) return { error: NOT_ZIP_ERROR };
+
+  let zip;
+  try {
+    zip = await JSZip.loadAsync(bytes);
+  } catch {
+    return { error: CORRUPT_ERROR };
+  }
+
+  const zipFiles = (zip && zip.files) || {};
+  const rawNames = Object.keys(zipFiles);
+  if (rawNames.length > MAX_ZIP_ENTRIES) return { error: TOO_MANY_ENTRIES_ERROR };
+
+  const entries = new Map();
+  for (const rawName of rawNames) {
+    const entry = zipFiles[rawName];
+    if (!entry || entry.dir) continue;
+    const normalized = rawName.replace(/\\/g, '/').replace(/^\/+/, '').toLowerCase();
+    if (!entries.has(normalized)) entries.set(normalized, entry);
+  }
+  return { entries };
+}
+
+function listPageEntries(entries) {
+  const found = [];
   for (const path of entries.keys()) {
     const match = /^visio\/pages\/page(\d+)\.xml$/.exec(path);
-    if (!match) continue;
-    const number = Number(match[1]);
-    if (number < bestNumber) {
-      bestNumber = number;
-      bestPath = path;
+    if (match) found.push({ path, number: Number(match[1]) });
+  }
+  found.sort((a, b) => a.number - b.number || (a.path < b.path ? -1 : a.path > b.path ? 1 : 0));
+  return found;
+}
+
+function normalizeRelTarget(target) {
+  const text = String(target || '')
+    .trim()
+    .replace(/\\/g, '/');
+  if (!text) return '';
+  if (text.startsWith('/')) return text.replace(/^\/+/, '').toLowerCase();
+  const parts = `visio/pages/${text}`.split('/');
+  const out = [];
+  for (const part of parts) {
+    if (!part || part === '.') continue;
+    if (part === '..') {
+      if (out.length) out.pop();
+      continue;
+    }
+    out.push(part);
+  }
+  return out.join('/').toLowerCase();
+}
+
+function parsePageRels(xml) {
+  const map = new Map();
+  const tree = xml ? parseXmlTree(xml) : null;
+  if (!tree) return map;
+  for (const rel of collectDescendants(tree, 'relationship')) {
+    const id = attr(rel, 'id').trim();
+    const target = attr(rel, 'target').trim();
+    if (id && target) map.set(id, target);
+  }
+  return map;
+}
+
+function pageRelId(pageNode) {
+  for (const child of pageNode.children) {
+    if (child.local !== 'rel') continue;
+    for (const key of Object.keys(child.attrs || {})) {
+      if (key === 'id' || key.endsWith(':id')) {
+        const value = attr(child, key).trim();
+        if (value) return value;
+      }
     }
   }
-  return bestPath;
+  return '';
+}
+
+function pageFileName(path) {
+  const prefix = 'visio/pages/';
+  return path.startsWith(prefix) ? path.slice(prefix.length) : path;
+}
+
+/**
+ * Resolve the ordered page list from pages.xml + its relationships, falling
+ * back to the numerically sorted visio/pages/pageN.xml entries.
+ *
+ * @returns {Promise<{pages: Array, pagesTree: Array|null}>}
+ */
+async function resolvePages(entries, warnings) {
+  const pagesXml = await readOptionalXml(entries, 'visio/pages/pages.xml', warnings);
+  const pagesTree = pagesXml ? parseXmlTree(pagesXml) : null;
+  const relsXml = await readOptionalXml(entries, 'visio/pages/_rels/pages.xml.rels', warnings);
+  const rels = parsePageRels(relsXml);
+  const pageEntries = listPageEntries(entries);
+  const usedPaths = new Set();
+  const pages = [];
+  const pageNodes = pagesTree ? collectDescendants(pagesTree, 'page') : [];
+
+  for (let position = 0; position < pageNodes.length; position += 1) {
+    const node = pageNodes[position];
+    const nameU = normalizeLabel(attr(node, 'nameu'));
+    const displayName = normalizeLabel(attr(node, 'name')) || nameU;
+    const relId = pageRelId(node);
+    let path = relId && rels.has(relId) ? normalizeRelTarget(rels.get(relId)) : '';
+    if (!path || !entries.has(path) || usedPaths.has(path)) {
+      path = '';
+      const sequential = `visio/pages/page${position + 1}.xml`;
+      if (entries.has(sequential) && !usedPaths.has(sequential)) {
+        path = sequential;
+      } else {
+        const next = pageEntries.find((entry) => !usedPaths.has(entry.path));
+        if (next) path = next.path;
+      }
+    }
+    if (!path) {
+      warnings.push(
+        `Skipped Visio page "${displayName || `Page ${pages.length + 1}`}": page XML not found.`
+      );
+      continue;
+    }
+    usedPaths.add(path);
+    pages.push({
+      index: pages.length,
+      name: displayName || `Page ${pages.length + 1}`,
+      nameU,
+      fileName: pageFileName(path),
+      path,
+      pageNode: node,
+    });
+  }
+
+  if (pages.length === 0) {
+    for (const entry of pageEntries) {
+      pages.push({
+        index: pages.length,
+        name: `Page ${entry.number}`,
+        nameU: '',
+        fileName: pageFileName(entry.path),
+        path: entry.path,
+        pageNode: null,
+      });
+    }
+  }
+
+  return { pages, pagesTree };
+}
+
+function pageOutOfRangeError(index, count) {
+  return `Page index ${index} is out of range (the VSDX archive has ${count} ${
+    count === 1 ? 'page' : 'pages'
+  }).`;
+}
+
+function selectPage(pages, options) {
+  const opts = options && typeof options === 'object' ? options : {};
+  if (opts.pageIndex !== undefined && opts.pageIndex !== null) {
+    if (
+      typeof opts.pageIndex !== 'number' ||
+      !Number.isInteger(opts.pageIndex) ||
+      opts.pageIndex < 0
+    ) {
+      return { error: INVALID_PAGE_INDEX_ERROR };
+    }
+    if (opts.pageIndex >= pages.length) {
+      return { error: pageOutOfRangeError(opts.pageIndex, pages.length) };
+    }
+    return { page: pages[opts.pageIndex] };
+  }
+  if (opts.pageName !== undefined && opts.pageName !== null) {
+    const wanted = String(opts.pageName).trim();
+    if (wanted) {
+      const exact = pages.find(
+        (page) => page.name === wanted || (page.nameU && page.nameU === wanted)
+      );
+      if (exact) return { page: exact };
+      const lower = wanted.toLowerCase();
+      const loose = pages.find(
+        (page) =>
+          page.name.toLowerCase() === lower || (page.nameU && page.nameU.toLowerCase() === lower)
+      );
+      if (loose) return { page: loose };
+      return { error: `No Visio page named "${wanted}" found in the VSDX archive.` };
+    }
+  }
+  return { page: pages[0] };
 }
 
 async function readXmlEntry(entries, path) {
@@ -1053,64 +1258,91 @@ async function readOptionalXml(entries, path, warnings) {
 }
 
 /**
- * Parse the first page of a Visio .vsdx archive into the flow model.
+ * Enumerate the pages of a Visio .vsdx archive without importing shapes.
  *
  * @param {Uint8Array|ArrayBuffer|Buffer} input - .vsdx zip bytes
- * @returns {Promise<{nodes: Array, edges: Array, errors: string[], warnings: string[]}>}
+ * @returns {Promise<{pages: Array<{index: number, name: string, fileName: string}>, errors: string[], warnings: string[]}>}
  */
-async function fromVsdx(input) {
+async function listVsdxPages(input) {
   try {
-    const bytes = toUint8Array(input);
-    if (!bytes) return fail(NON_BINARY_ERROR);
-    if (bytes.length === 0) return fail(EMPTY_INPUT_ERROR);
-    if (!hasZipSignature(bytes)) return fail(NOT_ZIP_ERROR);
+    const opened = await openVsdxEntries(input);
+    if (opened.error) return { pages: [], errors: [opened.error], warnings: [] };
+    const warnings = [];
+    const { pages } = await resolvePages(opened.entries, warnings);
+    if (pages.length === 0) return { pages: [], errors: [NO_PAGE_ERROR], warnings };
+    return {
+      pages: pages.map((page) => ({
+        index: page.index,
+        name: page.name,
+        fileName: page.fileName,
+      })),
+      errors: [],
+      warnings,
+    };
+  } catch {
+    return { pages: [], errors: [CORRUPT_ERROR], warnings: [] };
+  }
+}
 
-    let zip;
-    try {
-      zip = await JSZip.loadAsync(bytes);
-    } catch {
-      return fail(CORRUPT_ERROR);
-    }
+/**
+ * Parse a page of a Visio .vsdx archive into the flow model.
+ *
+ * @param {Uint8Array|ArrayBuffer|Buffer} input - .vsdx zip bytes
+ * @param {{pageIndex?: number, pageName?: string}} [options] - page selection;
+ *   defaults to page index 0.
+ * @returns {Promise<{nodes: Array, edges: Array, errors: string[], warnings: string[], pageIndex: number|null, pageCount: number, pageName: string, pageNames: string[]}>}
+ */
+async function fromVsdx(input, options) {
+  try {
+    const opened = await openVsdxEntries(input);
+    if (opened.error) return fail(opened.error);
+    const entries = opened.entries;
 
-    const zipFiles = (zip && zip.files) || {};
-    const rawNames = Object.keys(zipFiles);
-    if (rawNames.length > MAX_ZIP_ENTRIES) return fail(TOO_MANY_ENTRIES_ERROR);
+    const warnings = [];
+    const { pages, pagesTree } = await resolvePages(entries, warnings);
+    if (pages.length === 0) return fail(NO_PAGE_ERROR, { warnings });
 
-    const entries = new Map();
-    for (const rawName of rawNames) {
-      const entry = zipFiles[rawName];
-      if (!entry || entry.dir) continue;
-      const normalized = rawName.replace(/\\/g, '/').replace(/^\/+/, '').toLowerCase();
-      if (!entries.has(normalized)) entries.set(normalized, entry);
-    }
+    const pageNames = pages.map((page) => page.name);
+    const selectionMeta = {
+      pageIndex: null,
+      pageCount: pages.length,
+      pageName: '',
+      pageNames,
+      warnings,
+    };
+    const selection = selectPage(pages, options);
+    if (selection.error) return fail(selection.error, selectionMeta);
 
-    const pagePath = findPagePath(entries);
-    if (!pagePath) return fail(NO_PAGE_ERROR);
+    const page = selection.page;
+    const pageMeta = {
+      pageIndex: page.index,
+      pageCount: pages.length,
+      pageName: page.name,
+      pageNames,
+    };
 
     let pageRead;
     try {
-      pageRead = await readXmlEntry(entries, pagePath);
+      pageRead = await readXmlEntry(entries, page.path);
     } catch {
-      return fail(CORRUPT_ERROR);
+      return fail(CORRUPT_ERROR, { ...pageMeta, warnings });
     }
-    if (pageRead.tooLarge) return fail(PAGE_TOO_LARGE_ERROR);
-    if (!pageRead.text) return fail(MALFORMED_PAGE_ERROR);
+    if (pageRead.tooLarge) return fail(PAGE_TOO_LARGE_ERROR, { ...pageMeta, warnings });
+    if (!pageRead.text) return fail(MALFORMED_PAGE_ERROR, { ...pageMeta, warnings });
 
     const pageTree = parseXmlTree(pageRead.text);
     const pageRoot = pageTree && pageTree[0];
     if (!pageRoot || (pageRoot.local !== 'pagecontents' && pageRoot.local !== 'shapes')) {
-      return fail(MALFORMED_PAGE_ERROR);
+      return fail(MALFORMED_PAGE_ERROR, { ...pageMeta, warnings });
     }
 
-    const warnings = [];
-    const pagesXml = await readOptionalXml(entries, 'visio/pages/pages.xml', warnings);
     const documentXml = await readOptionalXml(entries, 'visio/document.xml', warnings);
     const mastersXml = await readOptionalXml(entries, 'visio/masters/masters.xml', warnings);
 
-    const pagesTree = pagesXml ? parseXmlTree(pagesXml) : null;
     const documentTree = documentXml ? parseXmlTree(documentXml) : null;
 
     let pageHeight = extractPageHeight(pageTree);
+    if (pageHeight === null && page.pageNode) pageHeight = extractPageHeight([page.pageNode]);
     if (pageHeight === null && pagesTree) pageHeight = extractPageHeight(pagesTree);
     if (pageHeight === null && documentTree) pageHeight = extractPageHeight(documentTree);
     if (pageHeight === null) pageHeight = DEFAULT_PAGE_HEIGHT_IN;
@@ -1147,12 +1379,24 @@ async function fromVsdx(input) {
     buildEdges(pageRoot, ctx);
 
     if (ctx.nodes.length === 0) {
-      return { nodes: [], edges: [], errors: [NO_SHAPES_ERROR], warnings: ctx.warnings };
+      return {
+        nodes: [],
+        edges: [],
+        errors: [NO_SHAPES_ERROR],
+        warnings: ctx.warnings,
+        ...pageMeta,
+      };
     }
-    return { nodes: ctx.nodes, edges: ctx.edges, errors: [], warnings: ctx.warnings };
+    return {
+      nodes: ctx.nodes,
+      edges: ctx.edges,
+      errors: [],
+      warnings: ctx.warnings,
+      ...pageMeta,
+    };
   } catch {
     return fail(CORRUPT_ERROR);
   }
 }
 
-module.exports = { fromVsdx, isVsdxBytes, isVsdxFilename };
+module.exports = { fromVsdx, listVsdxPages, isVsdxBytes, isVsdxFilename };

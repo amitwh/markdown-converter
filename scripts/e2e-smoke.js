@@ -212,6 +212,25 @@ async function setEditorText(text) {
   return true;
 }
 
+async function pressKey(keyName, code, windowsVirtualKeyCode, modifiers = 0) {
+  await cdpSend('Input.dispatchKeyEvent', {
+    type: 'keyDown',
+    key: keyName,
+    code,
+    windowsVirtualKeyCode,
+    nativeVirtualKeyCode: windowsVirtualKeyCode,
+    modifiers,
+  });
+  await cdpSend('Input.dispatchKeyEvent', {
+    type: 'keyUp',
+    key: keyName,
+    code,
+    windowsVirtualKeyCode,
+    nativeVirtualKeyCode: windowsVirtualKeyCode,
+    modifiers,
+  });
+}
+
 async function launchElectron() {
   const electronPath = require('electron');
   const tmpConfig = fs.mkdtempSync(path.join(os.tmpdir(), 'mc-e2e-'));
@@ -359,6 +378,37 @@ async function runChecks(pdfPath, batchFixture) {
     cspCheck ? JSON.stringify(cspCheck) : 'no CSP result'
   );
 
+  // 1b. Keyboard skip link reaches the editor (screen-reader/keyboard path).
+  await evaluate(`(() => {
+    if (document.activeElement && typeof document.activeElement.blur === 'function') {
+      document.activeElement.blur();
+    }
+    return true;
+  })()`);
+  await pressKey('Tab', 'Tab', 9);
+  const skipFocused = await evaluate(
+    `Boolean(document.activeElement && document.activeElement.classList.contains('skip-link'))`
+  );
+  await pressKey('Enter', 'Enter', 13);
+  let skipMovedFocus = false;
+  try {
+    skipMovedFocus = await waitFor(
+      () =>
+        evaluate(`(() => {
+          const active = document.activeElement;
+          return Boolean(active) && (active.id === 'editor-container' || active.classList.contains('cm-content'));
+        })()`),
+      { label: 'skip link focus target', timeoutMs: 2000 }
+    );
+  } catch {
+    skipMovedFocus = false;
+  }
+  record(
+    'Skip link is first focus stop and moves focus to the editor',
+    skipFocused && skipMovedFocus,
+    JSON.stringify({ skipFocused, skipMovedFocus })
+  );
+
   // 2. Content -> live preview
   await setEditorText('# Smoke Test\n\nHello **world** and [link](https://example.com).');
   const previewOk = await waitFor(
@@ -471,6 +521,38 @@ async function runChecks(pdfPath, batchFixture) {
     a11yDetail
   );
 
+  // 3z. Accessibility tree snapshot (screen-reader oriented landmark/name check).
+  let axAudit = { main: false, editorNamed: false, unnamedButtons: -1, headings: 0 };
+  try {
+    await cdpSend('Accessibility.enable');
+    const axTree = await cdpSend('Accessibility.getFullAXTree');
+    const axNodes = (axTree && axTree.nodes) || [];
+    const visible = axNodes.filter((node) => !node.ignored);
+    axAudit = {
+      main: visible.some((node) => node.role && node.role.value === 'main'),
+      editorNamed: visible.some(
+        (node) =>
+          node.role &&
+          node.role.value === 'textbox' &&
+          /markdown editor/i.test((node.name && node.name.value) || '')
+      ),
+      unnamedButtons: visible.filter(
+        (node) =>
+          node.role &&
+          node.role.value === 'button' &&
+          !String((node.name && node.name.value) || '').trim()
+      ).length,
+      headings: visible.filter((node) => node.role && node.role.value === 'heading').length,
+    };
+  } catch {
+    // leave defaults so the check fails with detail
+  }
+  record(
+    'Accessibility tree exposes main landmark, named editor and no unnamed buttons',
+    axAudit.main && axAudit.editorNamed && axAudit.unnamedButtons === 0 && axAudit.headings > 0,
+    JSON.stringify(axAudit)
+  );
+
   // 4. Preferences dialog + tools buttons
   await evaluate(`(() => { window.openPreferencesDialog(); return true; })()`);
   let prefsOpen = false;
@@ -547,14 +629,17 @@ async function runChecks(pdfPath, batchFixture) {
     { label: 'preferences ready for locale check', timeoutMs: 6000 }
   ).catch(() => {});
   await evaluate(`window.electronAPI.invoke('preferences:update', { locale: 'hi' })`);
+  await evaluate(`(() => { document.getElementById('pref-save').click(); return true; })()`);
   let localeHiOk = false;
   try {
     localeHiOk = await waitFor(
       () =>
         evaluate(`(() => {
           const label = document.querySelector('#preferences-dialog label[for="pref-locale"]');
+          const status = document.getElementById('preferences-status');
           return document.documentElement.lang === 'hi' && Boolean(label) &&
-            label.textContent.trim() === 'इंटरफ़ेस भाषा';
+            label.textContent.trim() === 'इंटरफ़ेस भाषा' &&
+            Boolean(status) && status.textContent.trim() === 'सहेजने के लिए कोई बदलाव नहीं।';
         })()`),
       { label: 'Hindi DOM translation', timeoutMs: 5000 }
     );
@@ -568,8 +653,10 @@ async function runChecks(pdfPath, batchFixture) {
       () =>
         evaluate(`(() => {
           const label = document.querySelector('#preferences-dialog label[for="pref-locale"]');
+          const status = document.getElementById('preferences-status');
           return document.documentElement.lang === 'en' && Boolean(label) &&
-            label.textContent.trim() === 'Interface language';
+            label.textContent.trim() === 'Interface language' &&
+            (!status || status.textContent.trim() === 'No changes to save.');
         })()`),
       { label: 'English DOM translation restore', timeoutMs: 5000 }
     );
@@ -590,6 +677,73 @@ async function runChecks(pdfPath, batchFixture) {
       })()`),
     { label: 'Preferences locale check close', timeoutMs: 4000 }
   ).catch(() => {});
+
+  // 4c. Modal keyboard trap, Escape close, and focus restoration (Publish dialog).
+  await evaluate(`(() => {
+    const opener = document.getElementById('new-tab-btn') || document.querySelector('.tab');
+    if (opener) opener.focus();
+    return true;
+  })()`);
+  await evaluate(`(() => { window.openPublishDialog(); return true; })()`);
+  const publishKeyboardReady = await waitFor(
+    () =>
+      evaluate(`(() => {
+        const d = document.getElementById('publish-dialog');
+        const title = d && d.querySelector('[data-role="title"]');
+        return Boolean(
+          d && d.classList.contains('open') && getComputedStyle(d).opacity === '1' &&
+          title && title.value.length > 0
+        );
+      })()`),
+    { label: 'publish dialog keyboard ready', timeoutMs: 6000 }
+  ).catch(() => false);
+  if (publishKeyboardReady) {
+    const focusedFirst = await evaluate(`(() => {
+      const d = document.getElementById('publish-dialog');
+      if (!d) return false;
+      const focusables = Array.from(
+        d.querySelectorAll('a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])')
+      ).filter((el) => el.offsetParent !== null && !el.classList.contains('modal-backdrop'));
+      if (focusables.length === 0) return false;
+      focusables[0].focus();
+      return document.activeElement === focusables[0];
+    })()`);
+    await pressKey('Tab', 'Tab', 9, 8); // Shift+Tab from first focusable wraps to last
+    const wrappedToLast = await evaluate(`(() => {
+      const d = document.getElementById('publish-dialog');
+      if (!d) return false;
+      const focusables = Array.from(
+        d.querySelectorAll('a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])')
+      ).filter((el) => el.offsetParent !== null && !el.classList.contains('modal-backdrop'));
+      return focusables.length > 0 && document.activeElement === focusables[focusables.length - 1];
+    })()`);
+    await pressKey('Escape', 'Escape', 27);
+    const closedByEscape = await waitFor(
+      () =>
+        evaluate(`(() => {
+          const el = document.getElementById('publish-dialog');
+          return !el || el.classList.contains('hidden') || getComputedStyle(el).visibility === 'hidden';
+        })()`),
+      { label: 'publish dialog Escape close', timeoutMs: 4000 }
+    ).catch(() => false);
+    const focusRestored = await evaluate(
+      `Boolean(document.activeElement && document.activeElement.id === 'new-tab-btn')`
+    );
+    const modalKeyboardOk = Boolean(
+      focusedFirst && wrappedToLast && closedByEscape && focusRestored
+    );
+    record(
+      'Modal focus trap, Escape close and focus restoration work',
+      modalKeyboardOk,
+      JSON.stringify({ focusedFirst, wrappedToLast, closedByEscape, focusRestored })
+    );
+  } else {
+    record(
+      'Modal focus trap, Escape close and focus restoration work',
+      false,
+      'Publish dialog not ready'
+    );
+  }
 
   // 5. Keyboard Shortcuts dialog
   await evaluate(`(() => { window.openShortcutsDialog(); return true; })()`);
@@ -961,7 +1115,9 @@ async function runChecks(pdfPath, batchFixture) {
       return Boolean(
         panel && !panel.classList.contains('hidden') &&
         d.querySelector('[data-role="snippet-list"]') &&
-        d.querySelector('[data-role="snippet-new"]')
+        d.querySelector('[data-role="snippet-new"]') &&
+        d.querySelector('[data-role="snippet-import"]') &&
+        d.querySelector('[data-role="snippet-export"]')
       );
     })()`);
   } catch {
