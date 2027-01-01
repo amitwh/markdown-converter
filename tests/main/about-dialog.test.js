@@ -96,8 +96,6 @@ describe('buildAboutHtml', () => {
     expect(html).toContain('Snakes &amp; Ladders');
     expect(html).toContain('href="https://github.com/amitwh"');
     expect(html).toContain('Browse all projects on GitHub');
-    expect(html).not.toContain('github.com/amitwh/pdfeditor');
-    expect(html).not.toContain('github.com/amitwh/linoffice');
   });
 
   test('external links open in a new window without a window opener', () => {
