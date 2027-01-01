@@ -211,13 +211,16 @@ function makeHarness({
   const fakeFs = createFakeFs(fsOptions);
   const store = storeOption || createFakeStore(initialStore);
   const loadModule = jest.fn(customLoader || (async () => fake.mod));
+  const resolvedDetectNvidia =
+    detectNvidia ||
+    jest.fn(async () => ({ present: false, name: null, driverVersion: null, source: '' }));
   const manager = createLocalLlamaManager({
     store,
     fsImpl: fakeFs.fsys,
     loadModule,
     appVersion,
     platform,
-    detectNvidia,
+    detectNvidia: resolvedDetectNvidia,
     execFileImpl,
     env,
   });
@@ -740,6 +743,7 @@ describe('LocalLlama', () => {
       expect(result.error).toMatch(/NVIDIA GPU detected \(NVIDIA GeForce RTX 3060\)/);
       expect(result.error).toMatch(/CUDA backend could not be loaded/);
       expect(result.error).toMatch(/Vulkan or CPU will be used/);
+      expect(result.error).not.toMatch(/\.\./);
     });
 
     it('does not probe or alter results when no NVIDIA GPU is detected', async () => {

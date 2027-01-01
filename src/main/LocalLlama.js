@@ -669,9 +669,8 @@ function createLocalLlamaManager({
             gpuTypes.unshift('cuda');
           } else {
             const label = nvidia.name ? ` (${nvidia.name})` : '';
-            cudaProbeError = `NVIDIA GPU detected${label}, but the CUDA backend could not be loaded: ${
-              probe.error || 'unknown error'
-            }. Vulkan or CPU will be used.`;
+            const reason = String(probe.error || 'unknown error').replace(/\.+$/, '');
+            cudaProbeError = `NVIDIA GPU detected${label}, but the CUDA backend could not be loaded: ${reason}. Vulkan or CPU will be used.`;
           }
         }
       }
