@@ -193,7 +193,7 @@ const GUIDE_SECTIONS = [
         items: [
           {
             label: 'Local GGUF Models…',
-            text: 'Preferences → Tools & diagnostics → Local GGUF Models… (or AI Chat → Setup… → Local GGUF & local servers…) selects a .gguf file plus GPU backend, GPU layers, context size and token budget, and can switch the AI provider to the built-in Local GGUF engine in one step. The built-in engine is text-only; use a vision-capable provider or local server for image attachments. AI Assistant Settings also offers an Unload model button, context budget/blocks/top-K fields, Local GGUF context window/output limit fields and a live usage estimate.',
+            text: 'Preferences → Tools & diagnostics → Local GGUF Models… (or AI Chat → Setup… → Local GGUF & local servers…) selects a .gguf file plus GPU backend, GPU layers, context size and token budget, and can switch the AI provider to the built-in Local GGUF engine in one step. The built-in engine is text-only; use a vision-capable provider or local server for image attachments. AI Assistant Settings also offers an Unload model button, context budget/blocks/top-K fields, Local GGUF context window/output limit fields (output tokens up to 131,072) and a live usage estimate. Provider/model settings and the Local GGUF model path sync across Preferences dialogs and the sidebar AI chat status.',
           },
           {
             label: 'Hardware acceleration',

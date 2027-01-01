@@ -408,12 +408,12 @@ async function runChecks(pdfPath, batchFixture) {
     'Sidebar icons are borderless/pill-free Lucide SVGs with per-function colours and labels',
     Boolean(
       sidebarCheck &&
-        !sidebarCheck.error &&
-        sidebarCheck.count >= 9 &&
-        sidebarCheck.lucide === sidebarCheck.count &&
-        sidebarCheck.distinctColours >= 5 &&
-        sidebarCheck.noPills &&
-        sidebarCheck.labelled
+      !sidebarCheck.error &&
+      sidebarCheck.count >= 9 &&
+      sidebarCheck.lucide === sidebarCheck.count &&
+      sidebarCheck.distinctColours >= 5 &&
+      sidebarCheck.noPills &&
+      sidebarCheck.labelled
     ),
     JSON.stringify(sidebarCheck)
   );
@@ -454,13 +454,13 @@ async function runChecks(pdfPath, batchFixture) {
     'Sidebar panel resizes by drag/keyboard, resets on double-click and hides when collapsed',
     Boolean(
       resizeCheck &&
-        !resizeCheck.error &&
-        resizeCheck.expanded &&
-        resizeCheck.afterDrag === resizeCheck.before + 120 &&
-        resizeCheck.afterKey === resizeCheck.afterDrag - 16 &&
-        resizeCheck.ariaNow === resizeCheck.afterKey &&
-        resizeCheck.afterReset === 280 &&
-        resizeCheck.collapsed
+      !resizeCheck.error &&
+      resizeCheck.expanded &&
+      resizeCheck.afterDrag === resizeCheck.before + 120 &&
+      resizeCheck.afterKey === resizeCheck.afterDrag - 16 &&
+      resizeCheck.ariaNow === resizeCheck.afterKey &&
+      resizeCheck.afterReset === 280 &&
+      resizeCheck.collapsed
     ),
     JSON.stringify(resizeCheck)
   );
@@ -493,11 +493,11 @@ async function runChecks(pdfPath, batchFixture) {
     'Toolbar icons are borderless/pill-free Lucide SVGs with per-function colours',
     Boolean(
       toolbarCheck &&
-        !toolbarCheck.error &&
-        toolbarCheck.count >= 20 &&
-        toolbarCheck.lucide === toolbarCheck.count &&
-        toolbarCheck.distinctColours >= 10 &&
-        toolbarCheck.noPills
+      !toolbarCheck.error &&
+      toolbarCheck.count >= 20 &&
+      toolbarCheck.lucide === toolbarCheck.count &&
+      toolbarCheck.distinctColours >= 10 &&
+      toolbarCheck.noPills
     ),
     JSON.stringify(toolbarCheck)
   );
@@ -536,16 +536,16 @@ async function runChecks(pdfPath, batchFixture) {
     'Status bar carries save state, tab count, Offline badge and ConcreteInfo links',
     Boolean(
       statusCheck &&
-        !statusCheck.error &&
-        statusCheck.missing.length === 0 &&
-        statusCheck.links === 3 &&
-        statusCheck.linkIcons === 3 &&
-        statusCheck.linkHrefs.some((h) => h && h.includes('concreteinfo.in')) &&
-        statusCheck.linkHrefs.some((h) => h && h.includes('linkedin.com/company/concreteinfo')) &&
-        statusCheck.linkHrefs.some((h) => h && h.includes('github.com/amitwh/pageweaver')) &&
-        statusCheck.copyright.includes('ConcreteInfo') &&
-        /Tabs: \d+/.test(statusCheck.tabCount) &&
-        statusCheck.offline.includes('Offline-ready')
+      !statusCheck.error &&
+      statusCheck.missing.length === 0 &&
+      statusCheck.links === 3 &&
+      statusCheck.linkIcons === 3 &&
+      statusCheck.linkHrefs.some((h) => h && h.includes('concreteinfo.in')) &&
+      statusCheck.linkHrefs.some((h) => h && h.includes('linkedin.com/company/concreteinfo')) &&
+      statusCheck.linkHrefs.some((h) => h && h.includes('github.com/amitwh/pageweaver')) &&
+      statusCheck.copyright.includes('ConcreteInfo') &&
+      /Tabs: \d+/.test(statusCheck.tabCount) &&
+      statusCheck.offline.includes('Offline-ready')
     ),
     JSON.stringify(statusCheck)
   );
@@ -588,16 +588,16 @@ async function runChecks(pdfPath, batchFixture) {
     'Search and Daily Notes panels use the modern CAMS2 card/toolbar UI',
     Boolean(
       panelsCheck &&
-        !panelsCheck.error &&
-        panelsCheck.search.rendered &&
-        panelsCheck.search.modeBtns === 2 &&
-        panelsCheck.search.icons >= 4 &&
-        panelsCheck.search.runBtn &&
-        panelsCheck.notes.rendered &&
-        panelsCheck.notes.todayBtn &&
-        panelsCheck.notes.icons >= 3 &&
-        panelsCheck.notes.list &&
-        panelsCheck.collapsed
+      !panelsCheck.error &&
+      panelsCheck.search.rendered &&
+      panelsCheck.search.modeBtns === 2 &&
+      panelsCheck.search.icons >= 4 &&
+      panelsCheck.search.runBtn &&
+      panelsCheck.notes.rendered &&
+      panelsCheck.notes.todayBtn &&
+      panelsCheck.notes.icons >= 3 &&
+      panelsCheck.notes.list &&
+      panelsCheck.collapsed
     ),
     JSON.stringify(panelsCheck)
   );
@@ -1488,7 +1488,15 @@ async function runChecks(pdfPath, batchFixture) {
     const ragDir = fs.mkdtempSync(path.join(os.tmpdir(), 'pw-e2e-rag-'));
     fs.writeFileSync(
       path.join(ragDir, 'guide.md'),
-      ['---', 'tags: [e2e]', '---', '', '# Curing', '', 'Concrete curing needs moisture and time.'].join('\n')
+      [
+        '---',
+        'tags: [e2e]',
+        '---',
+        '',
+        '# Curing',
+        '',
+        'Concrete curing needs moisture and time.',
+      ].join('\n')
     );
     const ragReport = await evaluate(`(async () => {
       const dir = ${JSON.stringify(ragDir)};
@@ -1613,7 +1621,11 @@ async function runChecks(pdfPath, batchFixture) {
     compareE2eOk = false;
     compareE2eDetail = error.message;
   }
-  record('v5 structured document review IPC returns paragraph, table and report', compareE2eOk, compareE2eDetail);
+  record(
+    'v5 structured document review IPC returns paragraph, table and report',
+    compareE2eOk,
+    compareE2eDetail
+  );
 
   // 7b-4. v5 backup status + web capture guard IPC.
   const backupCaptureReport = await evaluate(`(async () => {
@@ -1699,7 +1711,40 @@ async function runChecks(pdfPath, batchFixture) {
     verifyE2eOk = false;
     verifyE2eDetail = error.message;
   }
-  record('v5 redaction verification IPC reports cover-only as not verified', verifyE2eOk, verifyE2eDetail);
+  record(
+    'v5 redaction verification IPC reports cover-only as not verified',
+    verifyE2eOk,
+    verifyE2eDetail
+  );
+
+  // 7b-6. AI provider settings and Local GGUF model path stay in sync.
+  const syncReport = await evaluate(`(async () => {
+    try {
+      const invoke = (channel, payload) => window.electronAPI.invoke(channel, payload);
+      const beforeProvider = await invoke('plugin-settings:get', 'plugins.ai-assistant.provider');
+      const beforeModel = await invoke('plugin-settings:get', 'plugins.ai-assistant.model');
+      const beforeStatus = await invoke('local-llama:status');
+      const beforeConfigModel = beforeStatus && beforeStatus.config ? beforeStatus.config.modelPath : '';
+      await invoke('plugin-settings:set', { key: 'plugins.ai-assistant.provider', value: 'local-gguf' });
+      await invoke('plugin-settings:set', { key: 'plugins.ai-assistant.model', value: 'C:\\e2e-sync-model.gguf' });
+      const afterSetting = await invoke('local-llama:status');
+      const settingToConfig =
+        afterSetting && afterSetting.config && afterSetting.config.modelPath === 'C:\\e2e-sync-model.gguf';
+      await invoke('local-llama:save-config', { modelPath: 'C:\\e2e-sync-model-2.gguf' });
+      const syncedModel = await invoke('plugin-settings:get', 'plugins.ai-assistant.model');
+      const configToSetting = syncedModel === 'C:\\e2e-sync-model-2.gguf';
+      await invoke('local-llama:save-config', { modelPath: beforeConfigModel || '' });
+      await invoke('plugin-settings:set', { key: 'plugins.ai-assistant.provider', value: beforeProvider ?? '' });
+      await invoke('plugin-settings:set', { key: 'plugins.ai-assistant.model', value: beforeModel ?? '' });
+      return Boolean(settingToConfig && configToSetting);
+    } catch {
+      return false;
+    }
+  })()`);
+  record(
+    'AI provider settings and Local GGUF model path stay in sync over IPC',
+    syncReport === true
+  );
 
   // 7c. AI streaming IPC validates requests through the bridge.
   const streamValidation = await evaluate(`(async () => {
@@ -1821,14 +1866,14 @@ async function runChecks(pdfPath, batchFixture) {
     'AI chat panel renders Lucide UI with no critical/serious axe violations',
     Boolean(
       chatPanelReport &&
-        !chatPanelReport.error &&
-        chatPanelReport.hasHero &&
-        chatPanelReport.hasComposer &&
-        chatPanelReport.hasAttachImage &&
-        chatPanelReport.hasFolderPicker &&
-        chatPanelReport.icons >= 8 &&
-        chatPanelReport.critical === 0 &&
-        chatPanelReport.serious === 0
+      !chatPanelReport.error &&
+      chatPanelReport.hasHero &&
+      chatPanelReport.hasComposer &&
+      chatPanelReport.hasAttachImage &&
+      chatPanelReport.hasFolderPicker &&
+      chatPanelReport.icons >= 8 &&
+      chatPanelReport.critical === 0 &&
+      chatPanelReport.serious === 0
     ),
     JSON.stringify(chatPanelReport)
   );

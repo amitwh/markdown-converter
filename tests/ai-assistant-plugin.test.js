@@ -86,7 +86,13 @@ function mountPlugin(initialSettings = {}) {
       return { approved: true, isRemote: false, provider: settings.provider || '' };
     }
     if (channel === 'security:storage-status') {
-      return { available: true, backend: 'gnome_libsecret', strong: true, note: 'Encrypted at rest.', plaintextKeyCount: 0 };
+      return {
+        available: true,
+        backend: 'gnome_libsecret',
+        strong: true,
+        note: 'Encrypted at rest.',
+        plaintextKeyCount: 0,
+      };
     }
     return null;
   });
@@ -553,6 +559,58 @@ describe('AI Assistant plugin — settings modal and chat status', () => {
     expect(harness.ipcInvoke).toHaveBeenCalledWith('local-llama:save-config', {
       contextSize: 4096,
       maxTokens: 1024,
+    });
+  });
+
+  test('chat panel syncs when main broadcasts provider/model or local model changes', async () => {
+    const harness = mountPlugin({ provider: '', model: '' });
+    await flush();
+    const container = renderChat(harness.getPanel());
+    await flush();
+    await flush();
+
+    const badge = container.querySelector('[data-role="badge"]');
+    expect(badge.textContent).toBe('Not configured');
+    const handlers = harness.streamListeners.get('ai-assistant:settings-changed');
+    expect(handlers && handlers.size).toBeGreaterThanOrEqual(1);
+
+    harness.settings.provider = 'local-gguf';
+    harness.settings.model = '/models/qwen2.5-7b.gguf';
+    for (const handler of handlers) handler({ key: 'local-llama' });
+    await flush();
+    await flush();
+
+    expect(badge.textContent).toBe('local-gguf · /models/qwen2.5-7b.gguf');
+    expect(badge.classList.contains('ai-chat-badge-ok')).toBe(true);
+
+    harness.settings.model = '/models/new-model.gguf';
+    for (const handler of handlers) handler({ key: 'plugins.ai-assistant.model' });
+    await flush();
+    await flush();
+    expect(badge.textContent).toBe('local-gguf · /models/new-model.gguf');
+  });
+
+  test('accepts Local GGUF max output tokens above the old 8192 ceiling', async () => {
+    const harness = mountPlugin({ provider: 'local-gguf', model: '/models/qwen.gguf' });
+    harness.setLocalStatusResult({
+      loaded: false,
+      gpuBackend: null,
+      config: { contextSize: 32768, maxTokens: 1024 },
+    });
+    await flush();
+    const container = renderChat(harness.getPanel());
+    const overlay = await openSettings(container);
+    await flush();
+    await flush();
+    const maxTokens = overlay.querySelector('[data-role="local-max-tokens"]');
+    expect(maxTokens.max).toBe('131072');
+    maxTokens.value = '32768';
+    overlay.querySelector('[data-role="save"]').click();
+    await flush();
+    await flush();
+    expect(harness.ipcInvoke).toHaveBeenCalledWith('local-llama:save-config', {
+      contextSize: 32768,
+      maxTokens: 32768,
     });
   });
 

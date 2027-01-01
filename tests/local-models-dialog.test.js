@@ -356,7 +356,7 @@ describe('Local Models dialog', () => {
       { action: 'load', overrides: { 'context-size': '131073' }, pattern: /Context size/ },
       { action: 'save-config', overrides: { 'context-size': '4096.5' }, pattern: /Context size/ },
       { action: 'load', overrides: { 'max-tokens': '63' }, pattern: /Max tokens/ },
-      { action: 'load', overrides: { 'max-tokens': '8193' }, pattern: /Max tokens/ },
+      { action: 'load', overrides: { 'max-tokens': '131073' }, pattern: /Max tokens/ },
       { action: 'load', overrides: { temperature: '2.5' }, pattern: /Temperature/ },
       { action: 'save-config', overrides: { temperature: '-0.1' }, pattern: /Temperature/ },
     ];
@@ -713,7 +713,12 @@ describe('Local Models dialog', () => {
       'local-llama:scan-servers': {
         success: true,
         servers: [
-          { id: 'llamacpp', label: 'llama.cpp server', baseUrl: 'http://127.0.0.1:8080/v1', models: [] },
+          {
+            id: 'llamacpp',
+            label: 'llama.cpp server',
+            baseUrl: 'http://127.0.0.1:8080/v1',
+            models: [],
+          },
         ],
       },
     });
@@ -827,7 +832,9 @@ describe('Local Models dialog', () => {
       'local-llama:detect': () => {
         detectCalls += 1;
         if (detectCalls === 1) return detectFirst.promise;
-        return Promise.resolve(baseDetect({ availability: { available: true, version: 'fresh-7.7.7' } }));
+        return Promise.resolve(
+          baseDetect({ availability: { available: true, version: 'fresh-7.7.7' } })
+        );
       },
     });
 
@@ -837,9 +844,7 @@ describe('Local Models dialog', () => {
     closeLocalModelsDialog();
     await expect(first).resolves.toBe(false);
 
-    detectFirst.resolve(
-      baseDetect({ availability: { available: true, version: 'stale-9.9.9' } })
-    );
+    detectFirst.resolve(baseDetect({ availability: { available: true, version: 'stale-9.9.9' } }));
     await flush();
     expect(role('availability').textContent).not.toContain('stale-9.9.9');
 

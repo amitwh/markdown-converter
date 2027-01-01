@@ -35,7 +35,7 @@ const GPU_MODE_LABELS = Object.freeze({
 const CONTEXT_SIZE_MIN = 512;
 const CONTEXT_SIZE_MAX = 131072;
 const MAX_TOKENS_MIN = 64;
-const MAX_TOKENS_MAX = 8192;
+const MAX_TOKENS_MAX = 131072;
 const TEMPERATURE_MIN = 0;
 const TEMPERATURE_MAX = 2;
 const GPU_LAYERS_MIN = 0;
@@ -233,7 +233,7 @@ function buildDialogDom() {
           </div>
           <div class="form-row local-models-field-row">
             <label for="local-models-max-tokens">Max tokens</label>
-            <input type="number" id="local-models-max-tokens" data-role="max-tokens" min="64" max="8192" step="1" />
+            <input type="number" id="local-models-max-tokens" data-role="max-tokens" min="64" max="131072" step="1" />
           </div>
           <div class="form-row local-models-field-row">
             <label for="local-models-temperature">Temperature</label>
@@ -612,11 +612,7 @@ function validateForm({ requireModelPath }) {
   }
 
   const maxTokens = parseIntegerInput(els.maxTokens.value);
-  if (
-    !Number.isInteger(maxTokens) ||
-    maxTokens < MAX_TOKENS_MIN ||
-    maxTokens > MAX_TOKENS_MAX
-  ) {
+  if (!Number.isInteger(maxTokens) || maxTokens < MAX_TOKENS_MIN || maxTokens > MAX_TOKENS_MAX) {
     return {
       ok: false,
       message: `Max tokens must be a whole number between ${MAX_TOKENS_MIN} and ${MAX_TOKENS_MAX}.`,
@@ -729,10 +725,7 @@ async function handleLoad() {
     const result = await callInvoke('local-llama:load', patch);
     if (!isCurrent(session)) return;
     if (!result || result.success === false) {
-      const message = sanitizeError(
-        result && result.error,
-        'Could not load the local model.'
-      );
+      const message = sanitizeError(result && result.error, 'Could not load the local model.');
       const code = result && typeof result.code === 'string' ? result.code.trim() : '';
       if (result && result.status && typeof result.status === 'object') {
         renderLoaded(result.status);

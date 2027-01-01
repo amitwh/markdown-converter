@@ -276501,7 +276501,7 @@ ${text7}`
       var CONTEXT_SIZE_MIN = 512;
       var CONTEXT_SIZE_MAX = 131072;
       var MAX_TOKENS_MIN = 64;
-      var MAX_TOKENS_MAX = 8192;
+      var MAX_TOKENS_MAX = 131072;
       var TEMPERATURE_MIN = 0;
       var TEMPERATURE_MAX = 2;
       var GPU_LAYERS_MIN = 0;
@@ -276677,7 +276677,7 @@ ${text7}`
           </div>
           <div class="form-row local-models-field-row">
             <label for="local-models-max-tokens">Max tokens</label>
-            <input type="number" id="local-models-max-tokens" data-role="max-tokens" min="64" max="8192" step="1" />
+            <input type="number" id="local-models-max-tokens" data-role="max-tokens" min="64" max="131072" step="1" />
           </div>
           <div class="form-row local-models-field-row">
             <label for="local-models-temperature">Temperature</label>
@@ -277116,10 +277116,7 @@ ${text7}`
           const result = await callInvoke("local-llama:load", patch);
           if (!isCurrent(session)) return;
           if (!result || result.success === false) {
-            const message = sanitizeError(
-              result && result.error,
-              "Could not load the local model."
-            );
+            const message = sanitizeError(result && result.error, "Could not load the local model.");
             const code3 = result && typeof result.code === "string" ? result.code.trim() : "";
             if (result && result.status && typeof result.status === "object") {
               renderLoaded(result.status);
@@ -277436,8 +277433,14 @@ ${text7}`
         init(context2) {
           this.context = context2;
           this._statusInfo = { provider: "", model: "", configured: false };
+          this._statusSeq = 0;
           this._settingsModalOpen = false;
           this._chatPanel = null;
+          if (this.context.ipc && typeof this.context.ipc.on === "function") {
+            this.context.ipc.on("ai-assistant:settings-changed", () => {
+              this._refreshStatus();
+            });
+          }
           this._refreshStatus();
           this._registerSidebar(context2);
           this._registerCommands(context2);
@@ -277445,16 +277448,20 @@ ${text7}`
         }
         /** Fetch provider/model/configured from the main process (no key material). */
         async _refreshStatus() {
+          const seq = ++this._statusSeq;
+          let next;
           try {
             const status2 = await this.context.ipc.invoke("ai-assistant:status", null);
-            this._statusInfo = {
+            next = {
               provider: status2.provider || "",
               model: status2.model || "",
               configured: Boolean(status2.configured)
             };
           } catch {
-            this._statusInfo = { provider: "", model: "", configured: false };
+            next = { provider: "", model: "", configured: false };
           }
+          if (seq !== this._statusSeq) return this._statusInfo;
+          this._statusInfo = next;
           if (this._chatPanel && typeof this._chatPanel.updateStatus === "function") {
             this._chatPanel.updateStatus(this._statusInfo);
           }
@@ -277471,6 +277478,7 @@ ${text7}`
                 } catch {
                 }
               }
+              this._refreshStatus();
               this._chatPanel = renderChatPanel(container, {
                 complete: (request) => this._complete(request),
                 streamStart: (payload) => this.context.ipc.invoke("ai-assistant:stream-start", payload),
@@ -277848,7 +277856,7 @@ ${content2}`);
               title="Context window used when the Local GGUF model loads" />
           </label>
           <label>Local max output tokens
-            <input data-role="local-max-tokens" type="number" min="64" max="8192" step="64"
+            <input data-role="local-max-tokens" type="number" min="64" max="131072" step="64"
               title="Maximum tokens generated per local GGUF reply" />
           </label>
         </div>
@@ -277943,11 +277951,12 @@ ${content2}`);
             const blocks2 = clampIntField(contextMaxBlocksInput.value, 8, 1, 20);
             const topK = clampIntField(contextTopKInput.value, 8, 1, 20);
             const ctxSize = clampIntField(localContextSizeInput.value, 4096, 512, 131072);
-            const maxTokens = clampIntField(localMaxTokensInput.value, 1024, 64, 8192);
+            const maxTokens = clampIntField(localMaxTokensInput.value, 1024, 64, 131072);
             let latest = null;
             for (const conv of conversationsCache) {
               if (!conv || typeof conv !== "object") continue;
-              if (!latest || (Number(conv.updatedAt) || 0) > (Number(latest.updatedAt) || 0)) latest = conv;
+              if (!latest || (Number(conv.updatedAt) || 0) > (Number(latest.updatedAt) || 0))
+                latest = conv;
             }
             const messages = latest && Array.isArray(latest.messages) ? latest.messages : [];
             const chars = messages.reduce(
@@ -278153,7 +278162,9 @@ ${content2}`);
               if (raw === "") return { value: clampIntField("", min2 === 0 ? 0 : min2, min2, max2) };
               const parsed2 = Number(raw);
               if (!Number.isFinite(parsed2) || parsed2 < min2 || parsed2 > max2) {
-                return { error: `${label12} must be between ${min2.toLocaleString("en-IN")} and ${max2.toLocaleString("en-IN")}.` };
+                return {
+                  error: `${label12} must be between ${min2.toLocaleString("en-IN")} and ${max2.toLocaleString("en-IN")}.`
+                };
               }
               return { value: Math.floor(parsed2) };
             };
@@ -278165,7 +278176,7 @@ ${content2}`);
             if (contextTopKRes.error) return { error: contextTopKRes.error };
             const localCtxRes = readInt(localContextSizeInput, "Local GGUF context size", 512, 131072);
             if (localCtxRes.error) return { error: localCtxRes.error };
-            const localTokRes = readInt(localMaxTokensInput, "Local max output tokens", 64, 8192);
+            const localTokRes = readInt(localMaxTokensInput, "Local max output tokens", 64, 131072);
             if (localTokRes.error) return { error: localTokRes.error };
             return {
               values: {
@@ -278239,7 +278250,7 @@ ${content2}`);
               localContextSizeInput.value = String(
                 clampIntField(localCfg.contextSize, 4096, 512, 131072)
               );
-              localMaxTokensInput.value = String(clampIntField(localCfg.maxTokens, 1024, 64, 8192));
+              localMaxTokensInput.value = String(clampIntField(localCfg.maxTokens, 1024, 64, 131072));
               conversationsCache = Array.isArray(storedConversations) ? storedConversations : [];
               updateUsageSummary();
               updateProviderFields();
@@ -278261,7 +278272,8 @@ ${content2}`);
               if (!overlay2.isConnected || !info3 || !securityNoteEl) return;
               const note = typeof info3.note === "string" ? info3.note : "";
               const counts = info3.plaintextKeyCount > 0 ? ` ${info3.plaintextKeyCount} stored key(s) are still plaintext.` : "";
-              if (note) securityNoteEl.textContent = `Settings are stored locally in settings.json. ${note}${counts} API keys never leave this machine.`;
+              if (note)
+                securityNoteEl.textContent = `Settings are stored locally in settings.json. ${note}${counts} API keys never leave this machine.`;
             }).catch(() => {
             });
           });

@@ -401,6 +401,7 @@ const ALLOWED_RECEIVE_CHANNELS = [
   'show-diagnostics-dialog',
   'show-template-manager-dialog',
   'show-batch-jobs-dialog',
+  'ai-assistant:settings-changed',
   'shortcuts-changed',
   'diagnostics-changed',
   'locale-changed',
@@ -608,8 +609,7 @@ contextBridge.exposeInMainWorld('electronAPI', {
   // docx/epub/audio/video). Paths are chosen by the renderer or a main-process
   // dialog; the main process verifies content before writing.
   metadata: {
-    strip: (paths, dryRun = false) =>
-      ipcRenderer.invoke('metadata:strip', { paths, dryRun }),
+    strip: (paths, dryRun = false) => ipcRenderer.invoke('metadata:strip', { paths, dryRun }),
   },
 
   file: {

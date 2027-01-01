@@ -1,4 +1,13 @@
-const { app, BrowserWindow, Menu, dialog, ipcMain, shell, nativeTheme, safeStorage } = require('electron');
+const {
+  app,
+  BrowserWindow,
+  Menu,
+  dialog,
+  ipcMain,
+  shell,
+  nativeTheme,
+  safeStorage,
+} = require('electron');
 const path = require('path');
 const fs = require('fs');
 const os = require('os');
@@ -393,7 +402,6 @@ function migrateSecureSettings() {
     return false;
   }
 }
-
 
 // ---------------------------------------------------------------------------
 // Local-only mode + remote context consent (v5 privacy recommendations)
@@ -895,7 +903,12 @@ ipcMain.handle('security:storage-status', async (event) => {
   }
   if (profilesRaw && typeof profilesRaw === 'object') {
     for (const profile of Object.values(profilesRaw)) {
-      if (profile && typeof profile === 'object' && typeof profile.apiKey === 'string' && profile.apiKey) {
+      if (
+        profile &&
+        typeof profile === 'object' &&
+        typeof profile.apiKey === 'string' &&
+        profile.apiKey
+      ) {
         if (SecureKeys.isEncrypted(profile.apiKey)) encryptedKeyCount += 1;
         else plaintextKeyCount += 1;
       }
@@ -910,6 +923,50 @@ ipcMain.handle('security:storage-status', async (event) => {
 });
 
 // Plugin settings IPC handlers
+const AI_PROVIDER_SETTING_KEYS = new Set([
+  'plugins.ai-assistant.provider',
+  'plugins.ai-assistant.model',
+  'plugins.ai-assistant.baseUrl',
+  'plugins.ai-assistant.apiKey',
+  'plugins.ai-assistant.temperature',
+]);
+
+/** Notify renderer surfaces (sidebar AI chat, plugin instance) of settings changes. */
+function broadcastAiAssistantSettingsChanged(key) {
+  if (mainWindow && !mainWindow.isDestroyed()) {
+    mainWindow.webContents.send('ai-assistant:settings-changed', { key });
+  }
+}
+
+/** Keep the LocalLlama config modelPath aligned with AI Assistant model changes. */
+function syncLocalLlamaModelFromAiSetting(modelPath) {
+  if (typeof modelPath !== 'string' || !/\.gguf$/i.test(modelPath.trim())) return;
+  try {
+    const trimmed = modelPath.trim();
+    const config = localLlamaManager.getConfig();
+    if (config.modelPath !== trimmed) localLlamaManager.saveConfig({ modelPath: trimmed });
+  } catch {
+    // Sync is best-effort; the Local GGUF dialog remains the source of truth.
+  }
+}
+
+/** Keep the AI Assistant model aligned when a GGUF path is saved/loaded locally. */
+function syncAiModelFromLocalLlama(modelPath) {
+  if (typeof modelPath !== 'string' || !/\.gguf$/i.test(modelPath.trim())) return false;
+  try {
+    const trimmed = modelPath.trim();
+    const provider = store.get('plugins.ai-assistant.provider', '');
+    const current = store.get('plugins.ai-assistant.model', '');
+    if (provider === 'local-gguf' && current !== trimmed) {
+      store.set('plugins.ai-assistant.model', trimmed);
+      return true;
+    }
+  } catch {
+    // ignore sync failures
+  }
+  return false;
+}
+
 ipcMain.handle('plugin-settings:get', (event, key) => {
   if (!isMainWindowSender(event)) throw new Error('Unauthorized sender');
   return store.get(key);
@@ -917,6 +974,20 @@ ipcMain.handle('plugin-settings:get', (event, key) => {
 ipcMain.handle('plugin-settings:set', (event, { key, value }) => {
   if (!isMainWindowSender(event)) throw new Error('Unauthorized sender');
   store.set(key, value);
+  if (key === 'plugins.ai-assistant.model') {
+    syncLocalLlamaModelFromAiSetting(value);
+  } else if (key === 'plugins.ai-assistant.provider' && value === 'local-gguf') {
+    try {
+      const config = localLlamaManager.getConfig();
+      const currentModel = store.get('plugins.ai-assistant.model', '');
+      if (!currentModel && config.modelPath) {
+        store.set('plugins.ai-assistant.model', config.modelPath);
+      }
+    } catch {
+      // ignore
+    }
+  }
+  if (AI_PROVIDER_SETTING_KEYS.has(key)) broadcastAiAssistantSettingsChanged(key);
 });
 
 // Monospace settings IPC — consumed by the renderer to apply CSS classes
@@ -987,9 +1058,7 @@ function getPreferencesSnapshot() {
     stripMetadataOnExport: store.get('stripMetadataOnExport', true) !== false,
     localOnlyMode: store.get('localOnlyMode', false) === true,
     ragEmbeddingBackend:
-      store.get('ragEmbeddingBackend', 'local-hash') === 'local-gguf'
-        ? 'local-gguf'
-        : 'local-hash',
+      store.get('ragEmbeddingBackend', 'local-hash') === 'local-gguf' ? 'local-gguf' : 'local-hash',
     ragExcludePatterns:
       typeof store.get('ragExcludePatterns', '') === 'string'
         ? store.get('ragExcludePatterns', '')
@@ -1622,8 +1691,7 @@ function createMenu() {
             },
             {
               label: 'Project Glossary',
-              click: () =>
-                mainWindow.webContents.send('load-template-menu', 'project-glossary.md'),
+              click: () => mainWindow.webContents.send('load-template-menu', 'project-glossary.md'),
             },
           ],
         },
@@ -2519,7 +2587,12 @@ function loadHelpGuideImages() {
       const filePath = path.join(imageDir, meta.file);
       const bytes = fs.readFileSync(filePath);
       const ext = path.extname(meta.file).slice(1).toLowerCase();
-      const mime = ext === 'webp' ? 'image/webp' : ext === 'jpg' || ext === 'jpeg' ? 'image/jpeg' : 'image/png';
+      const mime =
+        ext === 'webp'
+          ? 'image/webp'
+          : ext === 'jpg' || ext === 'jpeg'
+            ? 'image/jpeg'
+            : 'image/png';
       images[key] = `data:${mime};base64,${bytes.toString('base64')}`;
     } catch {
       // Optional image missing — the guide still renders without it.
@@ -3432,9 +3505,7 @@ async function exportPDFViaWordTemplate() {
         'PDF Conversion Error',
         sanitizeErrorMessage(
           `Failed to convert the Word document to PDF.\n\n${converted.error || ''}` +
-            (converted.libreOfficeError
-              ? `\n\nLibreOffice: ${converted.libreOfficeError}`
-              : '')
+            (converted.libreOfficeError ? `\n\nLibreOffice: ${converted.libreOfficeError}` : '')
         )
       );
       return;
@@ -4042,11 +4113,7 @@ function performExportWithOptions(format, options) {
       } else if (format === 'xml') {
         // Real XML: Pandoc's JATS writer, standalone so the output parses as
         // a complete <article> document rather than a bare fragment.
-        exportWithPandoc(
-          [currentFile, '-t', 'jats', '-s', '-o', outputFile],
-          outputFile,
-          format
-        );
+        exportWithPandoc([currentFile, '-t', 'jats', '-s', '-o', outputFile], outputFile, format);
       } else if (format === 'yaml' || format === 'toml') {
         // Pandoc has no YAML/TOML writer. Serialize a valid data document
         // (title + the Markdown source as a block string) instead of writing
@@ -4401,7 +4468,9 @@ async function pickAndStripMetadata() {
   dialog.showMessageBox(mainWindow, {
     type: failed.length ? 'warning' : 'info',
     title: 'Strip AI Metadata',
-    message: changed ? `Metadata stripped from ${changed} file(s).` : 'No removable metadata found.',
+    message: changed
+      ? `Metadata stripped from ${changed} file(s).`
+      : 'No removable metadata found.',
     detail,
     buttons: ['OK'],
   });
@@ -5469,7 +5538,11 @@ async function convertBatchFile({
   try {
     if (!fs.existsSync(outputDir)) fs.mkdirSync(outputDir, { recursive: true });
   } catch (error) {
-    return { success: false, error: `Could not create output directory: ${error.message}`, outputPath: outputFile };
+    return {
+      success: false,
+      error: `Could not create output directory: ${error.message}`,
+      outputPath: outputFile,
+    };
   }
   const safeOptions = options && typeof options === 'object' ? options : {};
 
@@ -5486,7 +5559,11 @@ async function convertBatchFile({
       await exporter.convert(content, outputFile);
       return { success: true, outputPath: outputFile };
     } catch (error) {
-      return { success: false, error: error.message || 'DOCX export failed', outputPath: outputFile };
+      return {
+        success: false,
+        error: error.message || 'DOCX export failed',
+        outputPath: outputFile,
+      };
     }
   }
 
@@ -5522,7 +5599,11 @@ async function convertBatchFile({
       } catch {
         /* ignore */
       }
-      return { success: false, error: error.message || 'PDF export failed', outputPath: outputFile };
+      return {
+        success: false,
+        error: error.message || 'PDF export failed',
+        outputPath: outputFile,
+      };
     }
   }
 
@@ -5867,7 +5948,8 @@ ipcMain.handle('batch-jobs:create', async (event, payload = {}) => {
       throw new Error('Input path is not a folder.');
     }
     const outputValidation = resolveWritablePath(outputFolder);
-    if (!outputValidation.valid) throw new Error(outputValidation.error || 'Invalid output folder.');
+    if (!outputValidation.valid)
+      throw new Error(outputValidation.error || 'Invalid output folder.');
     const includeSubfolders = payload.includeSubfolders !== false;
     const files = collectBatchJobFiles(
       inputValidation.realPath || inputValidation.resolved,
@@ -5898,7 +5980,10 @@ ipcMain.handle('batch-jobs:create', async (event, payload = {}) => {
     });
     return { success: true, job };
   } catch (error) {
-    return { success: false, error: error && error.message ? error.message : 'Could not create job' };
+    return {
+      success: false,
+      error: error && error.message ? error.message : 'Could not create job',
+    };
   }
 });
 
@@ -5908,7 +5993,10 @@ ipcMain.handle('batch-jobs:start', async (event, { id } = {}) => {
     const job = await getBatchJobManager().startJob(id);
     return { success: true, job };
   } catch (error) {
-    return { success: false, error: error && error.message ? error.message : 'Could not start job' };
+    return {
+      success: false,
+      error: error && error.message ? error.message : 'Could not start job',
+    };
   }
 });
 
@@ -5918,7 +6006,10 @@ ipcMain.handle('batch-jobs:cancel', async (event, { id } = {}) => {
     const job = await getBatchJobManager().cancelJob(id);
     return { success: true, job };
   } catch (error) {
-    return { success: false, error: error && error.message ? error.message : 'Could not cancel job' };
+    return {
+      success: false,
+      error: error && error.message ? error.message : 'Could not cancel job',
+    };
   }
 });
 
@@ -5929,7 +6020,10 @@ ipcMain.handle('batch-jobs:retry', async (event, { id } = {}) => {
     const job = await getBatchJobManager().startJob(id);
     return { success: true, job };
   } catch (error) {
-    return { success: false, error: error && error.message ? error.message : 'Could not retry job' };
+    return {
+      success: false,
+      error: error && error.message ? error.message : 'Could not retry job',
+    };
   }
 });
 
@@ -5939,7 +6033,10 @@ ipcMain.handle('batch-jobs:remove', async (event, { id } = {}) => {
     const removed = await getBatchJobManager().removeJob(id);
     return { success: removed };
   } catch (error) {
-    return { success: false, error: error && error.message ? error.message : 'Could not remove job' };
+    return {
+      success: false,
+      error: error && error.message ? error.message : 'Could not remove job',
+    };
   }
 });
 
@@ -5949,7 +6046,10 @@ ipcMain.handle('batch-jobs:clear', async (event) => {
     const removed = await getBatchJobManager().clearFinished();
     return { success: true, removed };
   } catch (error) {
-    return { success: false, error: error && error.message ? error.message : 'Could not clear jobs' };
+    return {
+      success: false,
+      error: error && error.message ? error.message : 'Could not clear jobs',
+    };
   }
 });
 
@@ -6616,7 +6716,10 @@ ipcMain.handle('pdf:annotations', async (event, data = {}) => {
     }
     return await PdfAnnotations.applyAnnotations(payload);
   } catch (error) {
-    return { success: false, error: error && error.message ? error.message : 'PDF operation failed' };
+    return {
+      success: false,
+      error: error && error.message ? error.message : 'PDF operation failed',
+    };
   }
 });
 
@@ -6684,13 +6787,16 @@ ipcMain.handle('compare-documents', async (event, payload = {}) => {
       return { success: false, error: 'Invalid comparison request' };
     }
     const first = validatePath(payload.pathA);
-    if (!first.valid) return { success: false, error: first.error || 'Invalid first document path' };
+    if (!first.valid)
+      return { success: false, error: first.error || 'Invalid first document path' };
     const second = validatePath(payload.pathB);
     if (!second.valid) {
       return { success: false, error: second.error || 'Invalid second document path' };
     }
     const decisions =
-      payload.decisions && typeof payload.decisions === 'object' && !Array.isArray(payload.decisions)
+      payload.decisions &&
+      typeof payload.decisions === 'object' &&
+      !Array.isArray(payload.decisions)
         ? payload.decisions
         : undefined;
     const result = await DocumentCompare.compareDocuments(
@@ -6746,16 +6852,15 @@ ipcMain.handle('backup:export', async (event, payload = {}) => {
     if (!outputValidation.valid) {
       return { success: false, error: outputValidation.error || 'Invalid backup output path' };
     }
-    const outputPath = PathGuards.ensureFileExtension(
-      outputValidation.resolved,
-      ['zip'],
-      'zip'
-    );
+    const outputPath = PathGuards.ensureFileExtension(outputValidation.resolved, ['zip'], 'zip');
     const archive = await BackupService.createBackupArchive({
       userDataDir: app.getPath('userData'),
       appVersion: app.getVersion(),
       includeKeys: payload && payload.includeKeys === false ? false : true,
-      include: payload && payload.include && typeof payload.include === 'object' ? payload.include : undefined,
+      include:
+        payload && payload.include && typeof payload.include === 'object'
+          ? payload.include
+          : undefined,
     });
     if (!archive.success) return { success: false, error: archive.error };
     fs.writeFileSync(outputPath, archive.bytes);
@@ -6786,7 +6891,8 @@ ipcMain.handle('backup:restore', async (event, payload = {}) => {
         { name: 'All Files', extensions: ['*'] },
       ],
     });
-    if (pick.canceled || !pick.filePaths || !pick.filePaths[0]) return { success: false, canceled: true };
+    if (pick.canceled || !pick.filePaths || !pick.filePaths[0])
+      return { success: false, canceled: true };
     const validation = validatePath(pick.filePaths[0]);
     if (!validation.valid) {
       return { success: false, error: validation.error || 'Invalid backup file path' };
@@ -6843,7 +6949,10 @@ ipcMain.handle('publish:save-bundle', async (event, payload = {}) => {
     const currentDir = currentFile ? path.dirname(currentFile) : app.getPath('documents');
     const safeTitle =
       typeof payload.title === 'string' && payload.title.trim()
-        ? payload.title.trim().replace(/[<>:"/\\|?*\x00-\x1f]/g, '-').slice(0, 80)
+        ? payload.title
+            .trim()
+            .replace(/[<>:"/\\|?*\x00-\x1f]/g, '-')
+            .slice(0, 80)
         : 'document';
     const saveResult = await dialog.showSaveDialog(mainWindow, {
       title: 'Export Publish Bundle',
@@ -6900,7 +7009,8 @@ ipcMain.handle('publish:gist', async (event, payload = {}) => {
     if (!token) {
       return {
         success: false,
-        error: 'A GitHub token with gist scope is required (or set the GITHUB_TOKEN environment variable).',
+        error:
+          'A GitHub token with gist scope is required (or set the GITHUB_TOKEN environment variable).',
       };
     }
     return await PublishBundle.publishToGitHubGist({
@@ -6994,7 +7104,9 @@ function resolveLocalLlamaModelPath(settings) {
 async function prepareLocalLlama(settings) {
   const modelPath = resolveLocalLlamaModelPath(settings);
   if (!modelPath) {
-    const error = new Error('No GGUF model file configured. Select a model in Local GGUF settings.');
+    const error = new Error(
+      'No GGUF model file configured. Select a model in Local GGUF settings.'
+    );
     error.code = 'local_model_not_configured';
     throw error;
   }
@@ -7200,7 +7312,8 @@ ipcMain.handle('ai-assistant:list-models', async (event, overrides = {}) => {
     if (settings.provider === 'local-gguf') {
       const modelPath = resolveLocalLlamaModelPath(settings);
       const validation = LocalLlama.validateModelPath(modelPath, { fsImpl: fs });
-      if (!validation.ok) return { ok: false, error: validation.error, code: 'local_model_invalid' };
+      if (!validation.ok)
+        return { ok: false, error: validation.error, code: 'local_model_invalid' };
       return { ok: true, models: [path.basename(modelPath)] };
     }
     const models = await AiProviders.listModels(settings);
@@ -7226,7 +7339,8 @@ ipcMain.handle('ai-assistant:test-connection', async (event, overrides = {}) => 
     if (settings.provider === 'local-gguf') {
       const modelPath = resolveLocalLlamaModelPath(settings);
       const validation = LocalLlama.validateModelPath(modelPath, { fsImpl: fs });
-      if (!validation.ok) return { ok: false, error: validation.error, code: 'local_model_invalid' };
+      if (!validation.ok)
+        return { ok: false, error: validation.error, code: 'local_model_invalid' };
       const status = localLlamaManager.getStatus();
       if (!status.loaded || status.modelPath !== modelPath) {
         await localLlamaManager.loadModel({ modelPath });
@@ -7260,9 +7374,10 @@ ipcMain.handle('pdf:annotations-pick-file', async (event, { kind } = {}) => {
     if (kind === 'output') {
       const result = await dialog.showSaveDialog(mainWindow, {
         title: 'Save Annotated PDF',
-        defaultPath: currentFile && currentFile.toLowerCase().endsWith('.pdf')
-          ? currentFile.replace(/\.pdf$/i, '-annotated.pdf')
-          : 'annotated.pdf',
+        defaultPath:
+          currentFile && currentFile.toLowerCase().endsWith('.pdf')
+            ? currentFile.replace(/\.pdf$/i, '-annotated.pdf')
+            : 'annotated.pdf',
         filters: [{ name: 'PDF Document', extensions: ['pdf'] }],
       });
       if (result.canceled || !result.filePath) return { canceled: true };
@@ -7360,11 +7475,17 @@ ipcMain.handle('office:to-markdown', async (event, { inputPath } = {}) => {
 const aiChatStreams = new Map(); // requestId -> { abort, sender }
 
 ipcMain.handle('ai-assistant:stream-start', async (event, { requestId, request } = {}) => {
-  if (!isMainWindowSender(event)) return { ok: false, error: 'Unauthorized sender', code: 'unauthorized' };
+  if (!isMainWindowSender(event))
+    return { ok: false, error: 'Unauthorized sender', code: 'unauthorized' };
   if (typeof requestId !== 'string' || !requestId || requestId.length > 120) {
     return { ok: false, error: 'Invalid stream request id.', code: 'invalid_request' };
   }
-  if (!request || typeof request !== 'object' || !Array.isArray(request.messages) || request.messages.length === 0) {
+  if (
+    !request ||
+    typeof request !== 'object' ||
+    !Array.isArray(request.messages) ||
+    request.messages.length === 0
+  ) {
     return { ok: false, error: 'No messages provided.', code: 'no_messages' };
   }
   const attachmentInspection = AiAttachments.inspectRequest(request.messages);
@@ -7378,10 +7499,18 @@ ipcMain.handle('ai-assistant:stream-start', async (event, { requestId, request }
       0
     );
   if (totalChars > AiProviders.MAX_PROMPT_CHARS) {
-    return { ok: false, error: 'Prompt is too large (over 200KB). Try a smaller selection.', code: 'prompt_too_large' };
+    return {
+      ok: false,
+      error: 'Prompt is too large (over 200KB). Try a smaller selection.',
+      code: 'prompt_too_large',
+    };
   }
   if (aiChatStreams.has(requestId)) {
-    return { ok: false, error: 'A stream with this id is already active.', code: 'duplicate_request' };
+    return {
+      ok: false,
+      error: 'A stream with this id is already active.',
+      code: 'duplicate_request',
+    };
   }
   const settings = getAiAssistantSettings();
   const blockedByLocalOnly = localOnlyBlock(settings);
@@ -7485,7 +7614,8 @@ ipcMain.handle('ai-assistant:stream-start', async (event, { requestId, request }
 
 ipcMain.handle('ai-assistant:stream-cancel', async (event, { requestId } = {}) => {
   if (!isMainWindowSender(event)) return { ok: false, error: 'Unauthorized sender' };
-  if (typeof requestId !== 'string' || !requestId) return { ok: false, error: 'Invalid request id' };
+  if (typeof requestId !== 'string' || !requestId)
+    return { ok: false, error: 'Invalid request id' };
   const entry = aiChatStreams.get(requestId);
   if (entry) entry.abort();
   return { ok: true };
@@ -7528,6 +7658,8 @@ ipcMain.handle('local-llama:save-config', async (event, patch = {}) => {
     }
   }
   const config = localLlamaManager.saveConfig(safePatch);
+  if (safePatch.modelPath) syncAiModelFromLocalLlama(config.modelPath);
+  broadcastAiAssistantSettingsChanged('local-llama');
   return { success: true, config };
 });
 
@@ -7536,13 +7668,26 @@ ipcMain.handle('local-llama:load', async (event, patch = {}) => {
   try {
     const safePatch = {};
     if (patch && typeof patch === 'object' && !Array.isArray(patch)) {
-      for (const key of ['modelPath', 'contextSize', 'gpu', 'gpuLayers', 'maxTokens', 'temperature']) {
+      for (const key of [
+        'modelPath',
+        'contextSize',
+        'gpu',
+        'gpuLayers',
+        'maxTokens',
+        'temperature',
+      ]) {
         if (Object.prototype.hasOwnProperty.call(patch, key)) safePatch[key] = patch[key];
       }
     }
     await localLlamaManager.loadModel(safePatch);
+    const config = localLlamaManager.getConfig();
+    if (syncAiModelFromLocalLlama(safePatch.modelPath || config.modelPath)) {
+      broadcastAiAssistantSettingsChanged('plugins.ai-assistant.model');
+    }
+    broadcastAiAssistantSettingsChanged('local-llama');
     return { success: true, status: localLlamaManager.getStatus() };
   } catch (error) {
+    broadcastAiAssistantSettingsChanged('local-llama');
     return {
       success: false,
       error: error && error.message ? error.message : 'Could not load local model',
@@ -7555,6 +7700,7 @@ ipcMain.handle('local-llama:load', async (event, patch = {}) => {
 ipcMain.handle('local-llama:unload', async (event) => {
   if (!isMainWindowSender(event)) throw new Error('Unauthorized sender');
   const status = await localLlamaManager.unloadModel();
+  broadcastAiAssistantSettingsChanged('local-llama');
   return { success: true, status };
 });
 
@@ -7607,7 +7753,8 @@ ipcMain.handle('diagnostics:set-enabled', async (event, enabled) => {
 ipcMain.handle('diagnostics:capture', async (event, payload = {}) => {
   if (!isMainWindowSender(event)) return null;
   if (!diagnostics.isEnabled()) return null;
-  const message = payload && typeof payload.message === 'string' ? payload.message : 'Renderer error';
+  const message =
+    payload && typeof payload.message === 'string' ? payload.message : 'Renderer error';
   const error = new Error(message);
   if (payload && typeof payload.stack === 'string') error.stack = payload.stack;
   const context =
@@ -8123,7 +8270,8 @@ ipcMain.handle('open-text-file-dialog', async (event, opts = {}) => {
           { name: 'All Files', extensions: ['*'] },
         ];
   const result = await dialog.showOpenDialog(win || undefined, {
-    title: opts && typeof opts.title === 'string' && opts.title ? opts.title : 'Open Mermaid Source',
+    title:
+      opts && typeof opts.title === 'string' && opts.title ? opts.title : 'Open Mermaid Source',
     properties: ['openFile'],
     filters: customFilters,
   });
@@ -8573,9 +8721,7 @@ function sanitizeRagExtraDocuments(raw) {
       path: doc && typeof doc.path === 'string' ? doc.path.slice(0, 1024) : '',
       title: doc && typeof doc.title === 'string' ? doc.title.slice(0, 256) : '',
       text:
-        doc && typeof doc.text === 'string'
-          ? doc.text.slice(0, RagIndex.MAX_EXTRA_DOC_CHARS)
-          : '',
+        doc && typeof doc.text === 'string' ? doc.text.slice(0, RagIndex.MAX_EXTRA_DOC_CHARS) : '',
     }))
     .filter((doc) => doc.text.trim().length > 0);
 }
@@ -8683,7 +8829,8 @@ ipcMain.handle('rag:status', async (event, payload = {}) => {
   let dir = '';
   if (payload && typeof payload.dir === 'string' && payload.dir.trim()) {
     const validation = validatePath(payload.dir);
-    if (!validation.valid) return { error: validation.error || 'Invalid folder', files: 0, chunks: 0 };
+    if (!validation.valid)
+      return { error: validation.error || 'Invalid folder', files: 0, chunks: 0 };
     dir = validation.realPath || validation.resolved;
   }
   try {
@@ -8695,7 +8842,11 @@ ipcMain.handle('rag:status', async (event, payload = {}) => {
       loaded: Boolean(localLlamaManager.getStatus().loaded),
     };
   } catch (error) {
-    return { error: error && error.message ? error.message : 'Status failed.', files: 0, chunks: 0 };
+    return {
+      error: error && error.message ? error.message : 'Status failed.',
+      files: 0,
+      chunks: 0,
+    };
   }
 });
 
@@ -8957,7 +9108,10 @@ ipcMain.handle('templates:save', async (event, template) => {
   try {
     return { success: true, template: getTemplateStoreInstance().saveTemplate(template) };
   } catch (error) {
-    return { success: false, error: error && error.message ? error.message : 'Could not save template' };
+    return {
+      success: false,
+      error: error && error.message ? error.message : 'Could not save template',
+    };
   }
 });
 
@@ -8969,7 +9123,9 @@ ipcMain.handle('templates:delete', async (event, id) => {
 ipcMain.handle('templates:import', async (event, { payload, overwrite } = {}) => {
   if (!isMainWindowSender(event)) return { success: false, error: 'Unauthorized sender' };
   try {
-    const result = getTemplateStoreInstance().importTemplates(payload, { overwrite: overwrite === true });
+    const result = getTemplateStoreInstance().importTemplates(payload, {
+      overwrite: overwrite === true,
+    });
     return { success: true, ...result };
   } catch (error) {
     return { success: false, error: error && error.message ? error.message : 'Import failed' };
@@ -8978,7 +9134,9 @@ ipcMain.handle('templates:import', async (event, { payload, overwrite } = {}) =>
 
 ipcMain.handle('templates:export', async (event, { ids, includeBuiltIn } = {}) => {
   if (!isMainWindowSender(event)) throw new Error('Unauthorized sender');
-  return getTemplateStoreInstance().exportTemplates(ids || null, { includeBuiltIn: includeBuiltIn === true });
+  return getTemplateStoreInstance().exportTemplates(ids || null, {
+    includeBuiltIn: includeBuiltIn === true,
+  });
 });
 
 function asciiCustomFontsDir() {
@@ -9626,7 +9784,8 @@ ipcMain.handle('write-file', async (event, payload) => {
   if (!validation.valid) {
     throw new Error(validation.error || 'Invalid file path');
   }
-  const text = typeof payload?.content === 'string' ? payload.content : String(payload?.content ?? '');
+  const text =
+    typeof payload?.content === 'string' ? payload.content : String(payload?.content ?? '');
   if (Buffer.byteLength(text, 'utf8') > MAX_FILE_SIZE) {
     throw new Error(`Content exceeds the ${MAX_FILE_SIZE_MB}MB size limit.`);
   }

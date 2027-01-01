@@ -317,7 +317,7 @@ describe('LocalLlama', () => {
       expect(normalizeConfig({ contextSize: Infinity }).contextSize).toBe(4096);
 
       expect(normalizeConfig({ maxTokens: 1 }).maxTokens).toBe(64);
-      expect(normalizeConfig({ maxTokens: 99999 }).maxTokens).toBe(8192);
+      expect(normalizeConfig({ maxTokens: 999999 }).maxTokens).toBe(131072);
       expect(normalizeConfig({ maxTokens: 512.4 }).maxTokens).toBe(512);
       expect(normalizeConfig({ maxTokens: 'bad' }).maxTokens).toBe(1024);
 
@@ -1214,10 +1214,10 @@ describe('LocalLlama', () => {
 
       await h.manager.generate({
         messages: userMessages,
-        maxTokens: 99999,
+        maxTokens: 999999,
         temperature: 9,
       });
-      expect(h.state.promptCalls[0].options.maxTokens).toBe(8192);
+      expect(h.state.promptCalls[0].options.maxTokens).toBe(131072);
       expect(h.state.promptCalls[0].options.temperature).toBe(2);
 
       await h.manager.generate({
