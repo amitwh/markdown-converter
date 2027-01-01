@@ -12,7 +12,7 @@
 
 A local-first Markdown studio, AI writing workspace, PDF toolkit and universal document converter powered by Pandoc, built with Electron 45 and Node 24. 100% open source (MIT) with no proprietary dependencies.
 
-**Current release: v4.19.9** — **ConcreteInfo PageWeaver** (*Write. Shape. Transform.*): renamed from MarkdownConverter across the app, packaging, docs and GitHub repository (`amitwh/pageweaver`); new PageWeaver app icon and ConcreteInfo® PageWeaver wordmark logo across header, welcome, About, favicons, packaging and brand assets; calmer AI chat UI focused on conversation and insert actions; modern CAMS2 Search, Daily Notes and Daily Templates panels; expanded status bar (Saved/Unsaved, tab count, selection count, Offline-ready badge, ConcreteInfo links); direct Office open/preview from File → Open Office Document…, File → Open and Explorer; plus the hardened sandboxed renderer with strict CSP, local GGUF/GPU AI with folder context and vision attachments, persistent batch jobs, multi-page Visio import, Templates & Snippets manager, English/Hindi UI, automated accessibility checks, colour-coded toolbar & sidebar icons and the in-app User Guide.
+**Current release: v4.19.10** — **ConcreteInfo PageWeaver** (*Write. Shape. Transform.*): renamed from MarkdownConverter across the app, packaging, docs and GitHub repository (`amitwh/pageweaver`); new PageWeaver app icon and ConcreteInfo® PageWeaver wordmark logo across header, welcome, About, favicons, packaging and brand assets; calmer AI chat UI focused on conversation and insert actions; modern CAMS2 Search, Daily Notes and Daily Templates panels; expanded status bar (Saved/Unsaved, tab count, selection count, Offline-ready badge, ConcreteInfo links); direct Office open/preview from File → Open Office Document…, File → Open and Explorer; plus the hardened sandboxed renderer with strict CSP, local GGUF/GPU AI with folder context and vision attachments, persistent batch jobs, multi-page Visio import, Templates & Snippets manager, English/Hindi UI, automated accessibility checks, colour-coded toolbar & sidebar icons and the in-app User Guide.
 
 ![PageWeaver editor with rich-text toolbar, live preview and colour-coded Lucide sidebar icons, CAMS2 light appearance](docs/screenshots/editor-light.png)
 
@@ -413,4 +413,4 @@ Other open-source projects by ConcreteInfo:
 
 ## Version
 
-v4.19.9
+v4.19.10
