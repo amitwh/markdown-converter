@@ -12,7 +12,7 @@
 
 A local-first Markdown studio, AI writing workspace, PDF toolkit and universal document converter powered by Pandoc, built with Electron 45 and Node 24. 100% open source (MIT) with no proprietary dependencies.
 
-**Current release: v5.1.0** — **ConcreteInfo PageWeaver** (*Write. Shape. Transform.*): local RAG upgrade (persistent incremental folder index, structure-aware chunks, hybrid lexical + embedding retrieval with optional Local GGUF neural embeddings, Office/PDF text indexing, grounded **Answer with AI** with `[path:line]` citations and refusal path), privacy foundation (OS-keychain API-key encryption with migration, local-only mode, remote-context consent prompt, context inspector), smarter AI chat (context budget/blocks/top-K and usage estimates in AI Settings, **Unload model**, `/compact` command), atomic settings writes, a Preferences tools hub, 14 built-in templates including an engineering report pack, guaranteed file extensions on Markdown/Save As/export paths, web capture to Markdown + browser bookmark import, structured document review compare (paragraph, heading, table-cell, moved sections, accept/reject, report + merged copy), true-redaction verification reports, backup/restore with portable data directory, and a password prompt for encrypted PDFs.
+**Current release: v5.1.1** — **ConcreteInfo PageWeaver** (*Write. Shape. Transform.*): local RAG upgrade (persistent incremental folder index, structure-aware chunks, hybrid lexical + embedding retrieval with optional Local GGUF neural embeddings, Office/PDF text indexing, grounded **Answer with AI** with `[path:line]` citations and refusal path), privacy foundation (OS-keychain API-key encryption with migration, local-only mode, remote-context consent prompt, context inspector), smarter AI chat (context budget/blocks/top-K and usage estimates in AI Settings, **Unload model**, `/compact` command), atomic settings writes, a Preferences tools hub, 14 built-in templates including an engineering report pack, guaranteed file extensions on Markdown/Save As/export paths, web capture to Markdown + browser bookmark import, structured document review compare (paragraph, heading, table-cell, moved sections, accept/reject, report + merged copy), true-redaction verification reports, backup/restore with portable data directory, a password prompt for encrypted PDFs, a sidebar-navigated Preferences modal, and themed HTML export with inline CSS.
 
 ![PageWeaver editor with rich-text toolbar, live preview and colour-coded Lucide sidebar icons, CAMS2 light appearance](docs/screenshots/editor-light.png)
 
@@ -452,4 +452,4 @@ Other open-source projects by ConcreteInfo:
 
 ## Version
 
-v5.1.0
+v5.1.1

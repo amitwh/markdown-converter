@@ -5,7 +5,7 @@
 | | |
 |---|---|
 | **Product** | ConcreteInfo PageWeaver (short name **PageWeaver**) |
-| **Version** | 5.1.0 |
+| **Version** | 5.1.1 |
 | **Updated** | 01/01/2027 (IST) |
 | **Platform** | Electron 45 desktop app for Windows, macOS and Linux |
 | **Licence** | MIT for app code; bundled third-party components keep their own licences |
@@ -407,12 +407,12 @@ Selected theme persists in `<userData>/settings.json` (`theme`, default `atomone
 
 ---
 
-## 16. Quality baseline (v5.1.0)
+## 16. Quality baseline (v5.1.1)
 
 - **Jest** — 203 suites, 4,222 tests total: 4,220 passed, 2 skipped; 0 failures.
 - **ESLint** — clean across `src` and `tests`; CI runs `npm audit --omit=dev --audit-level=high`.
 - **Electron E2E smoke** — 42/42 checks under Xvfb: axe-core 4.14.1 with 0 critical/serious violations, accessibility tree, keyboard/focus trap, English↔Hindi DOM switch, PDF viewer/search, Office preview, Local GGUF dialog, batch jobs real conversions, v5 persistent hybrid RAG IPC retrieval, security storage status + local-only remote block, structured document review IPC (paragraph/table/report), backup status + web-capture URL guard IPC, redaction verification IPC (cover-only reported not verified), AI chat streaming IPC validation, AI settings Local GGUF provider + context field, chat panel axe, all dialogs axe, sidebar resizer/panels/status bar/toolbar/tab accents.
-- **Local release artifacts** — local v5.1.0 build produced `dist/pageweaver_5.1.0_amd64.deb` (248 MB) and `dist/PageWeaver-5.1.0.AppImage` (318 MB). GitHub Release v5.1.0 is produced by pushing tag `v5.1.0`; the release workflow attaches GitHub Artifact Attestations to the platform assets and publishes `SHA256SUMS.txt`.
+- **Local release artifacts** — local v5.1.1 build produced `dist/pageweaver_5.1.1_amd64.deb` (248 MB) and `dist/PageWeaver-5.1.1.AppImage` (318 MB). GitHub Release v5.1.1 is produced by pushing tag `v5.1.1`; the release workflow attaches GitHub Artifact Attestations to the platform assets and publishes `SHA256SUMS.txt`.
 
 ---
 
