@@ -149,7 +149,7 @@ Every Export-menu entry resolves to a real writer.
   - PPTX (`ci-pptx`) — 16:9 slides, brand theme fonts/colours, title/content chrome, footer.
   - XLSX (`ci-xlsx`) — README sheet, brand styles, frozen header/filter/column widths, Indian number and currency formats, print setup.
   - Markdown (`ci-md`) — front-block and language-tagged code fences.
-- **Export themes** — ConcreteInfo (Brand) default plus Modern, Classic, Sepia, Minimal and Elegant for PDF/Word exports.
+- **Export themes** — ConcreteInfo (Brand) default plus Modern, Classic, Sepia, Minimal and Elegant for PDF, Word and HTML exports. The HTML exporter embeds the full theme stylesheet inline in the document (no external temp stylesheet link) and honours the selected theme's heading colours, link colour, fonts, section rules, dark-mode and print rules.
 - **Word templates** — Enhanced DOCX and PDF exports inherit an uploaded Word template's colour scheme, fonts, table borders/header contrast and code shading. Code, inline code and ASCII art always use the active bundled monospace font (JetBrains Mono / Fira Code) with a merge-safe font table that preserves the template's fonts.
 - **Monospace clarity** — ASCII art and code render in Fira Code, JetBrains Mono or a system monospace fallback and are embedded in HTML, PDF, DOCX and EPUB exports.
 - **Headers, footers and page setup** — dynamic fields (title, author, page number, date, time), logo, page sizes A3–Tabloid/custom, margins and orientation; print preview with styles.
@@ -288,7 +288,7 @@ Save and export dialogs run through `PathGuards.ensureFileExtension`: a bare fil
 - **Backup & portable data** — shows the active data directory (portable/source when redirected), present data counts and encrypted-key presence; **Export Backup…** writes a versioned ZIP (settings incl. prompt library/export presets/shortcuts, snippets, custom templates, notes, logos; optional exclusion of encrypted API keys) and **Restore Backup…** validates manifest schema/paths/JSON, creates a pre-restore rollback backup in `<userData>/backups`, restores atomically and asks for a restart.
 - **Tools & diagnostics hub** — launchers for AI Assistant Settings, Local GGUF Models, AI Prompt Library, Template Manager, Plugin Manager, Diagnostics & Error Reports and Keyboard Shortcuts (moved out of the clutter of the Tools menu).
 - **Shortcuts** — remappable keyboard shortcuts with conflict warnings, clear and reset.
-- **Preferences hub** — Privacy/Export, Local RAG, Backup & portable data and a Tools & diagnostics button grid; Tools menu keeps document actions (including Capture Web Page to Markdown… and Document Compare), generators and media tools. Portable mode resolves `--data-dir=<path>` / `--user-data-dir`, `PAGEWEAVER_DATA_DIR`, or electron-builder's `PORTABLE_EXECUTABLE_DIR` (`PageWeaverData`) before any userData path is created.
+- **Preferences hub** — the Preferences modal uses a sidebar navigation layout: Settings panes (Appearance, Editor, Privacy & Export, Local RAG index, Backup & portable data) and Tools & diagnostics launchers (AI Settings, Local GGUF Models, Prompt Library, Template Manager, Plugin Manager, Diagnostics, Keyboard Shortcuts) as sidebar options instead of stacked buttons; Tools menu keeps document actions (including Capture Web Page to Markdown… and Document Compare), generators and media tools. Portable mode resolves `--data-dir=<path>` / `--user-data-dir`, `PAGEWEAVER_DATA_DIR`, or electron-builder's `PORTABLE_EXECUTABLE_DIR` (`PageWeaverData`) before any userData path is created.
 - **AI Assistant settings** — open the AI Settings modal (provider, model, base URL, API key, temperature, Test connection, Load models, Select model… for `.gguf`, Local GGUF & local servers…).
 
 ---
@@ -409,7 +409,7 @@ Selected theme persists in `<userData>/settings.json` (`theme`, default `atomone
 
 ## 16. Quality baseline (v5.1.0)
 
-- **Jest** — 203 suites, 4,214 tests total: 4,212 passed, 2 skipped; 0 failures.
+- **Jest** — 203 suites, 4,222 tests total: 4,220 passed, 2 skipped; 0 failures.
 - **ESLint** — clean across `src` and `tests`; CI runs `npm audit --omit=dev --audit-level=high`.
 - **Electron E2E smoke** — 42/42 checks under Xvfb: axe-core 4.14.1 with 0 critical/serious violations, accessibility tree, keyboard/focus trap, English↔Hindi DOM switch, PDF viewer/search, Office preview, Local GGUF dialog, batch jobs real conversions, v5 persistent hybrid RAG IPC retrieval, security storage status + local-only remote block, structured document review IPC (paragraph/table/report), backup status + web-capture URL guard IPC, redaction verification IPC (cover-only reported not verified), AI chat streaming IPC validation, AI settings Local GGUF provider + context field, chat panel axe, all dialogs axe, sidebar resizer/panels/status bar/toolbar/tab accents.
 - **Local release artifacts** — local v5.1.0 build produced `dist/pageweaver_5.1.0_amd64.deb` (248 MB) and `dist/PageWeaver-5.1.0.AppImage` (318 MB). GitHub Release v5.1.0 is produced by pushing tag `v5.1.0`; the release workflow attaches GitHub Artifact Attestations to the platform assets and publishes `SHA256SUMS.txt`.

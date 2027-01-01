@@ -5449,7 +5449,7 @@ function initializeExportForm(format) {
   const themeRow = document.getElementById('export-theme-row');
   const themeSelect = document.getElementById('export-theme');
   if (themeRow && themeSelect) {
-    const themeable = format === 'pdf' || format === 'docx';
+    const themeable = format === 'pdf' || format === 'docx' || format === 'html';
     themeRow.classList.toggle('hidden', !themeable);
     if (themeSelect.options.length === 0) {
       const { listThemes } = require('./main/ExportThemes');
@@ -5576,9 +5576,12 @@ function collectExportOptions() {
     }
   }
 
-  // Export theme is available in basic mode too (PDF + DOCX)
+  // Export theme is available in basic mode too (PDF + DOCX + HTML)
   const themeSelect = document.getElementById('export-theme');
-  if (themeSelect && (currentExportFormat === 'pdf' || currentExportFormat === 'docx')) {
+  if (
+    themeSelect &&
+    (currentExportFormat === 'pdf' || currentExportFormat === 'docx' || currentExportFormat === 'html')
+  ) {
     options.theme = themeSelect.value || 'default';
   }
 

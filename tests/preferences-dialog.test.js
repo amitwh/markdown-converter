@@ -53,9 +53,11 @@ afterEach(() => {
 describe('Preferences dialog', () => {
   test('opens, loads values and populates theme options', async () => {
     const deps = makeDeps({
-      getPreferences: jest.fn().mockResolvedValue(
-        basePrefs({ appTheme: 'dark', monospaceFont: 'fira-code', writingGoal: 500 })
-      ),
+      getPreferences: jest
+        .fn()
+        .mockResolvedValue(
+          basePrefs({ appTheme: 'dark', monospaceFont: 'fira-code', writingGoal: 500 })
+        ),
     });
     const modal = await open(deps);
     expect(isPreferencesDialogOpen()).toBe(true);
@@ -241,7 +243,10 @@ describe('Preferences dialog — v5 privacy, RAG and tools hub', () => {
       available: true,
       counts: { settings: 1, snippets: 2, templates: 1, notes: 4, logos: 1 },
     });
-    const deps = makeDeps({ getPreferences: jest.fn().mockResolvedValue(basePrefs()), getBackupStatus });
+    const deps = makeDeps({
+      getPreferences: jest.fn().mockResolvedValue(basePrefs()),
+      getBackupStatus,
+    });
     const modal = await open(deps);
     await flush();
     expect(getBackupStatus).toHaveBeenCalledTimes(1);
@@ -313,7 +318,9 @@ describe('Preferences dialog — v5 privacy, RAG and tools hub', () => {
         success: false,
         error: 'Invalid backup output path',
       }),
-      restoreBackup: jest.fn().mockResolvedValue({ success: false, error: 'Backup archive is missing manifest.json.' }),
+      restoreBackup: jest
+        .fn()
+        .mockResolvedValue({ success: false, error: 'Backup archive is missing manifest.json.' }),
     });
     const modal = await open(deps);
     modal.querySelector('#pref-backup-export').click();
@@ -321,13 +328,90 @@ describe('Preferences dialog — v5 privacy, RAG and tools hub', () => {
     expect(modal.querySelector('#preferences-status').textContent).toBe('Backup export cancelled.');
     modal.querySelector('#pref-backup-export').click();
     await flush();
-    expect(modal.querySelector('#preferences-status').textContent).toBe('Invalid backup output path');
+    expect(modal.querySelector('#preferences-status').textContent).toBe(
+      'Invalid backup output path'
+    );
 
     modal.querySelector('#pref-backup-restore').click();
     await flush();
     expect(modal.querySelector('#preferences-status').textContent).toBe(
       'Backup archive is missing manifest.json.'
     );
+  });
+
+  test('uses sidebar navigation to switch preference panes', async () => {
+    const deps = makeDeps({ getPreferences: jest.fn().mockResolvedValue(basePrefs()) });
+    const modal = await open(deps);
+    const appearancePane = modal.querySelector('#pref-pane-appearance');
+    const editorPane = modal.querySelector('#pref-pane-editor');
+    const privacyPane = modal.querySelector('#pref-pane-privacy');
+    const appearanceNav = modal.querySelector('.preferences-nav-item[data-pref-pane="appearance"]');
+    const editorNav = modal.querySelector('.preferences-nav-item[data-pref-pane="editor"]');
+
+    expect(appearanceNav.classList.contains('is-active')).toBe(true);
+    expect(appearanceNav.getAttribute('aria-current')).toBe('page');
+    expect(appearancePane.classList.contains('hidden')).toBe(false);
+    expect(editorPane.classList.contains('hidden')).toBe(true);
+
+    editorNav.click();
+    expect(editorNav.classList.contains('is-active')).toBe(true);
+    expect(editorNav.getAttribute('aria-current')).toBe('page');
+    expect(appearanceNav.classList.contains('is-active')).toBe(false);
+    expect(appearanceNav.hasAttribute('aria-current')).toBe(false);
+    expect(editorPane.classList.contains('hidden')).toBe(false);
+    expect(appearancePane.classList.contains('hidden')).toBe(true);
+
+    modal.querySelector('.preferences-nav-item[data-pref-pane="privacy"]').click();
+    expect(privacyPane.classList.contains('hidden')).toBe(false);
+    expect(editorPane.classList.contains('hidden')).toBe(true);
+
+    // Reopening resets to the first pane.
+    closePreferencesDialog();
+    const reopened = await open(deps);
+    expect(reopened.querySelector('#pref-pane-appearance').classList.contains('hidden')).toBe(
+      false
+    );
+    expect(reopened.querySelector('#pref-pane-privacy').classList.contains('hidden')).toBe(true);
+  });
+
+  test('sidebar navigation supports arrow-key focus movement and lists tool actions', async () => {
+    const openDiagnostics = jest.fn();
+    const deps = makeDeps({
+      getPreferences: jest.fn().mockResolvedValue(basePrefs()),
+      openDiagnostics,
+    });
+    const modal = await open(deps);
+    const nav = modal.querySelector('.preferences-nav');
+    const items = Array.from(nav.querySelectorAll('.preferences-nav-item[data-pref-pane]'));
+    expect(items.map((item) => item.dataset.prefPane)).toEqual([
+      'appearance',
+      'editor',
+      'privacy',
+      'rag',
+      'backup',
+    ]);
+    const toolsGroup = Array.from(nav.querySelectorAll('.preferences-nav-action')).map(
+      (item) => item.id
+    );
+    expect(toolsGroup).toEqual([
+      'pref-open-ai',
+      'pref-open-local-models',
+      'pref-open-prompt-library',
+      'pref-open-template-manager',
+      'pref-open-plugin-manager',
+      'pref-open-diagnostics',
+      'pref-open-shortcuts',
+    ]);
+    items[0].focus();
+    nav.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true }));
+    expect(document.activeElement).toBe(items[1]);
+    nav.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowUp', bubbles: true }));
+    expect(document.activeElement).toBe(items[0]);
+
+    modal.querySelector('#pref-open-diagnostics').click();
+    await flush();
+    expect(openDiagnostics).toHaveBeenCalledTimes(1);
+    expect(isPreferencesDialogOpen()).toBe(false);
   });
 
   test('tools hub buttons invoke provided launchers and hide missing ones', async () => {

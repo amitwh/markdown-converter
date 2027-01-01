@@ -300,4 +300,93 @@ function applyDocxTheme(docxPath, themeId, io = {}) {
   return true;
 }
 
-module.exports = { THEMES, getTheme, listThemes, buildLatexThemeHeader, applyDocxTheme };
+function parseHexColor(hex) {
+  const clean = String(hex || '').replace(/^#/, '');
+  if (!/^[0-9a-fA-F]{6}$/.test(clean)) return null;
+  return [
+    parseInt(clean.slice(0, 2), 16),
+    parseInt(clean.slice(2, 4), 16),
+    parseInt(clean.slice(4, 6), 16),
+  ];
+}
+
+function lightenHex(hex, amount) {
+  const rgb = parseHexColor(hex);
+  if (!rgb) return hex;
+  const ratio = Math.max(0, Math.min(1, Number(amount) || 0));
+  const mixed = rgb.map((channel) => Math.round(channel + (255 - channel) * ratio));
+  return mixed.map((channel) => channel.toString(16).padStart(2, '0').toUpperCase()).join('');
+}
+
+function fontStackFor(fontName) {
+  const name = String(fontName || 'Inter').replace(/["'<>]/g, '');
+  const serif = /cambria|georgia|palatino|book antiqua|times|garamond|serif/i.test(name);
+  if (serif) {
+    return `'${name}', Georgia, 'Times New Roman', serif`;
+  }
+  return `'${name}', 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif`;
+}
+
+/**
+ * Build the CSS override appended to the branded HTML export stylesheet for a
+ * non-default export theme. The default brand theme returns an empty string
+ * because `HtmlExportTemplate.buildBrandCss()` already implements it.
+ *
+ * All values come from the static theme definitions (no user input reaches
+ * this string).
+ *
+ * @param {string} themeId
+ * @returns {string} CSS override block (or '' for the default brand theme)
+ */
+function buildHtmlThemeCss(themeId) {
+  const theme = getTheme(themeId);
+  const p = theme && theme.pdf;
+  if (!p || p.brand) return '';
+  const heading = p.headingColor || (p.headingColors && p.headingColors.h1) || '1C1917';
+  const heading2 = (p.headingColors && p.headingColors.h2) || heading;
+  const heading3 = (p.headingColors && p.headingColors.h3) || heading;
+  const link = p.linkColor || heading;
+  const rule = p.ruleColor || 'E3E3E3';
+  const d = theme.docx || {};
+  const headingStack = fontStackFor(d.headingFont || 'Inter');
+  const bodyStack = fontStackFor(d.bodyFont || d.headingFont || 'Inter');
+  const darkHeading = lightenHex(heading, 0.55);
+  const darkHeading2 = lightenHex(heading2, 0.55);
+  const darkLink = lightenHex(link, 0.5);
+  const darkRule = lightenHex(rule, 0.35);
+  const sections = [];
+  sections.push(`/* Export theme: ${theme.label} */`);
+  sections.push(`body {\n  font-family: ${bodyStack};\n}`);
+  sections.push(
+    `h1,\nh2,\nh3,\nh4,\nh5,\nh6 {\n  font-family: ${headingStack};\n  color: #${heading};\n}`
+  );
+  sections.push(`h2 {\n  color: #${heading2};\n}`);
+  sections.push(`h3 {\n  color: #${heading3};\n}`);
+  sections.push(`a {\n  color: #${link};\n}`);
+  sections.push(`th,\n.ci-brand-bar {\n  background: #${heading};\n}`);
+  if (p.sectionRule) {
+    sections.push(`h2 {\n  padding-bottom: 6px;\n  border-bottom: 1px solid #${rule};\n}`);
+  } else {
+    sections.push('h2 {\n  padding-bottom: 0;\n  border-bottom: 0;\n}');
+  }
+  sections.push(`blockquote {\n  border-left-color: #${rule};\n}`);
+  sections.push(`hr {\n  border-top-color: #${rule};\n}`);
+  sections.push(`.ci-footer {\n  border-top-color: #${rule};\n}`);
+  sections.push(
+    `@media (prefers-color-scheme: dark) {\n  h1,\n  h3,\n  h4,\n  h5,\n  h6 {\n    color: #${darkHeading};\n  }\n  h2 {\n    color: #${darkHeading2};\n  }\n  a {\n    color: #${darkLink};\n  }\n  th,\n  .ci-brand-bar {\n    background: #${heading};\n  }\n  blockquote {\n    border-left-color: #${darkRule};\n  }\n  hr {\n    border-top-color: #${darkRule};\n  }\n  .ci-footer {\n    border-top-color: #${darkRule};\n  }\n}`
+  );
+  sections.push(
+    `@media print {\n  h1,\n  h3,\n  h4,\n  h5,\n  h6 {\n    color: #${heading};\n  }\n  h2 {\n    color: #${heading2};\n  }\n  a {\n    color: #${link};\n  }\n  th,\n  .ci-brand-bar {\n    background: #${heading};\n  }\n  blockquote {\n    border-left-color: #${rule};\n  }\n  hr {\n    border-top-color: #${rule};\n  }\n  .ci-footer {\n    border-top-color: #${rule};\n  }\n}`
+  );
+  return `${sections.join('\n\n')}\n`;
+}
+
+module.exports = {
+  THEMES,
+  getTheme,
+  listThemes,
+  buildLatexThemeHeader,
+  applyDocxTheme,
+  buildHtmlThemeCss,
+  lightenHex,
+};

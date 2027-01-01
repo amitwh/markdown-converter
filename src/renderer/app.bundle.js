@@ -110035,7 +110035,7 @@ Please report this to https://github.com/markedjs/marked.`;
           const geometrySelect = valueOf("pdf-geometry");
           options.geometry = geometrySelect === "custom" ? valueOf("custom-geometry").trim() || "margin=1in" : geometrySelect;
         }
-        if (format2 === "pdf" || format2 === "docx") {
+        if (format2 === "pdf" || format2 === "docx" || format2 === "html") {
           const theme41 = valueOf("export-theme");
           if (theme41) options.theme = theme41;
         }
@@ -285100,7 +285100,164 @@ ${appended}` : appended,
         fs2.writeFileSync(docxPath, zip.generate({ type: "nodebuffer" }));
         return true;
       }
-      module.exports = { THEMES, getTheme, listThemes, buildLatexThemeHeader, applyDocxTheme };
+      function parseHexColor(hex4) {
+        const clean2 = String(hex4 || "").replace(/^#/, "");
+        if (!/^[0-9a-fA-F]{6}$/.test(clean2)) return null;
+        return [
+          parseInt(clean2.slice(0, 2), 16),
+          parseInt(clean2.slice(2, 4), 16),
+          parseInt(clean2.slice(4, 6), 16)
+        ];
+      }
+      function lightenHex(hex4, amount) {
+        const rgb = parseHexColor(hex4);
+        if (!rgb) return hex4;
+        const ratio = Math.max(0, Math.min(1, Number(amount) || 0));
+        const mixed = rgb.map((channel3) => Math.round(channel3 + (255 - channel3) * ratio));
+        return mixed.map((channel3) => channel3.toString(16).padStart(2, "0").toUpperCase()).join("");
+      }
+      function fontStackFor(fontName) {
+        const name = String(fontName || "Inter").replace(/["'<>]/g, "");
+        const serif = /cambria|georgia|palatino|book antiqua|times|garamond|serif/i.test(name);
+        if (serif) {
+          return `'${name}', Georgia, 'Times New Roman', serif`;
+        }
+        return `'${name}', 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif`;
+      }
+      function buildHtmlThemeCss(themeId) {
+        const theme41 = getTheme(themeId);
+        const p = theme41 && theme41.pdf;
+        if (!p || p.brand) return "";
+        const heading = p.headingColor || p.headingColors && p.headingColors.h1 || "1C1917";
+        const heading2 = p.headingColors && p.headingColors.h2 || heading;
+        const heading3 = p.headingColors && p.headingColors.h3 || heading;
+        const link2 = p.linkColor || heading;
+        const rule5 = p.ruleColor || "E3E3E3";
+        const d2 = theme41.docx || {};
+        const headingStack = fontStackFor(d2.headingFont || "Inter");
+        const bodyStack = fontStackFor(d2.bodyFont || d2.headingFont || "Inter");
+        const darkHeading = lightenHex(heading, 0.55);
+        const darkHeading2 = lightenHex(heading2, 0.55);
+        const darkLink = lightenHex(link2, 0.5);
+        const darkRule = lightenHex(rule5, 0.35);
+        const sections = [];
+        sections.push(`/* Export theme: ${theme41.label} */`);
+        sections.push(`body {
+  font-family: ${bodyStack};
+}`);
+        sections.push(
+          `h1,
+h2,
+h3,
+h4,
+h5,
+h6 {
+  font-family: ${headingStack};
+  color: #${heading};
+}`
+        );
+        sections.push(`h2 {
+  color: #${heading2};
+}`);
+        sections.push(`h3 {
+  color: #${heading3};
+}`);
+        sections.push(`a {
+  color: #${link2};
+}`);
+        sections.push(`th,
+.ci-brand-bar {
+  background: #${heading};
+}`);
+        if (p.sectionRule) {
+          sections.push(`h2 {
+  padding-bottom: 6px;
+  border-bottom: 1px solid #${rule5};
+}`);
+        } else {
+          sections.push("h2 {\n  padding-bottom: 0;\n  border-bottom: 0;\n}");
+        }
+        sections.push(`blockquote {
+  border-left-color: #${rule5};
+}`);
+        sections.push(`hr {
+  border-top-color: #${rule5};
+}`);
+        sections.push(`.ci-footer {
+  border-top-color: #${rule5};
+}`);
+        sections.push(
+          `@media (prefers-color-scheme: dark) {
+  h1,
+  h3,
+  h4,
+  h5,
+  h6 {
+    color: #${darkHeading};
+  }
+  h2 {
+    color: #${darkHeading2};
+  }
+  a {
+    color: #${darkLink};
+  }
+  th,
+  .ci-brand-bar {
+    background: #${heading};
+  }
+  blockquote {
+    border-left-color: #${darkRule};
+  }
+  hr {
+    border-top-color: #${darkRule};
+  }
+  .ci-footer {
+    border-top-color: #${darkRule};
+  }
+}`
+        );
+        sections.push(
+          `@media print {
+  h1,
+  h3,
+  h4,
+  h5,
+  h6 {
+    color: #${heading};
+  }
+  h2 {
+    color: #${heading2};
+  }
+  a {
+    color: #${link2};
+  }
+  th,
+  .ci-brand-bar {
+    background: #${heading};
+  }
+  blockquote {
+    border-left-color: #${rule5};
+  }
+  hr {
+    border-top-color: #${rule5};
+  }
+  .ci-footer {
+    border-top-color: #${rule5};
+  }
+}`
+        );
+        return `${sections.join("\n\n")}
+`;
+      }
+      module.exports = {
+        THEMES,
+        getTheme,
+        listThemes,
+        buildLatexThemeHeader,
+        applyDocxTheme,
+        buildHtmlThemeCss,
+        lightenHex
+      };
     }
   });
 
@@ -285234,6 +285391,19 @@ ${appended}` : appended,
         els.save.disabled = disabled;
         els.reset.disabled = disabled;
       }
+      function activatePane(name) {
+        if (!els || !Array.isArray(els.navItems) || !Array.isArray(els.panes)) return;
+        const target = els.panes.some((pane) => pane.dataset.prefPane === name) ? name : "appearance";
+        for (const item of els.navItems) {
+          const active = item.dataset.prefPane === target;
+          item.classList.toggle("is-active", active);
+          if (active) item.setAttribute("aria-current", "page");
+          else item.removeAttribute("aria-current");
+        }
+        for (const pane of els.panes) {
+          pane.classList.toggle("hidden", pane.dataset.prefPane !== target);
+        }
+      }
       function buildDialogDom() {
         modalEl = document.createElement("div");
         modalEl.id = "preferences-dialog";
@@ -285248,83 +285418,93 @@ ${appended}` : appended,
         <h2 id="preferences-title">Preferences</h2>
         <button type="button" class="modal-close" id="preferences-close" aria-label="Close"><i data-lucide="x"></i></button>
       </div>
-      <div class="modal-body">
+      <div class="modal-body preferences-body">
         <div class="preferences-status" id="preferences-status" role="status" aria-live="polite"></div>
+        <div class="preferences-layout">
+          <nav class="preferences-nav" aria-label="Preferences sections">
+            <div class="preferences-nav-group">
+              <p class="preferences-nav-heading">Settings</p>
+              <button type="button" class="preferences-nav-item is-active" data-pref-pane="appearance" aria-controls="pref-pane-appearance">Appearance</button>
+              <button type="button" class="preferences-nav-item" data-pref-pane="editor" aria-controls="pref-pane-editor">Editor</button>
+              <button type="button" class="preferences-nav-item" data-pref-pane="privacy" aria-controls="pref-pane-privacy">Privacy &amp; Export</button>
+              <button type="button" class="preferences-nav-item" data-pref-pane="rag" aria-controls="pref-pane-rag">Local RAG index</button>
+              <button type="button" class="preferences-nav-item" data-pref-pane="backup" aria-controls="pref-pane-backup">Backup &amp; portable data</button>
+            </div>
+            <div class="preferences-nav-group">
+              <p class="preferences-nav-heading">Tools &amp; diagnostics</p>
+              <button type="button" class="preferences-nav-item preferences-nav-action" id="pref-open-ai">AI Assistant Settings\u2026</button>
+              <button type="button" class="preferences-nav-item preferences-nav-action" id="pref-open-local-models">Local GGUF Models\u2026</button>
+              <button type="button" class="preferences-nav-item preferences-nav-action" id="pref-open-prompt-library">AI Prompt Library\u2026</button>
+              <button type="button" class="preferences-nav-item preferences-nav-action" id="pref-open-template-manager">Template Manager\u2026</button>
+              <button type="button" class="preferences-nav-item preferences-nav-action" id="pref-open-plugin-manager">Plugin Manager\u2026</button>
+              <button type="button" class="preferences-nav-item preferences-nav-action" id="pref-open-diagnostics">Diagnostics &amp; Error Reports\u2026</button>
+              <button type="button" class="preferences-nav-item preferences-nav-action" id="pref-open-shortcuts">Keyboard Shortcuts\u2026</button>
+            </div>
+          </nav>
+          <div class="preferences-panes">
+            <section class="preferences-pane" id="pref-pane-appearance" data-pref-pane="appearance" aria-label="Appearance">
+              <h3 class="preferences-section-title">Appearance</h3>
+              <div class="form-row preferences-row">
+                <label for="pref-app-theme">App appearance</label>
+                <select id="pref-app-theme" data-value="1"></select>
+              </div>
+              <div class="form-row preferences-row">
+                <label for="pref-editor-theme">Editor theme</label>
+                <select id="pref-editor-theme" data-value="1"></select>
+              </div>
+              <div class="form-row preferences-row">
+                <label for="pref-monospace-font">Monospace font</label>
+                <select id="pref-monospace-font" data-value="1"></select>
+              </div>
+              <div class="form-row preferences-row">
+                <label for="pref-locale">Interface language</label>
+                <select id="pref-locale" data-value="1"></select>
+              </div>
+              <label class="preferences-checkbox"><input type="checkbox" id="pref-ligatures" /> Enable font ligatures</label>
+            </section>
 
-        <div class="export-section preferences-section">
-          <h3 class="preferences-section-title">Appearance</h3>
-          <div class="form-row preferences-row">
-            <label for="pref-app-theme">App appearance</label>
-            <select id="pref-app-theme" data-value="1"></select>
-          </div>
-          <div class="form-row preferences-row">
-            <label for="pref-editor-theme">Editor theme</label>
-            <select id="pref-editor-theme" data-value="1"></select>
-          </div>
-          <div class="form-row preferences-row">
-            <label for="pref-monospace-font">Monospace font</label>
-            <select id="pref-monospace-font" data-value="1"></select>
-          </div>
-          <div class="form-row preferences-row">
-            <label for="pref-locale">Interface language</label>
-            <select id="pref-locale" data-value="1"></select>
-          </div>
-          <label class="preferences-checkbox"><input type="checkbox" id="pref-ligatures" /> Enable font ligatures</label>
-        </div>
+            <section class="preferences-pane hidden" id="pref-pane-editor" data-pref-pane="editor" aria-label="Editor">
+              <h3 class="preferences-section-title">Editor</h3>
+              <label class="preferences-checkbox"><input type="checkbox" id="pref-vim" /> Vim keybindings</label>
+              <label class="preferences-checkbox"><input type="checkbox" id="pref-sync-scroll" /> Synchronise editor and preview scrolling</label>
+              <label class="preferences-checkbox"><input type="checkbox" id="pref-spellcheck" /> Spell check</label>
+              <div class="form-row preferences-row">
+                <label for="pref-writing-goal">Writing goal (words, 0 = off)</label>
+                <input type="number" id="pref-writing-goal" min="0" max="10000000" step="1" data-value="1" />
+              </div>
+            </section>
 
-        <div class="export-section preferences-section">
-          <h3 class="preferences-section-title">Editor</h3>
-          <label class="preferences-checkbox"><input type="checkbox" id="pref-vim" /> Vim keybindings</label>
-          <label class="preferences-checkbox"><input type="checkbox" id="pref-sync-scroll" /> Synchronise editor and preview scrolling</label>
-          <label class="preferences-checkbox"><input type="checkbox" id="pref-spellcheck" /> Spell check</label>
-          <div class="form-row preferences-row">
-            <label for="pref-writing-goal">Writing goal (words, 0 = off)</label>
-            <input type="number" id="pref-writing-goal" min="0" max="10000000" step="1" data-value="1" />
-          </div>
-        </div>
+            <section class="preferences-pane hidden" id="pref-pane-privacy" data-pref-pane="privacy" aria-label="Privacy and export">
+              <h3 class="preferences-section-title">Privacy &amp; Export</h3>
+              <label class="preferences-checkbox"><input type="checkbox" id="pref-strip-metadata" /> Clean AI metadata on export (default)</label>
+              <label class="preferences-checkbox"><input type="checkbox" id="pref-local-only" /> Local-only mode \u2014 block remote AI providers and remote PlantUML rendering</label>
+              <label class="preferences-checkbox"><input type="checkbox" id="pref-remote-plantuml" /> Allow remote PlantUML rendering (opt-in; otherwise local CLI only)</label>
+              <p class="preferences-note" id="pref-key-storage" role="status"></p>
+            </section>
 
-        <div class="export-section preferences-section">
-          <h3 class="preferences-section-title">Privacy &amp; Export</h3>
-          <label class="preferences-checkbox"><input type="checkbox" id="pref-strip-metadata" /> Clean AI metadata on export (default)</label>
-          <label class="preferences-checkbox"><input type="checkbox" id="pref-local-only" /> Local-only mode \u2014 block remote AI providers and remote PlantUML rendering</label>
-          <label class="preferences-checkbox"><input type="checkbox" id="pref-remote-plantuml" /> Allow remote PlantUML rendering (opt-in; otherwise local CLI only)</label>
-          <p class="preferences-note" id="pref-key-storage" role="status"></p>
-        </div>
-
-        <div class="export-section preferences-section">
-          <h3 class="preferences-section-title">Local RAG index</h3>
-          <div class="form-row preferences-row">
-            <label for="pref-rag-backend">Embedding backend</label>
-            <select id="pref-rag-backend" data-value="1">
-              <option value="local-hash">Local hashed embeddings (fast, no model)</option>
-              <option value="local-gguf">Local GGUF model embeddings (neural, slower)</option>
-            </select>
-          </div>
-          <label for="pref-rag-exclude" class="preferences-label">Excluded from AI index (one glob per line, e.g. private/**, *.draft.md)</label>
-          <textarea id="pref-rag-exclude" class="preferences-textarea" rows="3" spellcheck="false" placeholder="private/**
+            <section class="preferences-pane hidden" id="pref-pane-rag" data-pref-pane="rag" aria-label="Local RAG index">
+              <h3 class="preferences-section-title">Local RAG index</h3>
+              <div class="form-row preferences-row">
+                <label for="pref-rag-backend">Embedding backend</label>
+                <select id="pref-rag-backend" data-value="1">
+                  <option value="local-hash">Local hashed embeddings (fast, no model)</option>
+                  <option value="local-gguf">Local GGUF model embeddings (neural, slower)</option>
+                </select>
+              </div>
+              <label for="pref-rag-exclude" class="preferences-label">Excluded from AI index (one glob per line, e.g. private/**, *.draft.md)</label>
+              <textarea id="pref-rag-exclude" class="preferences-textarea" rows="3" spellcheck="false" placeholder="private/**
 *.draft.md"></textarea>
-        </div>
+            </section>
 
-        <div class="export-section preferences-section">
-          <h3 class="preferences-section-title">Backup &amp; portable data</h3>
-          <p class="preferences-note" id="pref-backup-status" role="status"></p>
-          <p class="preferences-note">Exports settings (including the AI prompt library, export presets and shortcuts), snippets, custom templates, quick/daily notes and logos as a ZIP archive. Encrypted API keys restore only for the same OS user and machine. Restoring replaces the backed-up folders; a pre-restore rollback backup is saved in your data directory, and PageWeaver must be restarted afterwards.</p>
-          <div class="preferences-tool-buttons">
-            <button type="button" class="btn btn-secondary" id="pref-backup-export">Export Backup\u2026</button>
-            <button type="button" class="btn btn-secondary" id="pref-backup-restore">Restore Backup\u2026</button>
-          </div>
-        </div>
-
-        <div class="export-section preferences-section">
-          <h3 class="preferences-section-title">Tools &amp; diagnostics</h3>
-          <div class="preferences-tool-buttons">
-            <button type="button" class="btn btn-secondary" id="pref-open-ai">AI Assistant Settings\u2026</button>
-            <button type="button" class="btn btn-secondary" id="pref-open-local-models">Local GGUF Models\u2026</button>
-            <button type="button" class="btn btn-secondary" id="pref-open-prompt-library">AI Prompt Library\u2026</button>
-            <button type="button" class="btn btn-secondary" id="pref-open-template-manager">Template Manager\u2026</button>
-            <button type="button" class="btn btn-secondary" id="pref-open-plugin-manager">Plugin Manager\u2026</button>
-            <button type="button" class="btn btn-secondary" id="pref-open-diagnostics">Diagnostics &amp; Error Reports\u2026</button>
-            <button type="button" class="btn btn-secondary" id="pref-open-shortcuts">Keyboard Shortcuts\u2026</button>
+            <section class="preferences-pane hidden" id="pref-pane-backup" data-pref-pane="backup" aria-label="Backup and portable data">
+              <h3 class="preferences-section-title">Backup &amp; portable data</h3>
+              <p class="preferences-note" id="pref-backup-status" role="status"></p>
+              <p class="preferences-note">Exports settings (including the AI prompt library, export presets and shortcuts), snippets, custom templates, quick/daily notes and logos as a ZIP archive. Encrypted API keys restore only for the same OS user and machine. Restoring replaces the backed-up folders; a pre-restore rollback backup is saved in your data directory, and PageWeaver must be restarted afterwards.</p>
+              <div class="preferences-tool-buttons">
+                <button type="button" class="btn btn-secondary" id="pref-backup-export">Export Backup\u2026</button>
+                <button type="button" class="btn btn-secondary" id="pref-backup-restore">Restore Backup\u2026</button>
+              </div>
+            </section>
           </div>
         </div>
       </div>
@@ -285384,7 +285564,9 @@ ${appended}` : appended,
           backupRestore: modalEl.querySelector("#pref-backup-restore"),
           reset: modalEl.querySelector("#pref-reset"),
           save: modalEl.querySelector("#pref-save"),
-          cancel: modalEl.querySelector("#pref-cancel")
+          cancel: modalEl.querySelector("#pref-cancel"),
+          navItems: Array.from(modalEl.querySelectorAll(".preferences-nav-item[data-pref-pane]")),
+          panes: Array.from(modalEl.querySelectorAll(".preferences-pane[data-pref-pane]"))
         };
         els.controls = [
           els.appTheme,
@@ -285431,6 +285613,27 @@ ${appended}` : appended,
         bindToolButton(els.openDiagnostics, "openDiagnostics", "Diagnostics & Error Reports");
         if (els.backupExport) els.backupExport.addEventListener("click", handleExportBackup);
         if (els.backupRestore) els.backupRestore.addEventListener("click", handleRestoreBackup);
+        for (const item of els.navItems) {
+          item.addEventListener("click", () => activatePane(item.dataset.prefPane));
+        }
+        const nav = modalEl.querySelector(".preferences-nav");
+        if (nav) {
+          nav.addEventListener("keydown", (event) => {
+            if (!["ArrowDown", "ArrowUp", "Home", "End"].includes(event.key)) return;
+            const buttons = Array.from(nav.querySelectorAll(".preferences-nav-item")).filter(
+              (button) => !button.classList.contains("hidden") && !button.disabled
+            );
+            if (!buttons.length) return;
+            const index = buttons.indexOf(document.activeElement);
+            let nextIndex = 0;
+            if (event.key === "Home") nextIndex = 0;
+            else if (event.key === "End") nextIndex = buttons.length - 1;
+            else if (event.key === "ArrowDown") nextIndex = (index + 1) % buttons.length;
+            else nextIndex = (index - 1 + buttons.length) % buttons.length;
+            event.preventDefault();
+            buttons[nextIndex].focus();
+          });
+        }
         modalEl.addEventListener("modal:close", () => {
           busy = false;
           loadedPreferences = null;
@@ -285639,6 +285842,7 @@ ${appended}` : appended,
         loadedPreferences = null;
         busy = false;
         setStatus("");
+        activatePane("appearance");
         populateThemes([]);
         els.controls.forEach((control3) => {
           control3.disabled = true;
@@ -344365,7 +344569,7 @@ ${markdown}
     const themeRow = document.getElementById("export-theme-row");
     const themeSelect = document.getElementById("export-theme");
     if (themeRow && themeSelect) {
-      const themeable = format2 === "pdf" || format2 === "docx";
+      const themeable = format2 === "pdf" || format2 === "docx" || format2 === "html";
       themeRow.classList.toggle("hidden", !themeable);
       if (themeSelect.options.length === 0) {
         const { listThemes } = require_ExportThemes();
@@ -344474,7 +344678,7 @@ ${markdown}
       }
     }
     const themeSelect = document.getElementById("export-theme");
-    if (themeSelect && (currentExportFormat === "pdf" || currentExportFormat === "docx")) {
+    if (themeSelect && (currentExportFormat === "pdf" || currentExportFormat === "docx" || currentExportFormat === "html")) {
       options.theme = themeSelect.value || "default";
     }
     const pageSize = document.getElementById("page-size").value;

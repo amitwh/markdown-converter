@@ -51,7 +51,7 @@ For a complete, itemised inventory of capabilities, formats, limits, panels and 
 - **Status bar** — shows the working message and file path on the left; on the right: words, chars, reading time, readability grade, writing goal, **Saved / Unsaved** state, open-tab count, cursor line/column, selection count, encoding, Markdown mode, an **Offline-ready** badge, ConcreteInfo links (website, LinkedIn, GitHub) and © ConcreteInfo.
 - **Office files open directly** — File → **Open Office Document…**, File → Open or the Explorer route DOCX/PPTX/XLSX/ODT/ODP/ODS into the built-in structured preview; export to Markdown/HTML, insert Markdown into the editor, copy it, or use Import Document / Universal Converter for further formats.
 - **Resizable sidebar** — drag the sidebar panel's right edge (or focus the handle and use Left/Right/Home/End) to widen or narrow it; especially useful for the AI chat. Double-click resets to 280 px; width persists across restarts and stays clamped so the editor keeps usable space.
-- **Preferences (Ctrl+,)** — app appearance, editor theme, monospace font (JetBrains Mono / Fira Code) and ligatures, interface language, Vim keybindings, scroll sync, spell check, writing goal, AI metadata cleaning on export, plus backup/portable-data controls, shortcuts and AI settings shortcuts.
+- **Preferences (Ctrl+,)** — sidebar-navigated modal: Appearance, Editor, Privacy & Export, Local RAG index and Backup & portable data panes, plus Tools & diagnostics launchers (AI Settings, Local GGUF Models, Prompt Library, Template Manager, Plugin Manager, Diagnostics, Keyboard Shortcuts) in the sidebar — covering app appearance, editor theme, monospace font (JetBrains Mono / Fira Code) and ligatures, interface language, Vim keybindings, scroll sync, spell check, writing goal, AI metadata cleaning on export and backup/portable data.
 - **Autosave & crash recovery** — 30-second autosave; after an unexpected exit the app offers to restore open tabs and unsaved buffers.
 - **Find & Replace** — plain-text search with next/previous navigation, replace-one and replace-all as a single undoable edit.
 - **Line numbers, Zen mode (F11), writing analytics, outline and spell check.**
@@ -109,6 +109,7 @@ All AI network calls are proxied by the main process — API keys never enter th
 - **Monospace clarity** — ASCII and code always render in Fira Code, JetBrains Mono or a system monospace fallback, embedded in HTML/PDF/DOCX/EPUB.
 - **Headers & footers / page setup** — dynamic fields (title, author, page number, date, time), logo, page sizes A3–Tabloid/custom, margins and orientation.
 - **Export presets** — save/reuse combinations of format, theme, page setup and options.
+- **Export themes for HTML too** — HTML export honours the selected Export Theme (ConcreteInfo Brand, Modern, Classic, Sepia, Minimal, Elegant) and embeds the complete stylesheet inline in the HTML file so the exported document renders themed offline (no temporary stylesheet link).
 - **Universal converter (Ctrl+Shift+C)** — convert between documents, images, audio and video using Pandoc, FFmpeg, ImageMagick and MarkItDown.
 - **Import documents** — 30+ formats via Pandoc; **MarkItDown** turns any file into Markdown (PDF, DOCX, PPTX, XLSX, Outlook `.msg`, EPUB, HTML, images, ZIP, CSV, JSON, XML). Bundled in release builds when its PyInstaller bundle is present; otherwise system `markitdown`. `markitdown[all]` adds audio transcription and OCR.
 - **Batch Jobs** — Tools → Batch Jobs… converts whole folders through a persistent background queue: recipe/format, include-subfolders, concurrency 1–4, per-file progress/status, cancel, retry failed, remove/clear and a completion summary; jobs persist across restarts.
@@ -247,7 +248,7 @@ GitHub attestations prove provenance and integrity of the release assets; Window
 ## Development
 
 ```bash
-npm test                        # Jest — 203 suites, 4,214 tests (2 skipped)
+npm test                        # Jest — 203 suites, 4,222 tests (2 skipped)
 npm run test:e2e                # Electron E2E under Xvfb — 42 checks incl. axe-core, AX-tree, keyboard, Hindi, chat, RAG IPC, security/local-only, review/backup/redaction-verification IPC, sidebar panels/status bar, resize & toolbar icons
 npm run test:watch | test:coverage
 npm run lint                    # ESLint (flat config)

@@ -3814,7 +3814,7 @@ function performExportWithOptions(format, options) {
       if (!hasPandoc) {
         // Handle formats that don't require pandoc
         if (format === 'html') {
-          exportToHTML(outputFile);
+          exportToHTML(outputFile, options);
           return;
         } else if (format === 'pdf') {
           exportToPDFElectron(outputFile);
@@ -3995,11 +3995,17 @@ function performExportWithOptions(format, options) {
         );
       } else if (format === 'html') {
         // Branded standalone HTML: ConcreteInfo CSS (embedded Inter + brand
-        // rules) plus the active monospace font injected last.
-        const cssFile = path.join(os.tmpdir(), `brand-html-${Date.now()}-${process.pid}.css`);
+        // rules + selected export theme overrides) and the active monospace
+        // font. The stylesheet is passed via --include-in-header so Pandoc
+        // inlines it; --css would only emit a link to a temporary file path.
+        const themeId = (options && options.theme) || 'default';
+        const cssFile = path.join(os.tmpdir(), `brand-html-${Date.now()}-${process.pid}.html`);
         fs.writeFileSync(
           cssFile,
-          HtmlExportTemplate.buildBrandCss({ monospaceCss: buildMonospaceExportCss() }),
+          HtmlExportTemplate.buildHtmlStyleBlock({
+            themeId,
+            monospaceCss: buildMonospaceExportCss(),
+          }),
           'utf-8'
         );
         const beforeFile = path.join(
@@ -4024,7 +4030,7 @@ function performExportWithOptions(format, options) {
           [
             inputFile,
             '-s',
-            `--css=${cssFile}`,
+            `--include-in-header=${cssFile}`,
             `--include-before-body=${beforeFile}`,
             `--include-after-body=${afterFile}`,
             '-o',
@@ -4522,16 +4528,19 @@ function exportWithPandoc(pandocArgs, outputFile, format, onComplete) {
 }
 
 // Export to HTML using marked (no pandoc required)
-function exportToHTML(outputFile) {
+function exportToHTML(outputFile, options = {}) {
   try {
     const marked = require('marked');
+    const ExportThemes = require('./main/ExportThemes');
     const markdownContent = fs.readFileSync(currentFile, 'utf8');
     const htmlContent = marked.parse(markdownContent);
     const meta = extractDocumentMeta(currentFile);
+    const themeCss = ExportThemes.buildHtmlThemeCss((options && options.theme) || 'default');
     const fullHtml = HtmlExportTemplate.buildHtmlDocument({
       title: meta.title,
       bodyHtml: htmlContent,
       monospaceCss: buildMonospaceExportCss(),
+      themeCss,
       description: `Exported from PageWeaver: ${path.basename(currentFile)}`,
       date: new Date(),
     });

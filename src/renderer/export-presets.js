@@ -121,8 +121,8 @@ function captureDialogOptions() {
         : geometrySelect;
   }
 
-  // Export theme (PDF + DOCX) — stored with presets like engine/geometry
-  if (format === 'pdf' || format === 'docx') {
+  // Export theme (PDF + DOCX + HTML) — stored with presets like engine/geometry
+  if (format === 'pdf' || format === 'docx' || format === 'html') {
     const theme = valueOf('export-theme');
     if (theme) options.theme = theme;
   }
@@ -495,7 +495,11 @@ async function importPresetsFromFile() {
       notify('Import failed: the selected file is not valid JSON.', 'warning');
       return;
     }
-    const incoming = Array.isArray(parsed) ? parsed : parsed && Array.isArray(parsed.presets) ? parsed.presets : null;
+    const incoming = Array.isArray(parsed)
+      ? parsed
+      : parsed && Array.isArray(parsed.presets)
+        ? parsed.presets
+        : null;
     if (!incoming) {
       notify('Import failed: no presets array found in file.', 'warning');
       return;

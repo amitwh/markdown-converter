@@ -3,12 +3,15 @@
  */
 const fs = require('fs');
 const path = require('path');
+const os = require('os');
+const { execFileSync } = require('child_process');
 const {
   BRAND,
   formatIstDate,
   formatIstIso,
   buildEmbeddedInterCss,
   buildBrandCss,
+  buildHtmlStyleBlock,
   buildHtmlDocument,
 } = require('../../src/main/HtmlExportTemplate');
 
@@ -304,6 +307,63 @@ describe('HtmlExportTemplate — buildHtmlDocument', () => {
     expect(html).not.toMatch(/<script\b/i);
     expect(html).not.toMatch(/<link\b/i);
     expect(html).not.toContain('@import');
+  });
+
+  test('appends export theme CSS inside the same inline style block', () => {
+    const themeCss = '/* Export theme: Modern */\nh2 { color: #1E4FD8; }';
+    const brand = buildBrandCss({ themeCss });
+    expect(brand).toContain('/* Export theme: Modern */');
+    expect(brand.indexOf(themeCss)).toBeGreaterThan(brand.indexOf('.ci-report'));
+
+    const html = buildHtmlDocument({ themeCss, date });
+    expect(html).toContain('/* Export theme: Modern */');
+    expect(html).toContain('h2 { color: #1E4FD8; }');
+    expect(html).not.toMatch(/<link\b/i);
+  });
+
+  test('buildHtmlStyleBlock embeds base brand CSS plus selected theme CSS', () => {
+    const modern = buildHtmlStyleBlock({ themeId: 'modern' });
+    expect(modern.startsWith('<style>')).toBe(true);
+    expect(modern.trim().endsWith('</style>')).toBe(true);
+    expect(modern).toContain('.ci-report');
+    expect(modern).toContain('/* Export theme: Modern */');
+    expect(modern).toContain('#1E4FD8');
+
+    const brand = buildHtmlStyleBlock({ themeId: 'default' });
+    expect(brand).toContain('.ci-report');
+    expect(brand).not.toContain('/* Export theme:');
+    expect(brand).not.toContain('<link');
+  });
+
+  test('Pandoc --include-in-header exports the theme CSS inline with no stylesheet link', () => {
+    const platform = process.platform === 'win32' ? 'win32' : process.platform;
+    const exe = process.platform === 'win32' ? 'pandoc.exe' : 'pandoc';
+    const pandocPath = path.resolve(__dirname, '../../bin', platform, exe);
+    if (!fs.existsSync(pandocPath)) return; // pandoc binary not downloaded in this checkout
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'pw-html-export-'));
+    try {
+      const input = path.join(tmpDir, 'doc.md');
+      const style = path.join(tmpDir, 'style.html');
+      const output = path.join(tmpDir, 'doc.html');
+      fs.writeFileSync(input, '# Title\n\nBody text.\n');
+      fs.writeFileSync(
+        style,
+        buildHtmlStyleBlock({
+          themeId: 'classic',
+          monospaceCss: 'code { font-family: monospace; }',
+        })
+      );
+      execFileSync(pandocPath, [input, '-s', `--include-in-header=${style}`, '-o', output]);
+      const html = fs.readFileSync(output, 'utf-8');
+      expect(html).toContain('<style>');
+      expect(html).toContain('.ci-report');
+      expect(html).toContain('/* Export theme: Classic */');
+      expect(html).toContain('#1F3A5F');
+      expect(html).toContain('code { font-family: monospace; }');
+      expect(html).not.toMatch(/rel="stylesheet"/);
+    } finally {
+      fs.rmSync(tmpDir, { recursive: true, force: true });
+    }
   });
 
   test('handles empty options without printing undefined values', () => {

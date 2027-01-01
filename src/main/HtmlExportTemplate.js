@@ -83,7 +83,7 @@ function buildEmbeddedInterCss() {
   return faces.join('\n');
 }
 
-function buildBrandCss({ monospaceCss = '' } = {}) {
+function buildBrandCss({ monospaceCss = '', themeCss = '' } = {}) {
   const sections = [
     buildEmbeddedInterCss(),
     `:root {
@@ -506,7 +506,23 @@ li > ol {
     sections.push(monospaceCss);
   }
 
+  if (typeof themeCss === 'string' && themeCss.trim() !== '') {
+    sections.push(themeCss);
+  }
+
   return sections.filter(Boolean).join('\n\n');
+}
+
+/**
+ * Build a complete inline `<style>` block for standalone HTML export, combining
+ * the ConcreteInfo base stylesheet with a chosen export theme's overrides.
+ * Used with Pandoc's `--include-in-header` so the CSS is written into the HTML
+ * file (Pandoc's `--css` flag only links to the stylesheet path).
+ */
+function buildHtmlStyleBlock({ themeId = 'default', monospaceCss = '' } = {}) {
+  const ExportThemes = require('./ExportThemes');
+  const themeCss = ExportThemes.buildHtmlThemeCss(themeId);
+  return `<style>\n${buildBrandCss({ monospaceCss, themeCss })}\n</style>\n`;
 }
 
 function escapeHtml(value) {
@@ -522,6 +538,7 @@ function buildHtmlDocument({
   title = 'Exported Document',
   bodyHtml = '',
   monospaceCss = '',
+  themeCss = '',
   description = '',
   date = new Date(),
   footerText = null,
@@ -546,7 +563,7 @@ function buildHtmlDocument({
   <meta property="og:description" content="${escapeHtml(descriptionText)}">
   <meta name="generator" content="ConcreteInfo PageWeaver">
   <style>
-${buildBrandCss({ monospaceCss })}
+${buildBrandCss({ monospaceCss, themeCss })}
   </style>
 </head>
 <body>
@@ -566,5 +583,6 @@ module.exports = {
   formatIstIso,
   buildEmbeddedInterCss,
   buildBrandCss,
+  buildHtmlStyleBlock,
   buildHtmlDocument,
 };

@@ -828,6 +828,115 @@ body[data-app-theme] .preferences-tool-buttons {
   gap: 8px;
   flex-wrap: wrap;
 }
+body[data-app-theme] .preferences-dialog-content {
+  width: min(94vw, 900px);
+  max-width: 900px;
+}
+body[data-app-theme] .preferences-body {
+  padding-top: 4px;
+}
+body[data-app-theme] .preferences-layout {
+  display: grid;
+  grid-template-columns: 208px minmax(0, 1fr);
+  gap: 18px;
+  align-items: start;
+}
+body[data-app-theme] .preferences-nav {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding-right: 14px;
+  border-right: 1px solid var(--modal-border);
+  min-height: 300px;
+}
+body[data-app-theme] .preferences-nav-group {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+body[data-app-theme] .preferences-nav-heading {
+  margin: 0 0 4px;
+  padding: 0 10px;
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--modal-muted);
+}
+body[data-app-theme] .preferences-nav-item {
+  appearance: none;
+  border: 0;
+  background: transparent;
+  width: 100%;
+  box-sizing: border-box;
+  padding: 7px 10px;
+  border-radius: var(--cams-radius-md);
+  text-align: left;
+  font: inherit;
+  font-size: 12.5px;
+  line-height: 1.35;
+  color: var(--modal-text);
+  cursor: pointer;
+  transition: background-color 0.12s ease, color 0.12s ease;
+}
+body[data-app-theme] .preferences-nav-item:hover {
+  background: var(--modal-bg-2);
+}
+body[data-app-theme] .preferences-nav-item:focus-visible {
+  outline: 2px solid var(--cams-brand, #e5461f);
+  outline-offset: -2px;
+}
+body[data-app-theme] .preferences-nav-item.is-active {
+  background: hsla(12, 82%, 51%, 0.12);
+  color: hsl(12, 82%, 42%);
+  font-weight: 600;
+}
+body[data-app-theme] .preferences-nav-action {
+  color: var(--modal-text);
+}
+body[data-app-theme] .preferences-panes {
+  min-width: 0;
+}
+body[data-app-theme] .preferences-pane {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-height: 300px;
+}
+body[data-app-theme] .preferences-pane.hidden {
+  display: none;
+}
+@media (max-width: 680px) {
+  body[data-app-theme] .preferences-layout {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 12px;
+  }
+  body[data-app-theme] .preferences-nav {
+    flex-direction: row;
+    flex-wrap: wrap;
+    gap: 8px 14px;
+    padding: 0 0 10px;
+    border-right: 0;
+    border-bottom: 1px solid var(--modal-border);
+    min-height: 0;
+  }
+  body[data-app-theme] .preferences-nav-group {
+    flex-direction: row;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px;
+  }
+  body[data-app-theme] .preferences-nav-heading {
+    width: 100%;
+    margin-bottom: 0;
+  }
+  body[data-app-theme] .preferences-nav-item {
+    width: auto;
+  }
+  body[data-app-theme] .preferences-pane {
+    min-height: 0;
+  }
+}
 body[data-app-theme] .preferences-spacer {
   flex: 1;
 }

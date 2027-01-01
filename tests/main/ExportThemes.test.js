@@ -14,6 +14,7 @@ const {
   listThemes,
   buildLatexThemeHeader,
   applyDocxTheme,
+  buildHtmlThemeCss,
 } = require('../../src/main/ExportThemes');
 
 // Minimal pandoc-like word/styles.xml: heading + hyperlink styles + docDefaults
@@ -136,6 +137,39 @@ describe('ExportThemes', () => {
         for (const c of colors) {
           expect(c).toMatch(/^\{HTML\}\{[A-F0-9]{6}\}$/);
         }
+      }
+    });
+  });
+
+  describe('HTML theme CSS', () => {
+    it('returns no override CSS for the default brand theme or unknown ids', () => {
+      expect(buildHtmlThemeCss('default')).toBe('');
+      expect(buildHtmlThemeCss('does-not-exist')).toBe('');
+    });
+
+    it('generates colour, font, dark-mode and print rules for non-default themes', () => {
+      const modern = buildHtmlThemeCss('modern');
+      expect(modern).toContain('/* Export theme: Modern */');
+      expect(modern).toContain('color: #1E4FD8');
+      expect(modern).toContain('a {\n  color: #0E7490;\n}');
+      expect(modern).toContain('border-bottom: 1px solid #C7D2FE');
+      expect(modern).toContain("'Calibri'");
+      expect(modern).toContain('@media (prefers-color-scheme: dark)');
+      expect(modern).toContain('@media print');
+
+      const classic = buildHtmlThemeCss('classic');
+      expect(classic).toContain("'Cambria', Georgia, 'Times New Roman', serif");
+      expect(classic).toContain('color: #1F3A5F');
+
+      const minimal = buildHtmlThemeCss('minimal');
+      expect(minimal).toContain('border-bottom: 0;');
+    });
+
+    it('never emits markup characters or unsafe CSS from theme definitions', () => {
+      for (const theme of listThemes()) {
+        const css = buildHtmlThemeCss(theme.id);
+        expect(css).not.toContain('<');
+        expect(css).not.toContain('>');
       }
     });
   });

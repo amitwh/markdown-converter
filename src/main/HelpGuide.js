@@ -94,7 +94,7 @@ const GUIDE_SECTIONS = [
       },
       {
         label: 'Preferences',
-        text: 'Ctrl+, opens Preferences: app appearance, editor theme, monospace font and ligatures, interface language, Vim keybindings, scroll sync, spell check, writing goal, AI metadata cleaning on export, and shortcut/AI settings buttons.',
+        text: 'Ctrl+, opens a sidebar-navigated Preferences modal: Appearance, Editor, Privacy & Export, Local RAG index and Backup & portable data panes, plus Tools & diagnostics launchers (AI Assistant Settings, Local GGUF Models, AI Prompt Library, Template Manager, Plugin Manager, Diagnostics & Error Reports, Keyboard Shortcuts) as sidebar options. Covers appearance, editor theme, monospace font and ligatures, interface language, Vim keybindings, scroll sync, spell check, writing goal, AI metadata cleaning on export and backup/restore/portable data.',
       },
       {
         label: 'Status bar',
@@ -276,7 +276,7 @@ const GUIDE_SECTIONS = [
       },
       {
         label: 'Export themes & branded templates',
-        text: 'Pick ConcreteInfo (Brand) or five visual styles for PDF/Word. Plain exports follow ConcreteInfo templates: ci-md front-matter, ci-pdf typography/footer, ci-html embedded CSS/OG tags, ci-docx headings/tables/headers/footers, ci-pptx 16:9 brand layout, ci-xlsx README sheet and Indian number formats.',
+        text: 'Pick ConcreteInfo (Brand) or five visual styles for PDF, Word and HTML. HTML export embeds the complete theme stylesheet inline in the file (no external link), with theme colours, fonts, section rules, dark-mode and print rules. Plain exports follow ConcreteInfo templates: ci-md front-matter, ci-pdf typography/footer, ci-html embedded CSS/OG tags, ci-docx headings/tables/headers/footers, ci-pptx 16:9 brand layout, ci-xlsx README sheet and Indian number formats.',
       },
       {
         label: 'Word templates',
