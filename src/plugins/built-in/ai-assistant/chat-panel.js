@@ -33,15 +33,6 @@ const NEW_CHAT_OPTION = '__new_chat__';
 const SETUP_NOTICE =
   'Set up a provider first (OpenAI, Anthropic, or a local Ollama/LM Studio server) via the Setup button.';
 
-/** Simple HTML escape for all user/model text before insertion. */
-function esc(text) {
-  return String(text || '')
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;');
-}
-
 /** Project-convention display date (DD/MM/YYYY), or '' for invalid stamps. */
 function formatConversationDate(timestamp) {
   if (typeof timestamp !== 'number' || !Number.isFinite(timestamp) || timestamp <= 0) return '';
@@ -71,6 +62,7 @@ function conversationLabel(conversation) {
  * @param {Function} [deps.saveConversations] (conversations) => Promise<void>|void
  * @param {Function} [deps.getDocuments] () => Promise<Array<{path,title?,text}>>|Array
  * @param {Function} [deps.buildContext] (query, documents) => context result
+ * @param {Function} [deps.copyText] (text) => Promise<void> — clipboard adapter
  */
 function renderChatPanel(container, deps) {
   container.replaceChildren();
@@ -122,6 +114,7 @@ function renderChatPanel(container, deps) {
             title="Insert the last assistant reply at the cursor">Insert last reply</button>
           <button class="ws-btn ws-btn-sm" data-role="clear" type="button">Clear chat</button>
         </div>
+        <div class="ai-chat-chat-status" data-role="chat-status" aria-live="polite"></div>
       </div>
     </div>`;
   container.appendChild(panel);
@@ -136,6 +129,7 @@ function renderChatPanel(container, deps) {
   const contextToggle = panel.querySelector('[data-role="context-toggle"]');
   const useContextCheckbox = panel.querySelector('[data-role="use-context"]');
   const contextStatusEl = panel.querySelector('[data-role="context-status"]');
+  const chatStatusEl = panel.querySelector('[data-role="chat-status"]');
   const clearBtn = panel.querySelector('[data-role="clear"]');
   const settingsBtn = panel.querySelector('[data-role="settings"]');
   const conversationSelect = panel.querySelector('[data-role="conversation-select"]');
@@ -157,6 +151,8 @@ function renderChatPanel(container, deps) {
   let busy = false;
   let pendingConversationId = null;
   let busyEl = null;
+  let busyLabel = 'Thinking…';
+  let regenerateToken = 0;
   let statusInfo = deps.statusInfo || { provider: '', model: '', configured: false };
 
   if (typeof deps.getDocuments === 'function') {
@@ -172,6 +168,21 @@ function renderChatPanel(container, deps) {
   function setContextStatus(message, isError) {
     contextStatusEl.textContent = message;
     contextStatusEl.classList.toggle('ai-chat-context-status-error', Boolean(isError));
+  }
+
+  function clearChatStatus() {
+    chatStatusEl.textContent = '';
+    chatStatusEl.classList.remove('ai-chat-chat-status-error');
+  }
+
+  function setChatStatus(message, isError) {
+    chatStatusEl.textContent = message;
+    chatStatusEl.classList.toggle('ai-chat-chat-status-error', Boolean(isError));
+  }
+
+  /** Invalidate an in-flight regenerate so its late result is ignored. */
+  function invalidateRegenerate() {
+    regenerateToken += 1;
   }
 
   function activeConversation() {
@@ -242,20 +253,55 @@ function renderChatPanel(container, deps) {
     if (active) conversationSelect.value = active.id;
   }
 
-  function appendMessage(role, text) {
+  function createActionButton(action, label) {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'ws-btn ws-btn-sm ai-chat-msg-action';
+    button.dataset.action = action;
+    button.textContent = label;
+    return button;
+  }
+
+  /**
+   * Append one chat message. Conversation messages carry their index and
+   * action buttons; setup/error notices omit `index` and stay read-only.
+   */
+  function appendMessage(role, text, index) {
     const item = document.createElement('div');
     item.className = `ai-chat-msg ai-chat-msg-${role}`;
-    item.innerHTML = `<div class="ai-chat-msg-role">${role === 'user' ? 'You' : 'AI'}</div>
-<div class="ai-chat-msg-body">${esc(text)}</div>`;
+    const isConversationMessage = Number.isInteger(index);
+    if (isConversationMessage) {
+      item.dataset.role = 'message';
+      item.dataset.index = String(index);
+    }
+    const roleEl = document.createElement('div');
+    roleEl.className = 'ai-chat-msg-role';
+    roleEl.textContent = role === 'user' ? 'You' : 'AI';
+    const bodyEl = document.createElement('div');
+    bodyEl.className = 'ai-chat-msg-body';
+    bodyEl.textContent = text;
+    item.appendChild(roleEl);
+    item.appendChild(bodyEl);
+    if (isConversationMessage) {
+      const actions = document.createElement('div');
+      actions.className = 'ai-chat-msg-actions';
+      if (role === 'assistant') {
+        actions.appendChild(createActionButton('copy', 'Copy'));
+        actions.appendChild(createActionButton('regenerate', 'Regenerate'));
+      } else if (role === 'user') {
+        actions.appendChild(createActionButton('edit', 'Edit'));
+      }
+      if (actions.childNodes.length) item.appendChild(actions);
+    }
     messagesEl.appendChild(item);
     messagesEl.scrollTop = messagesEl.scrollHeight;
   }
 
-  function appendBusy() {
+  function appendBusy(label = busyLabel) {
     const item = document.createElement('div');
     item.className = 'ai-chat-msg ai-chat-msg-assistant ai-chat-msg-busy';
     item.dataset.role = 'busy';
-    item.textContent = 'Thinking…';
+    item.textContent = label;
     messagesEl.appendChild(item);
     messagesEl.scrollTop = messagesEl.scrollHeight;
     return item;
@@ -275,7 +321,9 @@ function renderChatPanel(container, deps) {
     if (conversation.messages.length === 0) {
       if (!statusInfo.configured) appendMessage('assistant', SETUP_NOTICE);
     } else {
-      conversation.messages.forEach((message) => appendMessage(message.role, message.content));
+      conversation.messages.forEach((message, index) =>
+        appendMessage(message.role, message.content, index)
+      );
     }
     if (busy && pendingConversationId === conversation.id) {
       busyEl = appendBusy();
@@ -317,10 +365,12 @@ function renderChatPanel(container, deps) {
 
   function createNewChat() {
     const conversation = createConversation();
+    invalidateRegenerate();
     conversations = upsertConversation(conversations, conversation);
     activeId = conversation.id;
     closeRenameRow();
     clearContextStatus();
+    clearChatStatus();
     touchState();
     persist();
     renderConversationOptions();
@@ -330,6 +380,7 @@ function renderChatPanel(container, deps) {
 
   function deleteActiveChat() {
     if (!activeId) return;
+    invalidateRegenerate();
     conversations = deleteConversation(conversations, activeId);
     if (conversations.length === 0) {
       const fresh = createConversation();
@@ -340,6 +391,7 @@ function renderChatPanel(container, deps) {
     }
     closeRenameRow();
     clearContextStatus();
+    clearChatStatus();
     touchState();
     persist();
     renderConversationOptions();
@@ -358,11 +410,67 @@ function renderChatPanel(container, deps) {
     // Conversation objects are the single source of truth: the outgoing chat's
     // messages are already stored and persisted, so switching only repaints.
     activeId = id;
+    invalidateRegenerate();
     closeRenameRow();
     clearContextStatus();
+    clearChatStatus();
     renderConversationOptions();
     renderMessages();
     inputEl.focus();
+  }
+
+  function isContextEnabled() {
+    return Boolean(useContextCheckbox.checked) && typeof deps.getDocuments === 'function';
+  }
+
+  /** Build the optional document-context system prompt for a query. */
+  async function buildContextSystem(convId, query) {
+    if (!isContextEnabled()) return '';
+    try {
+      const documents = await deps.getDocuments();
+      const builder =
+        typeof deps.buildContext === 'function' ? deps.buildContext : defaultBuildContext;
+      let contextResult = builder(query, documents);
+      if (contextResult && typeof contextResult.then === 'function') {
+        contextResult = await contextResult;
+      }
+      const blocks =
+        contextResult && Array.isArray(contextResult.blocks) ? contextResult.blocks : [];
+      let contextText =
+        contextResult && typeof contextResult.text === 'string' ? contextResult.text.trim() : '';
+      if (!contextText && blocks.length) contextText = formatContextBlocks(blocks).trim();
+
+      if (contextText) {
+        const blockCount = blocks.length || 1;
+        const docCount =
+          new Set(
+            blocks
+              .map((block) => (block && typeof block.path === 'string' ? block.path : ''))
+              .filter(Boolean)
+          ).size || 1;
+        const truncated = Boolean(contextResult && contextResult.truncated);
+        const truncationNote = truncated
+          ? '\n\n(Some document context was truncated to fit the context budget.)'
+          : '';
+        if (activeId === convId) {
+          setContextStatus(
+            `Used ${blockCount} context block(s) from ${docCount} document(s)` +
+              (truncated ? ' (truncated)' : '')
+          );
+        }
+        return (
+          'Use the following document context when answering. ' +
+          'Cite sources like [path:line] when relevant.\n\n' +
+          `${contextText}${truncationNote}`
+        );
+      }
+      if (activeId === convId) setContextStatus('No relevant document context found.');
+    } catch (error) {
+      if (activeId === convId) {
+        setContextStatus(`Context unavailable: ${(error && error.message) || 'failed'}`, true);
+      }
+    }
+    return '';
   }
 
   async function send() {
@@ -374,6 +482,7 @@ function renderChatPanel(container, deps) {
     const convId = conversation.id;
     busy = true;
     pendingConversationId = convId;
+    busyLabel = 'Thinking…';
     renderBadge();
     inputEl.value = '';
     conversation.messages.push({ role: 'user', content: text });
@@ -384,59 +493,14 @@ function renderChatPanel(container, deps) {
     renderConversationOptions();
     renderMessages();
     clearContextStatus();
+    clearChatStatus();
 
     // Keep a rolling window of the last 12 turns so long chats don't grow
     // request payloads unboundedly.
     const windowMessages = conversation.messages.slice(-12);
-
     let systemPrompt = '';
-    const useContext =
-      Boolean(useContextCheckbox.checked) && typeof deps.getDocuments === 'function';
-    if (useContext) {
-      try {
-        const documents = await deps.getDocuments();
-        const builder =
-          typeof deps.buildContext === 'function' ? deps.buildContext : defaultBuildContext;
-        let contextResult = builder(text, documents);
-        if (contextResult && typeof contextResult.then === 'function') {
-          contextResult = await contextResult;
-        }
-        const blocks =
-          contextResult && Array.isArray(contextResult.blocks) ? contextResult.blocks : [];
-        let contextText =
-          contextResult && typeof contextResult.text === 'string' ? contextResult.text.trim() : '';
-        if (!contextText && blocks.length) contextText = formatContextBlocks(blocks).trim();
-
-        if (contextText) {
-          const blockCount = blocks.length || 1;
-          const docCount =
-            new Set(
-              blocks
-                .map((block) => (block && typeof block.path === 'string' ? block.path : ''))
-                .filter(Boolean)
-            ).size || 1;
-          const truncated = Boolean(contextResult && contextResult.truncated);
-          const truncationNote = truncated
-            ? '\n\n(Some document context was truncated to fit the context budget.)'
-            : '';
-          systemPrompt =
-            'Use the following document context when answering. ' +
-            'Cite sources like [path:line] when relevant.\n\n' +
-            `${contextText}${truncationNote}`;
-          if (activeId === convId) {
-            setContextStatus(
-              `Used ${blockCount} context block(s) from ${docCount} document(s)` +
-                (truncated ? ' (truncated)' : '')
-            );
-          }
-        } else if (activeId === convId) {
-          setContextStatus('No relevant document context found.');
-        }
-      } catch (error) {
-        if (activeId === convId) {
-          setContextStatus(`Context unavailable: ${(error && error.message) || 'failed'}`, true);
-        }
-      }
+    if (isContextEnabled()) {
+      systemPrompt = await buildContextSystem(convId, text);
     }
 
     try {
@@ -458,7 +522,7 @@ function renderChatPanel(container, deps) {
         persist();
         if (activeId === convId) {
           removeBusy();
-          appendMessage('assistant', content);
+          appendMessage('assistant', content, target.messages.length - 1);
         }
         renderConversationOptions();
       } else if (activeId === convId) {
@@ -473,6 +537,131 @@ function renderChatPanel(container, deps) {
     } finally {
       busy = false;
       pendingConversationId = null;
+      busyLabel = 'Thinking…';
+      removeBusy();
+      renderBadge();
+      inputEl.focus();
+    }
+  }
+
+  async function copyAssistantMessage(text) {
+    const raw = typeof text === 'string' ? text : '';
+    try {
+      if (typeof deps.copyText === 'function') {
+        await deps.copyText(raw);
+      } else if (
+        typeof navigator !== 'undefined' &&
+        navigator.clipboard &&
+        typeof navigator.clipboard.writeText === 'function'
+      ) {
+        await navigator.clipboard.writeText(raw);
+      } else {
+        setChatStatus('Copy unavailable.', true);
+        return;
+      }
+      setChatStatus('Copied response.');
+    } catch (error) {
+      setChatStatus(`Copy failed: ${(error && error.message) || 'unknown error'}`, true);
+    }
+  }
+
+  function editMessageAt(index) {
+    if (busy) return;
+    const conversation = activeConversation();
+    const message = conversation && conversation.messages[index];
+    if (!message || message.role !== 'user') return;
+    inputEl.value = message.content;
+    conversation.messages = conversation.messages.slice(0, index);
+    syncConversationMeta(conversation);
+    conversations = upsertConversation(conversations, conversation);
+    touchState();
+    persist();
+    renderConversationOptions();
+    renderMessages();
+    setChatStatus('Editing message — Send to resend.');
+    inputEl.focus();
+  }
+
+  async function regenerateAt(index) {
+    if (busy || !statusInfo.configured) return;
+    const conversation = activeConversation();
+    if (!conversation) return;
+    const targetMessage = conversation.messages[index];
+    if (!targetMessage || targetMessage.role !== 'assistant') return;
+
+    // Locate the user prompt this reply answers.
+    let userIndex = -1;
+    for (let i = Math.min(index, conversation.messages.length - 1); i >= 0; i -= 1) {
+      if (conversation.messages[i] && conversation.messages[i].role === 'user') {
+        userIndex = i;
+        break;
+      }
+    }
+    if (userIndex === -1) return;
+    const query = conversation.messages[userIndex].content;
+
+    const convId = conversation.id;
+    const token = ++regenerateToken;
+    const history = conversation.messages.slice(0, index);
+    const windowMessages = history.slice(-12);
+
+    conversation.messages = history;
+    syncConversationMeta(conversation);
+    conversations = upsertConversation(conversations, conversation);
+    busy = true;
+    pendingConversationId = convId;
+    busyLabel = 'Regenerating…';
+    touchState();
+    persist();
+    renderBadge();
+    renderConversationOptions();
+    renderMessages();
+    clearContextStatus();
+    clearChatStatus();
+
+    try {
+      let systemPrompt = '';
+      if (isContextEnabled()) {
+        systemPrompt = await buildContextSystem(convId, query);
+        if (token !== regenerateToken) return;
+      }
+
+      const request = { messages: windowMessages };
+      if (systemPrompt) request.system = systemPrompt;
+      const result = await deps.complete(request);
+      if (token !== regenerateToken) return;
+      if (result && result.error) {
+        throw new Error(result.error);
+      }
+      const content = result && typeof result.content === 'string' ? result.content : '';
+      if (!content.trim()) {
+        throw new Error('AI provider returned an empty response.');
+      }
+      const target = conversations.find((entry) => entry.id === convId);
+      if (target) {
+        target.messages.push({ role: 'assistant', content });
+        target.updatedAt = Date.now();
+        conversations = upsertConversation(conversations, target);
+        persist();
+        if (activeId === convId) {
+          removeBusy();
+          appendMessage('assistant', content, target.messages.length - 1);
+        }
+        renderConversationOptions();
+      } else if (activeId === convId) {
+        removeBusy();
+      }
+    } catch (error) {
+      if (token !== regenerateToken) return;
+      const target = conversations.find((entry) => entry.id === convId);
+      if (target && activeId === convId) {
+        removeBusy();
+        appendMessage('assistant', `Error: ${error.message || 'request failed'}`);
+      }
+    } finally {
+      busy = false;
+      pendingConversationId = null;
+      busyLabel = 'Thinking…';
       removeBusy();
       renderBadge();
       inputEl.focus();
@@ -481,6 +670,27 @@ function renderChatPanel(container, deps) {
 
   // --- Wire events ----------------------------------------------------------
   sendBtn.addEventListener('click', send);
+  messagesEl.addEventListener('click', (event) => {
+    const button =
+      event.target && event.target.closest ? event.target.closest('[data-action]') : null;
+    if (!button || !messagesEl.contains(button)) return;
+    const item = button.closest('[data-role="message"]');
+    if (!item) return;
+    const index = Number(item.dataset.index);
+    if (!Number.isInteger(index)) return;
+    const conversation = activeConversation();
+    if (!conversation) return;
+    const message = conversation.messages[index];
+    if (!message) return;
+    const action = button.dataset.action;
+    if (action === 'copy' && message.role === 'assistant') {
+      copyAssistantMessage(message.content);
+    } else if (action === 'regenerate' && message.role === 'assistant') {
+      regenerateAt(index);
+    } else if (action === 'edit' && message.role === 'user') {
+      editMessageAt(index);
+    }
+  });
   inputEl.addEventListener('keydown', (event) => {
     if (event.key === 'Enter' && !event.shiftKey) {
       event.preventDefault();
@@ -503,6 +713,7 @@ function renderChatPanel(container, deps) {
   clearBtn.addEventListener('click', () => {
     const conversation = activeConversation();
     if (!conversation) return;
+    invalidateRegenerate();
     conversation.messages = [];
     conversation.title = DEFAULT_TITLE;
     conversation.updatedAt = Date.now();
@@ -511,6 +722,7 @@ function renderChatPanel(container, deps) {
     persist();
     closeRenameRow();
     clearContextStatus();
+    clearChatStatus();
     renderConversationOptions();
     renderMessages();
   });

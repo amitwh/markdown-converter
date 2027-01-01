@@ -43,6 +43,7 @@ const { showPdfBatchDialog } = require('./renderer/pdf-batch-dialog');
 const { showDocumentCompareDialog } = require('./renderer/document-compare-dialog');
 const { showAiSlopDialog } = require('./renderer/ai-slop-dialog');
 const { initExportPresets, refreshExportPresets } = require('./renderer/export-presets');
+const { initBatchRecipes, refreshBatchRecipes } = require('./renderer/batch-recipes');
 const { csvToMarkdownTable } = require('./utils/csv-to-markdown-table');
 const { getFilePath } = require('./utils/file-path');
 const SessionStore = require('./utils/session-store');
@@ -3777,6 +3778,10 @@ document.addEventListener('DOMContentLoaded', async () => {
         if (tabManager) tabManager.updateWordCount();
       })
       .catch(() => {});
+    ipcRenderer.on('writing-goal-changed', (_event, goal) => {
+      writingGoal = Number(goal) || 0;
+      if (tabManager) tabManager.updateWordCount();
+    });
     const writingGoalEl = document.getElementById('writing-goal');
     if (writingGoalEl) {
       writingGoalEl.addEventListener('click', () => openWritingGoalDialog());
@@ -4441,6 +4446,9 @@ document.addEventListener('DOMContentLoaded', async () => {
   commandPalette.register('Toggle Trash Panel', '', () => sidebarManager.togglePanel('trash'));
   commandPalette.register('Move Current File to Trash…', '', () => trashCurrentFile());
   commandPalette.register('Plugin Manager…', '', () => openPluginManagerDialog());
+  commandPalette.register('Preferences…', 'Ctrl+,', () => openPreferencesDialog());
+  commandPalette.register('PDF to Markdown (.md)…', '', () => runPdfToMarkdown());
+  commandPalette.register('OCR PDF to Markdown…', '', () => runPdfOcrToMarkdown());
   commandPalette.register('Load Custom Preview CSS', '', triggerLoadCustomCSS);
   commandPalette.register('Clear Custom Preview CSS', '', triggerClearCustomCSS);
 
@@ -5080,6 +5088,17 @@ document.addEventListener('DOMContentLoaded', () => {
   // Export Preset controls (dropdown, per-row delete, save-as-preset)
   initExportPresets({ notify: notifyUser });
 
+  // Batch conversion recipe controls (dropdown, save, delete). Advanced
+  // options live in `currentBatchOptions` (captured from the export dialog's
+  // batch-options mode), so the recipe UI reads/writes through these hooks.
+  initBatchRecipes({
+    notify: notifyUser,
+    getOptions: () => currentBatchOptions,
+    setOptions: (options) => {
+      currentBatchOptions = options;
+    },
+  });
+
   // Add metadata field
   document.getElementById('add-metadata-field').addEventListener('click', () => {
     const container = document.querySelector('.metadata-container');
@@ -5230,6 +5249,10 @@ function showBatchDialog() {
     numberSections: false,
     citeproc: false,
   };
+
+  // Reset the recipe dropdown to "Custom / no recipe" and reload recipes from
+  // the main-process store so recipes saved in another dialog are visible.
+  refreshBatchRecipes({ preserveSelection: false });
 }
 function hideBatchDialog() {
   window.modals.batchModal.close();
@@ -6119,6 +6142,103 @@ ipcRenderer.on('show-document-compare', () => {
 ipcRenderer.on('show-ai-slop-checker', () => {
   openAiSlopChecker();
 });
+
+// PDF → Markdown / OCR → Markdown (PDF Editor menu)
+ipcRenderer.on('pdf-to-markdown', () => runPdfToMarkdown());
+ipcRenderer.on('pdf-ocr-to-markdown', () => runPdfOcrToMarkdown());
+
+function activePdfFilePath() {
+  const tab = tabManager?.tabs.get(tabManager.activeTabId);
+  if (!tab || !tab.filePath) return null;
+  const isPdfType = tab.type === 'pdf' || /\.pdf$/i.test(tab.filePath);
+  return isPdfType ? tab.filePath : null;
+}
+
+async function savePdfMarkdown(markdown, sourcePath) {
+  const pathUtil = require('path');
+  const base = pathUtil.basename(sourcePath).replace(/\.pdf$/i, '') || 'document';
+  const result = await ipcRenderer.invoke('save-text-file', {
+    content: markdown,
+    defaultName: `${base}.md`,
+    title: 'Save PDF as Markdown',
+    filters: [
+      { name: 'Markdown', extensions: ['md', 'markdown'] },
+      { name: 'All Files', extensions: ['*'] },
+    ],
+  });
+  return Boolean(result && !result.canceled);
+}
+
+async function runPdfToMarkdown() {
+  const pdfPath = activePdfFilePath();
+  if (!pdfPath) {
+    notifyUser('Open a PDF document first.', 'warning');
+    return;
+  }
+  notifyUser('Extracting PDF text…', 'info');
+  let result;
+  try {
+    result = await ipcRenderer.invoke('pdf:to-markdown', { inputPath: pdfPath });
+  } catch (error) {
+    notifyUser(`PDF extraction failed: ${error && error.message ? error.message : 'unknown error'}`, 'error');
+    return;
+  }
+  if (!result || result.success !== true) {
+    notifyUser((result && result.error) || 'PDF text extraction failed.', 'error');
+    return;
+  }
+  const saved = await savePdfMarkdown(result.markdown || '', pdfPath);
+  if (saved) notifyUser('PDF exported to Markdown.', 'success');
+}
+
+async function runPdfOcrToMarkdown() {
+  const pdfPath = activePdfFilePath();
+  if (!pdfPath) {
+    notifyUser('Open a PDF document first.', 'warning');
+    return;
+  }
+  const { showPromptDialog } = require('./renderer/prompt-dialog');
+  const language = await showPromptDialog({
+    title: 'OCR PDF to Markdown',
+    label: 'Tesseract language code (e.g. eng, hin, eng+hin)',
+    defaultValue: 'eng',
+    placeholder: 'eng',
+    confirmLabel: 'Run OCR',
+  });
+  if (language === null) return;
+  notifyUser('Running OCR on PDF… this can take a while.', 'info');
+  let result;
+  try {
+    result = await ipcRenderer.invoke('pdf:ocr-to-markdown', {
+      inputPath: pdfPath,
+      language: language.trim() || 'eng',
+    });
+  } catch (error) {
+    notifyUser(`OCR failed: ${error && error.message ? error.message : 'unknown error'}`, 'error');
+    return;
+  }
+  if (!result || result.success !== true) {
+    notifyUser((result && result.error) || 'PDF OCR failed.', 'error');
+    return;
+  }
+  const saved = await savePdfMarkdown(result.markdown || result.text || '', pdfPath);
+  if (saved) notifyUser(`OCR complete — exported ${result.pages || 1} page(s) to Markdown.`, 'success');
+}
+
+// Show Preferences dialog (Edit > Preferences… / Ctrl+,)
+ipcRenderer.on('show-preferences-dialog', () => {
+  openPreferencesDialog();
+});
+
+function openPreferencesDialog() {
+  const { showPreferencesDialog } = require('./renderer/preferences-dialog');
+  showPreferencesDialog({
+    getPreferences: () => ipcRenderer.invoke('preferences:get'),
+    applyPreferences: (patch) => ipcRenderer.invoke('preferences:update', patch),
+    notify: notifyUser,
+  });
+}
+window.openPreferencesDialog = openPreferencesDialog;
 
 // Show AI Prompt Library (Tools > AI Prompt Library…)
 ipcRenderer.on('show-prompt-library-dialog', () => {

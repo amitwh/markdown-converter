@@ -38,6 +38,12 @@
   var require_flowchart_mermaid = __commonJS({
     "src/flowchart/flowchart-mermaid.js"(exports, module) {
       "use strict";
+      var DEFAULT_NODE_FILL = "#ffffff";
+      var DEFAULT_NODE_STROKE = "#475569";
+      var DEFAULT_NODE_FONT = "#111827";
+      var DEFAULT_STROKE_WIDTH = 1.5;
+      var DEFAULT_FONT_SIZE = 12;
+      var DEFAULT_EDGE_STROKE = "#475569";
       var SHAPE_SYNTAX = {
         process: (id, label) => `${id}[${label}]`,
         decision: (id, label) => `${id}{${label}}`,
@@ -51,7 +57,78 @@
         thick: "==>"
       };
       function escapeLabel(label) {
-        return String(label || "").replace(/"/g, "#quot;").replace(/\r?\n/g, "\\n");
+        return String(label || "").replace(/"/g, "#quot;").replace(/\r?\n/g, "\\n").replace(/\|/g, "#124;").replace(/\[/g, "#91;").replace(/\]/g, "#93;");
+      }
+      function normalizeHexColor(value) {
+        if (typeof value !== "string") return null;
+        const match = /^#([0-9a-fA-F]{3}|[0-9a-fA-F]{6})$/.exec(value.trim());
+        if (!match) return null;
+        const hex = match[1].toLowerCase();
+        if (hex.length === 3) {
+          return `#${hex[0]}${hex[0]}${hex[1]}${hex[1]}${hex[2]}${hex[2]}`;
+        }
+        return `#${hex}`;
+      }
+      function toPositiveNumber(value) {
+        if (value === null || value === void 0 || value === "") return null;
+        const n = typeof value === "number" ? value : Number(String(value).replace(/px$/i, "").trim());
+        return Number.isFinite(n) && n > 0 ? n : null;
+      }
+      function firstDefined(...values) {
+        for (const value of values) {
+          if (value !== void 0 && value !== null && value !== "") return value;
+        }
+        return void 0;
+      }
+      function styleObjectOf(item) {
+        return item && typeof item.style === "object" && item.style ? item.style : {};
+      }
+      function readNodeVisuals(node) {
+        const style = styleObjectOf(node);
+        return {
+          fill: normalizeHexColor(
+            firstDefined(node.fillColor, node.color, style.fillColor, style.fill, style.background)
+          ),
+          stroke: normalizeHexColor(firstDefined(node.strokeColor, style.strokeColor, style.stroke)),
+          color: normalizeHexColor(firstDefined(node.fontColor, style.fontColor, style.color)),
+          strokeWidth: toPositiveNumber(firstDefined(node.strokeWidth, style.strokeWidth)),
+          fontSize: toPositiveNumber(firstDefined(node.fontSize, style.fontSize))
+        };
+      }
+      function readNodeDimensions(node) {
+        const style = styleObjectOf(node);
+        return {
+          width: toPositiveNumber(firstDefined(node.width, style.width)),
+          height: toPositiveNumber(firstDefined(node.height, style.height))
+        };
+      }
+      function readEdgeStroke(edge) {
+        const style = styleObjectOf(edge);
+        return normalizeHexColor(
+          firstDefined(edge.strokeColor, edge.color, edge.stroke, style.strokeColor, style.stroke)
+        );
+      }
+      function nodeStyleLine(mermaidId, node) {
+        const { fill, stroke, color, strokeWidth, fontSize } = readNodeVisuals(node);
+        const props = [];
+        if (fill && fill !== DEFAULT_NODE_FILL) props.push(`fill:${fill}`);
+        if (stroke && stroke !== DEFAULT_NODE_STROKE) props.push(`stroke:${stroke}`);
+        if (color && color !== DEFAULT_NODE_FONT) props.push(`color:${color}`);
+        if (strokeWidth !== null && strokeWidth !== DEFAULT_STROKE_WIDTH) {
+          props.push(`stroke-width:${strokeWidth}`);
+        }
+        if (fontSize !== null && fontSize !== DEFAULT_FONT_SIZE) {
+          props.push(`font-size:${fontSize}`);
+        }
+        return props.length ? `style ${mermaidId} ${props.join(",")}` : null;
+      }
+      function nodeMetaLine(mermaidId, node) {
+        const { width, height } = readNodeDimensions(node);
+        if (width === null && height === null) return null;
+        const parts = [`id=${mermaidId}`];
+        if (width !== null) parts.push(`width=${width}`);
+        if (height !== null) parts.push(`height=${height}`);
+        return `%% ci:meta ${parts.join(",")}`;
       }
       function assignIds(nodes) {
         const map = /* @__PURE__ */ new Map();
@@ -91,11 +168,27 @@
         for (const node of graph2.nodes) {
           lines.push(nodeDeclaration({ ...node, id: ids.get(node.id) }));
         }
+        const emittedEdges = [];
         for (const edge of graph2.edges) {
           const fromId = ids.get(edge.fromNodeId);
           const toId = ids.get(edge.toNodeId);
           if (!fromId || !toId) continue;
           lines.push(edgeDeclaration(edge, fromId, toId));
+          emittedEdges.push(edge);
+        }
+        for (const node of graph2.nodes) {
+          const line = nodeStyleLine(ids.get(node.id), node);
+          if (line) lines.push(line);
+        }
+        for (let index = 0; index < emittedEdges.length; index += 1) {
+          const stroke = readEdgeStroke(emittedEdges[index]);
+          if (stroke && stroke !== DEFAULT_EDGE_STROKE) {
+            lines.push(`linkStyle ${index} stroke:${stroke}`);
+          }
+        }
+        for (const node of graph2.nodes) {
+          const line = nodeMetaLine(ids.get(node.id), node);
+          if (line) lines.push(line);
         }
         return lines.join("\n");
       }
@@ -135,8 +228,107 @@
         "-.->": "dotted",
         "==>": "thick"
       };
+      var NODE_STYLE_FIELDS = [
+        "fillColor",
+        "strokeColor",
+        "fontColor",
+        "strokeWidth",
+        "fontSize",
+        "width",
+        "height"
+      ];
       function unescapeLabel(label) {
-        return String(label || "").replace(/#quot;/g, '"').replace(/\\n/g, "\n");
+        return String(label || "").replace(/\\n/g, "\n").replace(/#quot;/g, '"').replace(/#124;/g, "|").replace(/#91;/g, "[").replace(/#93;/g, "]");
+      }
+      function normalizeHexColor(value) {
+        if (typeof value !== "string") return null;
+        const match = /^#([0-9a-fA-F]{3}|[0-9a-fA-F]{6})$/.exec(value.trim());
+        if (!match) return null;
+        const hex = match[1].toLowerCase();
+        if (hex.length === 3) {
+          return `#${hex[0]}${hex[0]}${hex[1]}${hex[1]}${hex[2]}${hex[2]}`;
+        }
+        return `#${hex}`;
+      }
+      function parseDimension(raw) {
+        if (raw === null || raw === void 0) return null;
+        const text = String(raw).trim().replace(/px$/i, "").trim();
+        if (!text) return null;
+        const n = Number(text);
+        return Number.isFinite(n) && n > 0 ? n : null;
+      }
+      function parseStyleProps(raw) {
+        const props = /* @__PURE__ */ Object.create(null);
+        const text = String(raw || "").replace(/;\s*$/, "");
+        for (const piece of text.split(",")) {
+          const colon = piece.indexOf(":");
+          if (colon === -1) continue;
+          const key = piece.slice(0, colon).trim().toLowerCase();
+          const value = piece.slice(colon + 1).trim();
+          if (!key || !value) continue;
+          switch (key) {
+            case "fill":
+            case "background":
+            case "background-color": {
+              const color = normalizeHexColor(value);
+              if (color) props.fillColor = color;
+              break;
+            }
+            case "stroke":
+            case "border":
+            case "border-color": {
+              const color = normalizeHexColor(value);
+              if (color) props.strokeColor = color;
+              break;
+            }
+            case "color":
+            case "font-color": {
+              const color = normalizeHexColor(value);
+              if (color) props.fontColor = color;
+              break;
+            }
+            case "stroke-width": {
+              const n = parseDimension(value);
+              if (n !== null) props.strokeWidth = n;
+              break;
+            }
+            case "font-size": {
+              const n = parseDimension(value);
+              if (n !== null) props.fontSize = n;
+              break;
+            }
+            case "width": {
+              const n = parseDimension(value);
+              if (n !== null) props.width = n;
+              break;
+            }
+            case "height": {
+              const n = parseDimension(value);
+              if (n !== null) props.height = n;
+              break;
+            }
+            default:
+              break;
+          }
+        }
+        return props;
+      }
+      function applyNodeStyles(node, props) {
+        if (!node || !props) return;
+        for (const field of NODE_STYLE_FIELDS) {
+          if (Object.prototype.hasOwnProperty.call(props, field)) {
+            node[field] = props[field];
+          }
+        }
+      }
+      function applyEdgeStyles(edge, props) {
+        if (!edge || !props) return;
+        if (Object.prototype.hasOwnProperty.call(props, "strokeColor")) {
+          edge.strokeColor = props.strokeColor;
+        }
+        if (Object.prototype.hasOwnProperty.call(props, "strokeWidth")) {
+          edge.strokeWidth = props.strokeWidth;
+        }
       }
       function parseNodeDeclaration(line) {
         const idBody = splitId(line);
@@ -189,38 +381,148 @@
           label: label || ""
         };
       }
+      function parseStyleLine(line) {
+        const m = /^style\s+(\S+)\s+(.+)$/i.exec(line);
+        if (!m) return null;
+        return { id: m[1], props: parseStyleProps(m[2]) };
+      }
+      function parseClassDefLine(line) {
+        const m = /^classDef\s+(\S+)\s+(.+)$/i.exec(line);
+        if (!m) return null;
+        const className = m[1].replace(/^;+|;+$/g, "");
+        if (!className) return null;
+        return { className, props: parseStyleProps(m[2]) };
+      }
+      function parseClassLine(line) {
+        const trimmed = line.replace(/;\s*$/, "");
+        const m = /^class\s+(.+?)\s+([^\s]+)$/i.exec(trimmed);
+        if (!m) return null;
+        const ids = m[1].split(",").map((id) => id.trim()).filter(Boolean);
+        if (!ids.length) return null;
+        return { ids, className: m[2] };
+      }
+      function parseLinkStyleLine(line) {
+        const m = /^linkStyle\s+(.+)$/i.exec(line);
+        if (!m) return null;
+        const rest = m[1].trim().replace(/;\s*$/, "");
+        const whitespace = /\s+/.exec(rest);
+        if (!whitespace) return null;
+        const indexText = rest.slice(0, whitespace.index);
+        const propsText = rest.slice(whitespace.index).trim();
+        if (!propsText || /^default$/i.test(indexText)) return null;
+        const indices = indexText.split(",").map((part) => Number(part.trim()));
+        if (!indices.length || indices.some((n) => !Number.isInteger(n) || n < 0)) return null;
+        return { indices, props: parseStyleProps(propsText) };
+      }
+      function parseMetaComment(line) {
+        const m = /^%%\s*ci:meta\b(.*)$/i.exec(line);
+        if (!m) return null;
+        const tokens = m[1].trim().split(/[\s,]+/).filter(Boolean);
+        let id = null;
+        let width = null;
+        let height = null;
+        for (const token of tokens) {
+          const eq = token.indexOf("=");
+          if (eq === -1) continue;
+          const key = token.slice(0, eq).trim().toLowerCase();
+          const value = token.slice(eq + 1).trim();
+          if (key === "id") id = value;
+          else if (key === "width" || key === "height") {
+            const n = parseDimension(value);
+            if (n !== null) {
+              if (key === "width") width = n;
+              else height = n;
+            }
+          }
+        }
+        if (!id) return null;
+        return { id, width, height };
+      }
       function fromMermaid2(source) {
         const nodes = [];
         const edges = [];
         const nodeByMermaidId = /* @__PURE__ */ new Map();
-        let layoutCounter = 0;
+        const declaredIds = /* @__PURE__ */ new Set();
+        const classDefs = /* @__PURE__ */ new Map();
+        const pendingClassStyles = /* @__PURE__ */ new Map();
+        const linkStyles = [];
         if (typeof source !== "string") {
           return { nodes, edges };
         }
-        const lines = source.split(/\r?\n/).map((l) => l.trim()).filter(
-          (l) => l.length > 0 && !l.startsWith("%%")
-          /* mermaid comment */
-        );
+        const lines = source.split(/\r?\n/).map((l) => l.trim()).filter((l) => l.length > 0);
         for (const line of lines) {
-          if (/^flowchart\s+(TD|LR|BT|RL)/i.test(line)) continue;
+          if (line.startsWith("%%")) continue;
+          const def = parseClassDefLine(line);
+          if (def) classDefs.set(def.className, def.props);
+        }
+        function addNode(mermaidId) {
+          const existing = nodeByMermaidId.get(mermaidId);
+          if (existing) return existing;
+          const pos = nextLayoutPos(nodes.length);
+          const node = {
+            id: "n_" + mermaidId,
+            kind: "process",
+            x: pos.x,
+            y: pos.y,
+            label: ""
+          };
+          nodes.push(node);
+          nodeByMermaidId.set(mermaidId, node);
+          const pending = pendingClassStyles.get(mermaidId);
+          if (pending) {
+            for (const props of pending) applyNodeStyles(node, props);
+            pendingClassStyles.delete(mermaidId);
+          }
+          return node;
+        }
+        for (const line of lines) {
+          if (line.startsWith("%%")) {
+            const meta = parseMetaComment(line);
+            if (meta) {
+              const node = addNode(meta.id);
+              if (meta.width !== null) node.width = meta.width;
+              if (meta.height !== null) node.height = meta.height;
+            }
+            continue;
+          }
+          if (/^flowchart\s+(TD|LR|BT|RL)\b/i.test(line)) continue;
+          if (/^subgraph\b/i.test(line) || /^end\s*;?$/i.test(line)) continue;
+          if (parseClassDefLine(line)) continue;
+          const styleLine = parseStyleLine(line);
+          if (styleLine) {
+            applyNodeStyles(addNode(styleLine.id), styleLine.props);
+            continue;
+          }
+          const classLine = parseClassLine(line);
+          if (classLine) {
+            const props = classDefs.get(classLine.className);
+            if (props) {
+              for (const id of classLine.ids) {
+                const node = nodeByMermaidId.get(id);
+                if (node) {
+                  applyNodeStyles(node, props);
+                } else {
+                  const pending = pendingClassStyles.get(id) || [];
+                  pending.push(props);
+                  pendingClassStyles.set(id, pending);
+                }
+              }
+            }
+            continue;
+          }
+          const linkStyle = parseLinkStyleLine(line);
+          if (linkStyle) {
+            linkStyles.push(linkStyle);
+            continue;
+          }
           const edge = parseEdgeLine(line);
           if (edge) {
-            const fromId = ensureNodeId(
-              edge.fromNodeId,
-              nodeByMermaidId,
-              nodes,
-              () => makeAutoNode(nextLayoutPos(layoutCounter++))
-            );
-            const toId = ensureNodeId(
-              edge.toNodeId,
-              nodeByMermaidId,
-              nodes,
-              () => makeAutoNode(nextLayoutPos(layoutCounter++))
-            );
+            const fromNode = addNode(edge.fromNodeId);
+            const toNode = addNode(edge.toNodeId);
             edges.push({
               id: "e_" + edges.length + "_" + Date.now().toString(36),
-              fromNodeId: fromId,
-              toNodeId: toId,
+              fromNodeId: fromNode.id,
+              toNodeId: toNode.id,
               kind: edge.kind,
               label: edge.label
             });
@@ -228,41 +530,551 @@
           }
           const parsed = parseNodeDeclaration(line);
           if (parsed) {
-            const storeId = "n_" + parsed.id;
-            nodeByMermaidId.set(parsed.id, storeId);
-            if (!nodes.find((n) => n.id === storeId)) {
-              nodes.push({
-                id: storeId,
-                kind: parsed.kind,
-                x: 40 + nodes.length % 5 * 160,
-                y: 40 + Math.floor(nodes.length / 5) * 100,
-                label: parsed.label
-              });
+            const node = addNode(parsed.id);
+            if (!declaredIds.has(parsed.id)) {
+              node.kind = parsed.kind;
+              node.label = parsed.label;
+              declaredIds.add(parsed.id);
             }
           }
         }
+        for (const linkStyle of linkStyles) {
+          for (const index of linkStyle.indices) {
+            const edge = edges[index];
+            if (edge) applyEdgeStyles(edge, linkStyle.props);
+          }
+        }
         return { nodes, edges };
-      }
-      function ensureNodeId(mermaidId, map, nodes, createFn) {
-        if (map.has(mermaidId)) return map.get(mermaidId);
-        const node = createFn();
-        nodes.push(node);
-        map.set(mermaidId, node.id);
-        return node.id;
-      }
-      function makeAutoNode(pos) {
-        return {
-          id: "n_auto_" + Math.random().toString(36).slice(2, 8),
-          kind: "process",
-          x: pos.x,
-          y: pos.y,
-          label: ""
-        };
       }
       function nextLayoutPos(n) {
         return { x: 40 + n % 5 * 160, y: 40 + Math.floor(n / 5) * 100 };
       }
       module.exports = { fromMermaid: fromMermaid2, parseEdgeLine, parseNodeDeclaration, EDGE_FROM_ARROW };
+    }
+  });
+
+  // src/flowchart/flowchart-drawio-import.js
+  var require_flowchart_drawio_import = __commonJS({
+    "src/flowchart/flowchart-drawio-import.js"(exports, module) {
+      var COMPRESSED_ERROR = "Compressed Draw.io diagrams are not supported \u2014 save with Compression disabled.";
+      var EMPTY_ERROR = "Empty Draw.io XML: no mxCell elements found.";
+      var NON_STRING_ERROR = "Draw.io input must be a string.";
+      var NO_CELLS_ERROR = "No mxCell elements found in Draw.io XML.";
+      var MALFORMED_ERROR = "Invalid or malformed Draw.io XML: no mxCell elements could be parsed.";
+      var DEFAULT_NODE_WIDTH = 120;
+      var DEFAULT_NODE_HEIGHT = 60;
+      var UNSAFE_KEYS = /* @__PURE__ */ new Set(["__proto__", "prototype", "constructor"]);
+      var XML_ENTITIES = Object.assign(/* @__PURE__ */ Object.create(null), {
+        amp: "&",
+        lt: "<",
+        gt: ">",
+        quot: '"',
+        apos: "'"
+      });
+      var HTML_ENTITIES = Object.assign(/* @__PURE__ */ Object.create(null), {
+        amp: "&",
+        lt: "<",
+        gt: ">",
+        quot: '"',
+        apos: "'",
+        nbsp: " "
+      });
+      var SHAPE_KIND = Object.assign(/* @__PURE__ */ Object.create(null), {
+        ellipse: "terminator",
+        doubleellipse: "terminator",
+        doublecircle: "terminator",
+        terminator: "terminator",
+        rhombus: "decision",
+        diamond: "decision",
+        decision: "decision",
+        document: "document",
+        multidocument: "document",
+        process: "subroutine",
+        subroutine: "subroutine",
+        predefinedprocess: "subroutine"
+      });
+      function hasOwn(obj, key) {
+        return Object.prototype.hasOwnProperty.call(obj, key);
+      }
+      function normalizeShapeKey(value) {
+        return String(value || "").trim().toLowerCase().replace(/[\s_-]+/g, "");
+      }
+      function isFlagTrue(value) {
+        if (value === true) return true;
+        if (value === false || value === null || value === void 0) return false;
+        const text = String(value).trim().toLowerCase();
+        return text === "1" || text === "true";
+      }
+      function parseFiniteNumber(raw) {
+        if (raw === null || raw === void 0) return null;
+        const text = String(raw).trim();
+        if (!text) return null;
+        const n = Number(text);
+        return Number.isFinite(n) ? n : null;
+      }
+      function parsePositiveNumber(raw) {
+        if (raw === null || raw === void 0) return null;
+        const text = String(raw).trim().replace(/px$/i, "").trim();
+        if (!text) return null;
+        const n = Number(text);
+        return Number.isFinite(n) && n > 0 ? n : null;
+      }
+      function normalizeColor(raw) {
+        if (typeof raw !== "string") return null;
+        const text = raw.trim();
+        if (!text) return null;
+        if (text.toLowerCase() === "none") return "none";
+        const match = /^#([0-9a-fA-F]{3}|[0-9a-fA-F]{6})$/.exec(text);
+        if (!match) return null;
+        const hex = match[1].toLowerCase();
+        if (hex.length === 3) {
+          return `#${hex[0]}${hex[0]}${hex[1]}${hex[1]}${hex[2]}${hex[2]}`;
+        }
+        return `#${hex}`;
+      }
+      function decodeNumericEntity(body) {
+        const isHex = body[1] === "x" || body[1] === "X";
+        const digits = isHex ? body.slice(2) : body.slice(1);
+        const code = parseInt(digits, isHex ? 16 : 10);
+        if (!Number.isFinite(code) || code < 0 || code > 1114111) return null;
+        try {
+          return String.fromCodePoint(code);
+        } catch {
+          return null;
+        }
+      }
+      function decodeEntities(text, table) {
+        return String(text).replace(/&(#x[0-9a-fA-F]+|#\d+|[a-zA-Z][a-zA-Z0-9]*);/g, (match, body) => {
+          if (body[0] === "#") {
+            const decoded = decodeNumericEntity(body);
+            return decoded === null ? match : decoded;
+          }
+          const lower = body.toLowerCase();
+          return hasOwn(table, lower) ? table[lower] : match;
+        });
+      }
+      function decodeXmlEntities(text) {
+        return decodeEntities(text, XML_ENTITIES);
+      }
+      function decodeHtmlEntities(text) {
+        return decodeEntities(text, HTML_ENTITIES);
+      }
+      function sanitizeCellId(raw) {
+        if (typeof raw !== "string") return "";
+        let id = raw.trim();
+        if (!id) return "";
+        id = id.replace(/[^A-Za-z0-9_.-]/g, "_");
+        id = id.replace(/__proto__/gi, "proto");
+        if (UNSAFE_KEYS.has(id)) id = `cell_${id}`;
+        return id;
+      }
+      function uniqueId(base, used) {
+        if (!used.has(base)) {
+          used.add(base);
+          return base;
+        }
+        let suffix = 2;
+        while (used.has(`${base}_${suffix}`)) suffix += 1;
+        const id = `${base}_${suffix}`;
+        used.add(id);
+        return id;
+      }
+      function nextLayoutPos(n) {
+        return { x: 40 + n % 5 * 160, y: 40 + Math.floor(n / 5) * 100 };
+      }
+      function tokenizeXml(source) {
+        const tokens = [];
+        const len = source.length;
+        let pos = 0;
+        while (pos < len) {
+          const lt = source.indexOf("<", pos);
+          if (lt === -1) break;
+          pos = lt;
+          if (source.startsWith("<!--", pos)) {
+            const end = source.indexOf("-->", pos + 4);
+            if (end === -1) break;
+            pos = end + 3;
+            continue;
+          }
+          if (source.startsWith("<![CDATA[", pos)) {
+            const end = source.indexOf("]]>", pos + 9);
+            if (end === -1) break;
+            pos = end + 3;
+            continue;
+          }
+          if (source.startsWith("<?", pos) || source.startsWith("<!", pos)) {
+            const end = source.indexOf(">", pos + 2);
+            if (end === -1) break;
+            pos = end + 1;
+            continue;
+          }
+          if (source[pos + 1] === "/") {
+            let p2 = pos + 2;
+            let name2 = "";
+            while (p2 < len && /[A-Za-z0-9:_.-]/.test(source[p2])) {
+              name2 += source[p2];
+              p2 += 1;
+            }
+            const end = source.indexOf(">", p2);
+            if (end === -1) break;
+            if (name2) tokens.push({ type: "close", name: name2 });
+            pos = end + 1;
+            continue;
+          }
+          let p = pos + 1;
+          let name = "";
+          while (p < len && /[A-Za-z0-9:_.-]/.test(source[p])) {
+            name += source[p];
+            p += 1;
+          }
+          if (!name) {
+            pos += 1;
+            continue;
+          }
+          const attrs = /* @__PURE__ */ Object.create(null);
+          let selfClosing = false;
+          let closed = false;
+          while (p < len) {
+            while (p < len && /\s/.test(source[p])) p += 1;
+            if (p >= len) break;
+            if (source[p] === ">") {
+              p += 1;
+              closed = true;
+              break;
+            }
+            if (source[p] === "/" && source[p + 1] === ">") {
+              selfClosing = true;
+              p += 2;
+              closed = true;
+              break;
+            }
+            if (source[p] === "/") {
+              p += 1;
+              continue;
+            }
+            let attrName = "";
+            while (p < len && !/[\s=/>]/.test(source[p])) {
+              attrName += source[p];
+              p += 1;
+            }
+            if (!attrName) {
+              p += 1;
+              continue;
+            }
+            while (p < len && /\s/.test(source[p])) p += 1;
+            let rawValue = "";
+            if (source[p] === "=") {
+              p += 1;
+              while (p < len && /\s/.test(source[p])) p += 1;
+              const quote = source[p];
+              if (quote === '"' || quote === "'") {
+                p += 1;
+                const start = p;
+                while (p < len && source[p] !== quote) p += 1;
+                rawValue = source.slice(start, p);
+                if (p < len && source[p] === quote) p += 1;
+              } else {
+                const start = p;
+                while (p < len && !/[\s>]/.test(source[p]) && !(source[p] === "/" && source[p + 1] === ">")) {
+                  p += 1;
+                }
+                rawValue = source.slice(start, p);
+              }
+            }
+            const key = attrName.toLowerCase();
+            if (!UNSAFE_KEYS.has(key)) {
+              attrs[key] = decodeXmlEntities(rawValue);
+            }
+          }
+          if (!closed) break;
+          tokens.push({ type: "open", name, attrs, selfClosing });
+          pos = p;
+        }
+        return tokens;
+      }
+      function buildXmlTree(tokens) {
+        const roots = [];
+        const stack = [];
+        for (const token of tokens) {
+          if (token.type === "open") {
+            const node = { name: token.name, attrs: token.attrs, children: [] };
+            if (stack.length) stack[stack.length - 1].children.push(node);
+            else roots.push(node);
+            if (!token.selfClosing) stack.push(node);
+          } else if (token.type === "close") {
+            const target = token.name.toLowerCase();
+            for (let i = stack.length - 1; i >= 0; i -= 1) {
+              if (stack[i].name.toLowerCase() === target) {
+                stack.length = i;
+                break;
+              }
+            }
+          }
+        }
+        return roots;
+      }
+      function collectCells(roots) {
+        const cells = [];
+        const stack = roots.slice().reverse();
+        while (stack.length) {
+          const node = stack.pop();
+          if (node.name.toLowerCase() === "mxcell") cells.push(node);
+          for (let i = node.children.length - 1; i >= 0; i -= 1) {
+            stack.push(node.children[i]);
+          }
+        }
+        return cells;
+      }
+      function parseStyleString(raw) {
+        const props = /* @__PURE__ */ Object.create(null);
+        const tokens = /* @__PURE__ */ new Set();
+        const text = typeof raw === "string" ? raw : "";
+        for (const rawPart of text.split(";")) {
+          const part = rawPart.trim();
+          if (!part) continue;
+          const eq = part.indexOf("=");
+          if (eq === -1) {
+            tokens.add(part.toLowerCase());
+            continue;
+          }
+          const key = part.slice(0, eq).trim().toLowerCase();
+          const value = part.slice(eq + 1).trim();
+          if (!key || UNSAFE_KEYS.has(key)) continue;
+          props[key] = value;
+        }
+        return { props, tokens };
+      }
+      function kindFromStyle(style) {
+        const { props, tokens } = style;
+        if (typeof props.shape === "string") {
+          const mapped = SHAPE_KIND[normalizeShapeKey(props.shape)];
+          if (mapped) return mapped;
+        }
+        for (const token of tokens) {
+          const mapped = SHAPE_KIND[normalizeShapeKey(token)];
+          if (mapped) return mapped;
+        }
+        return "process";
+      }
+      function isGroupStyle(style) {
+        if (style.tokens.has("group")) return true;
+        return typeof style.props.shape === "string" && normalizeShapeKey(style.props.shape) === "group";
+      }
+      function nodeStyleFromStyle(style) {
+        const { props } = style;
+        const out = {};
+        if (hasOwn(props, "fillcolor")) {
+          const color = normalizeColor(props.fillcolor);
+          if (color) out.fillColor = color;
+        }
+        if (hasOwn(props, "strokecolor")) {
+          const color = normalizeColor(props.strokecolor);
+          if (color) out.strokeColor = color;
+        }
+        if (hasOwn(props, "fontcolor")) {
+          const color = normalizeColor(props.fontcolor);
+          if (color) out.fontColor = color;
+        }
+        if (hasOwn(props, "fontsize")) {
+          const size = parsePositiveNumber(props.fontsize);
+          if (size !== null) out.fontSize = size;
+        }
+        return out;
+      }
+      function edgeStyleFromStyle(style) {
+        const { props } = style;
+        const result = { kind: "solid" };
+        const dashed = hasOwn(props, "dashed") && isFlagTrue(props.dashed);
+        const strokeWidth = hasOwn(props, "strokewidth") ? parsePositiveNumber(props.strokewidth) : null;
+        if (dashed) result.kind = "dotted";
+        else if (strokeWidth !== null && strokeWidth >= 2.5) result.kind = "thick";
+        if (hasOwn(props, "strokecolor")) {
+          const color = normalizeColor(props.strokecolor);
+          if (color) result.strokeColor = color;
+        }
+        return result;
+      }
+      function htmlToPlainText(raw) {
+        let text = String(raw === null || raw === void 0 ? "" : raw);
+        text = text.replace(/<br\s*\/?>/gi, "\n");
+        text = text.replace(/<\/(?:div|p|li|tr)\s*>/gi, "\n");
+        text = text.replace(/<[^>]*>/g, "");
+        text = decodeHtmlEntities(text);
+        return text.replace(/\u00a0/g, " ");
+      }
+      function decodeLabel(value, style) {
+        const raw = value === null || value === void 0 ? "" : String(value);
+        const isHtml = style && style.props && isFlagTrue(style.props.html);
+        const text = isHtml ? htmlToPlainText(raw) : raw;
+        return text.replace(/\r\n?/g, "\n").trim();
+      }
+      function readGeometry(geometryNode) {
+        const attrs = geometryNode && geometryNode.attrs ? geometryNode.attrs : null;
+        if (!attrs) return null;
+        return {
+          x: parseFiniteNumber(attrs.x),
+          y: parseFiniteNumber(attrs.y),
+          width: parsePositiveNumber(attrs.width),
+          height: parsePositiveNumber(attrs.height)
+        };
+      }
+      function findChild(node, name) {
+        const target = name.toLowerCase();
+        for (const child of node.children || []) {
+          if (child.name.toLowerCase() === target) return child;
+        }
+        return null;
+      }
+      function looksCompressed(text) {
+        if (/<mxGraphModel\b/i.test(text) || /<mxCell\b/i.test(text)) return false;
+        const diagram = /<diagram\b[^>]*>([\s\S]*?)<\/diagram>/i.exec(text);
+        if (diagram) return diagram[1].trim().length > 0;
+        return /<diagram\b[^>]*>\s*[A-Za-z0-9+/=]{16,}/i.test(text);
+      }
+      function emptyResult(errors) {
+        return { nodes: [], edges: [], errors };
+      }
+      function isDrawioXml(text) {
+        if (typeof text !== "string") return false;
+        if (!text.trim()) return false;
+        return /<\s*(?:mxfile|mxGraphModel|mxCell)(?=[\s/>])/i.test(text);
+      }
+      function fromDrawio(xml) {
+        try {
+          let addPlaceholder2 = function(cellId) {
+            const base = cellId ? `n_${cellId}` : `n_auto_${autoNodeSeq++}`;
+            const id = uniqueId(base, usedNodeIds);
+            const pos = nextLayoutPos(nodes.length);
+            const node = {
+              id,
+              kind: "process",
+              label: "",
+              x: pos.x,
+              y: pos.y,
+              width: DEFAULT_NODE_WIDTH,
+              height: DEFAULT_NODE_HEIGHT
+            };
+            nodes.push(node);
+            if (cellId && !nodeIdByCellId.has(cellId)) nodeIdByCellId.set(cellId, id);
+            return node;
+          }, resolveNodeId2 = function(cellId) {
+            const existing = nodeIdByCellId.get(cellId);
+            if (existing) return existing;
+            return addPlaceholder2(cellId).id;
+          };
+          var addPlaceholder = addPlaceholder2, resolveNodeId = resolveNodeId2;
+          if (typeof xml !== "string") return emptyResult([NON_STRING_ERROR]);
+          const text = xml.trim();
+          if (!text) return emptyResult([EMPTY_ERROR]);
+          if (looksCompressed(text)) return emptyResult([COMPRESSED_ERROR]);
+          if (!/<\s*mxCell(?=[\s/>])/i.test(text)) {
+            return emptyResult([NO_CELLS_ERROR]);
+          }
+          const tokens = tokenizeXml(text);
+          const roots = buildXmlTree(tokens);
+          const cellNodes = collectCells(roots);
+          if (!cellNodes.length) return emptyResult([MALFORMED_ERROR]);
+          const records = cellNodes.map((cellNode) => {
+            const attrs = cellNode.attrs || /* @__PURE__ */ Object.create(null);
+            const rawId = typeof attrs.id === "string" ? attrs.id : "";
+            const geometryNode = findChild(cellNode, "mxGeometry");
+            const style = parseStyleString(attrs.style);
+            const isEdge = isFlagTrue(attrs.edge);
+            return {
+              attrs,
+              safeId: sanitizeCellId(rawId),
+              isEdge,
+              isVertex: isFlagTrue(attrs.vertex) || !isEdge && Boolean(geometryNode),
+              parent: sanitizeCellId(typeof attrs.parent === "string" ? attrs.parent : ""),
+              style,
+              geometryNode
+            };
+          });
+          const edgeCellIds = /* @__PURE__ */ new Set();
+          for (const record of records) {
+            if (record.isEdge && record.safeId) edgeCellIds.add(record.safeId);
+          }
+          const nodes = [];
+          const edges = [];
+          const nodeIdByCellId = /* @__PURE__ */ new Map();
+          const usedNodeIds = /* @__PURE__ */ new Set();
+          const usedEdgeIds = /* @__PURE__ */ new Set();
+          let autoNodeSeq = 1;
+          let autoEdgeSeq = 1;
+          for (const record of records) {
+            if (record.isEdge) continue;
+            if (record.safeId === "0" || record.safeId === "1") continue;
+            if (!record.isVertex) continue;
+            if (record.parent && edgeCellIds.has(record.parent)) continue;
+            if (isGroupStyle(record.style)) continue;
+            const base = record.safeId ? `n_${record.safeId}` : `n_auto_${autoNodeSeq++}`;
+            const id = uniqueId(base, usedNodeIds);
+            let x;
+            let y;
+            let width;
+            let height;
+            const geometry = readGeometry(record.geometryNode);
+            if (geometry) {
+              x = geometry.x === null ? 0 : geometry.x;
+              y = geometry.y === null ? 0 : geometry.y;
+              width = geometry.width === null ? DEFAULT_NODE_WIDTH : geometry.width;
+              height = geometry.height === null ? DEFAULT_NODE_HEIGHT : geometry.height;
+            } else {
+              const pos = nextLayoutPos(nodes.length);
+              x = pos.x;
+              y = pos.y;
+              width = DEFAULT_NODE_WIDTH;
+              height = DEFAULT_NODE_HEIGHT;
+            }
+            const node = {
+              id,
+              kind: kindFromStyle(record.style),
+              label: decodeLabel(record.attrs.value, record.style),
+              x,
+              y,
+              width,
+              height,
+              ...nodeStyleFromStyle(record.style)
+            };
+            nodes.push(node);
+            if (record.safeId && !nodeIdByCellId.has(record.safeId)) {
+              nodeIdByCellId.set(record.safeId, id);
+            }
+          }
+          for (const record of records) {
+            if (!record.isEdge) continue;
+            if (record.safeId === "0" || record.safeId === "1") continue;
+            const sourceId = sanitizeCellId(
+              typeof record.attrs.source === "string" ? record.attrs.source : ""
+            );
+            const targetId = sanitizeCellId(
+              typeof record.attrs.target === "string" ? record.attrs.target : ""
+            );
+            if (!sourceId || !targetId) continue;
+            if (sourceId === "0" || sourceId === "1" || targetId === "0" || targetId === "1" || edgeCellIds.has(sourceId) || edgeCellIds.has(targetId)) {
+              continue;
+            }
+            const fromNodeId = resolveNodeId2(sourceId);
+            const toNodeId = resolveNodeId2(targetId);
+            const base = record.safeId ? `e_${record.safeId}` : `e_auto_${autoEdgeSeq++}`;
+            const id = uniqueId(base, usedEdgeIds);
+            const styleInfo = edgeStyleFromStyle(record.style);
+            const edge = {
+              id,
+              fromNodeId,
+              toNodeId,
+              kind: styleInfo.kind,
+              label: decodeLabel(record.attrs.value, record.style)
+            };
+            if (styleInfo.strokeColor) edge.strokeColor = styleInfo.strokeColor;
+            edges.push(edge);
+          }
+          return { nodes, edges, errors: [] };
+        } catch {
+          return emptyResult([MALFORMED_ERROR]);
+        }
+      }
+      module.exports = { fromDrawio, isDrawioXml };
     }
   });
 
@@ -27780,6 +28592,7 @@
   }
 
   // src/flowchart-editor/index.js
+  var import_flowchart_drawio_import = __toESM(require_flowchart_drawio_import(), 1);
   var api = window.electronAPI && window.electronAPI.flowchart || {};
   var canvasEl = document.getElementById("fc-canvas");
   var statusEl = document.getElementById("fc-status");
@@ -28178,6 +28991,14 @@
       } catch {
       }
     }
+    if (import_flowchart_drawio_import.default.isDrawioXml(trimmed)) {
+      const imported = import_flowchart_drawio_import.default.fromDrawio(trimmed);
+      if (imported && (imported.nodes.length > 0 || imported.edges.length > 0)) {
+        return { model: { nodes: imported.nodes, edges: imported.edges } };
+      }
+      const errors = imported && Array.isArray(imported.errors) ? imported.errors : [];
+      return { error: errors[0] || "Could not read Draw.io diagram" };
+    }
     const fenced = trimmed.match(/```(?:mermaid)?\s*([\s\S]*?)```/i);
     const source = fenced ? fenced[1] : trimmed;
     if (/^\s*(flowchart|graph)\s+/i.test(source)) {
@@ -28194,7 +29015,11 @@
     }
     const parsed = parseOpenedContent(result.content);
     if (!parsed) {
-      setStatus("Unrecognised file \u2014 expected .flowjson or Mermaid");
+      setStatus("Unrecognised file \u2014 expected .flowjson, Mermaid, or Draw.io XML");
+      return;
+    }
+    if (parsed.error) {
+      setStatus(parsed.error);
       return;
     }
     if (parsed.state) {

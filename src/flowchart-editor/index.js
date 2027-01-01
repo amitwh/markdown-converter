@@ -22,6 +22,7 @@ import {
 } from './model.js';
 import { graphToSvg, svgToDataUrl } from './exports.js';
 import { flowModelToMermaid, mermaidToFlowModel } from './mermaid.js';
+import drawioLib from '../flowchart/flowchart-drawio-import.js';
 
 const api = (window.electronAPI && window.electronAPI.flowchart) || {};
 const canvasEl = document.getElementById('fc-canvas');
@@ -471,8 +472,16 @@ function parseOpenedContent(content) {
       if (data && Array.isArray(data.nodes)) return { state: data };
       if (data && data.graph && Array.isArray(data.graph.nodes)) return { state: data.graph };
     } catch {
-      // fall through to Mermaid
+      // fall through to Mermaid / Draw.io
     }
+  }
+  if (drawioLib.isDrawioXml(trimmed)) {
+    const imported = drawioLib.fromDrawio(trimmed);
+    if (imported && (imported.nodes.length > 0 || imported.edges.length > 0)) {
+      return { model: { nodes: imported.nodes, edges: imported.edges } };
+    }
+    const errors = imported && Array.isArray(imported.errors) ? imported.errors : [];
+    return { error: errors[0] || 'Could not read Draw.io diagram' };
   }
   const fenced = trimmed.match(/```(?:mermaid)?\s*([\s\S]*?)```/i);
   const source = fenced ? fenced[1] : trimmed;
@@ -491,7 +500,11 @@ async function openFromFile() {
   }
   const parsed = parseOpenedContent(result.content);
   if (!parsed) {
-    setStatus('Unrecognised file — expected .flowjson or Mermaid');
+    setStatus('Unrecognised file — expected .flowjson, Mermaid, or Draw.io XML');
+    return;
+  }
+  if (parsed.error) {
+    setStatus(parsed.error);
     return;
   }
   if (parsed.state) {

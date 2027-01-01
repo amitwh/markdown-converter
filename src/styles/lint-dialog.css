@@ -771,3 +771,63 @@ body[data-app-theme] .plugin-manager-empty {
 .trash-panel .trash-empty {
   margin: 8px 0;
 }
+
+/* Preferences dialog */
+body[data-app-theme] .preferences-status {
+  min-height: 18px;
+  margin-bottom: 10px;
+  font-size: 12.5px;
+  color: var(--modal-muted);
+}
+body[data-app-theme] .preferences-status--error {
+  color: hsl(0, 70%, 38%);
+}
+body[data-app-theme] .preferences-status--success {
+  color: hsl(160, 65%, 24%);
+}
+body[data-app-theme] .preferences-section-title {
+  margin: 0 0 8px;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--modal-text);
+}
+body[data-app-theme] .preferences-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 8px;
+}
+body[data-app-theme] .preferences-row label {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--modal-text);
+}
+body[data-app-theme] .preferences-row select,
+body[data-app-theme] .preferences-row input[type='number'] {
+  flex: 0 1 240px;
+  padding: 6px 8px;
+  border: 1px solid var(--modal-border);
+  border-radius: var(--cams-radius-md);
+  background: var(--modal-input);
+  color: var(--modal-text);
+  font: inherit;
+  font-size: 12.5px;
+}
+body[data-app-theme] .preferences-checkbox {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin: 6px 0;
+  font-size: 12.5px;
+  color: var(--modal-text);
+  cursor: pointer;
+}
+body[data-app-theme] .preferences-tool-buttons {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+body[data-app-theme] .preferences-spacer {
+  flex: 1;
+}

@@ -98,6 +98,11 @@ const ALLOWED_SEND_CHANNELS = [
   'save-export-preset',
   'delete-export-preset',
 
+  // Batch conversion recipes (invoke channels — gated by this same array)
+  'get-batch-recipes',
+  'save-batch-recipe',
+  'delete-batch-recipe',
+
   // Page settings
   'get-page-settings',
   'update-page-settings',
@@ -206,6 +211,11 @@ const ALLOWED_SEND_CHANNELS = [
   'set-sync-preview-scroll',
   'get-writing-goal',
   'set-writing-goal',
+  'preferences:get',
+  'preferences:update',
+  'pdf:text-tools-available',
+  'pdf:to-markdown',
+  'pdf:ocr-to-markdown',
   'plantuml:remote-enabled',
   'plantuml:set-remote-enabled',
   'plantuml:render-remote',
@@ -305,6 +315,9 @@ const ALLOWED_RECEIVE_CHANNELS = [
   'show-rename-note-dialog',
   'trash-current-file',
   'show-plugin-manager',
+  'show-preferences-dialog',
+  'pdf-to-markdown',
+  'pdf-ocr-to-markdown',
 
   // Converter dialogs
   'show-image-converter',
@@ -618,7 +631,17 @@ contextBridge.exposeInMainWorld('electronAPI', {
     // v4.13.0 — Visio .vsdx export. Renderer sends the current graph JSON;
     // main process generates the OOXML zip and writes it.
     exportVsdx: (graph) => ipcRenderer.invoke('export-vsdx', { graph }),
-    openFile: () => ipcRenderer.invoke('open-text-file-dialog'),
+    openFile: () =>
+      ipcRenderer.invoke('open-text-file-dialog', {
+        title: 'Open Flowchart / Mermaid / Draw.io',
+        filters: [
+          {
+            name: 'Flowchart',
+            extensions: ['flowjson', 'mmd', 'mermaid', 'drawio', 'xml', 'md', 'markdown'],
+          },
+          { name: 'All Files', extensions: ['*'] },
+        ],
+      }),
     insertAtCursor: (text) => ipcRenderer.send('insert-content', text),
   },
 

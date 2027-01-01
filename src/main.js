@@ -6,6 +6,7 @@ const { execFile } = require('child_process');
 const { fileURLToPath } = require('url');
 const PathGuards = require('./main/PathGuards');
 const TrashStore = require('./main/TrashStore');
+const PdfTextTools = require('./main/PdfTextTools');
 const WordTemplateExporter = require('./wordTemplateExporter');
 const PDFOperations = require('./main/PDFOperations');
 const MetadataStripper = require('./main/MetadataStripper');
@@ -27,6 +28,7 @@ const PdfFontHeader = require('./main/PdfFontHeader');
 const MonospaceFontConfig = require('./main/MonospaceFontConfig');
 const ExportCss = require('./main/ExportCss');
 const ExportPresets = require('./main/ExportPresets');
+const BatchRecipes = require('./main/BatchRecipes');
 const EpubFontEmbedder = require('./main/EpubFontEmbedder');
 const DocxFontEmbedder = require('./main/DocxFontEmbedder');
 const DocxBrand = require('./main/DocxBrand');
@@ -563,6 +565,92 @@ ipcMain.handle('set-writing-goal', (_event, goal) => {
   const value = Math.max(0, Math.floor(Number(goal) || 0));
   store.set('writingGoal', value);
   return value;
+});
+
+// Central Preferences modal backing store (v5). Returns all preference values
+// in one call; updates are validated and routed through the existing setting
+// channels/events so the live UI stays in sync with persisted state.
+function getPreferencesSnapshot() {
+  const cached = readSettingsJsonCached();
+  const goal = Number(store.get('writingGoal', 0));
+  return {
+    appTheme: store.get('appTheme', 'system'),
+    editorTheme: store.get('theme', 'atomonelight'),
+    themes: ThemeRegistry.list().map((theme) => ({
+      id: theme.id,
+      label: theme.label,
+      category: theme.category,
+    })),
+    monospaceFont: cached.monospaceFont || 'jetbrains-mono',
+    monospaceLigatures: cached.monospaceLigatures === true,
+    spellCheckEnabled: store.get('spellCheckEnabled', true) !== false,
+    vimMode: store.get('vimMode', false) === true,
+    syncPreviewScroll: store.get('syncPreviewScroll', true) !== false,
+    writingGoal: Number.isFinite(goal) && goal > 0 ? Math.floor(goal) : 0,
+    stripMetadataOnExport: store.get('stripMetadataOnExport', true) !== false,
+  };
+}
+
+ipcMain.handle('preferences:get', () => getPreferencesSnapshot());
+ipcMain.handle('preferences:update', (event, patch = {}) => {
+  if (!isMainWindowSender(event)) throw new Error('Unauthorized sender');
+  if (!patch || typeof patch !== 'object' || Array.isArray(patch)) {
+    throw new Error('Invalid preferences payload');
+  }
+  if (typeof patch.appTheme === 'string' && ['light', 'dark', 'system'].includes(patch.appTheme)) {
+    setAppTheme(patch.appTheme);
+  }
+  if (typeof patch.editorTheme === 'string' && ThemeRegistry.get(patch.editorTheme)) {
+    setTheme(patch.editorTheme);
+  }
+  if (
+    typeof patch.monospaceFont === 'string' &&
+    ['jetbrains-mono', 'fira-code'].includes(patch.monospaceFont)
+  ) {
+    store.set('monospaceFont', patch.monospaceFont);
+    if (mainWindow && !mainWindow.isDestroyed()) {
+      mainWindow.webContents.send('monospace-setting-change', {
+        monospaceFont: patch.monospaceFont,
+      });
+    }
+  }
+  if (typeof patch.monospaceLigatures === 'boolean') {
+    store.set('monospaceLigatures', patch.monospaceLigatures);
+    if (mainWindow && !mainWindow.isDestroyed()) {
+      mainWindow.webContents.send('monospace-setting-change', {
+        monospaceLigatures: patch.monospaceLigatures,
+      });
+    }
+  }
+  if (typeof patch.spellCheckEnabled === 'boolean') {
+    store.set('spellCheckEnabled', patch.spellCheckEnabled);
+    if (mainWindow && !mainWindow.isDestroyed()) {
+      mainWindow.webContents.session.setSpellCheckerEnabled(patch.spellCheckEnabled);
+    }
+  }
+  if (typeof patch.vimMode === 'boolean') {
+    store.set('vimMode', patch.vimMode);
+    if (mainWindow && !mainWindow.isDestroyed()) {
+      mainWindow.webContents.send('vim-setting-change', patch.vimMode);
+    }
+  }
+  if (typeof patch.syncPreviewScroll === 'boolean') {
+    store.set('syncPreviewScroll', patch.syncPreviewScroll);
+    if (mainWindow && !mainWindow.isDestroyed()) {
+      mainWindow.webContents.send('sync-preview-scroll-changed', patch.syncPreviewScroll);
+    }
+  }
+  if (typeof patch.writingGoal === 'number' && Number.isFinite(patch.writingGoal)) {
+    const goal = Math.max(0, Math.min(10000000, Math.floor(patch.writingGoal)));
+    store.set('writingGoal', goal);
+    if (mainWindow && !mainWindow.isDestroyed()) {
+      mainWindow.webContents.send('writing-goal-changed', goal);
+    }
+  }
+  if (typeof patch.stripMetadataOnExport === 'boolean') {
+    store.set('stripMetadataOnExport', patch.stripMetadataOnExport);
+  }
+  return getPreferencesSnapshot();
 });
 ipcMain.handle('get-app-version', () => app.getVersion());
 ipcMain.handle('metadata:strip', async (event, { paths, dryRun } = {}) => {
@@ -1282,6 +1370,14 @@ function createMenu() {
           accelerator: 'CmdOrCtrl+F',
           click: () => mainWindow.webContents.send('toggle-find'),
         },
+        {
+          type: 'separator',
+        },
+        {
+          label: 'Preferences…',
+          accelerator: 'CmdOrCtrl+,',
+          click: () => mainWindow.webContents.send('show-preferences-dialog'),
+        },
       ],
     },
     {
@@ -1634,6 +1730,14 @@ function createMenu() {
         {
           label: 'Extract Text...',
           click: () => showPDFEditorDialog('extractText'),
+        },
+        {
+          label: 'PDF to Markdown (.md)...',
+          click: () => mainWindow.webContents.send('pdf-to-markdown'),
+        },
+        {
+          label: 'OCR PDF to Markdown...',
+          click: () => mainWindow.webContents.send('pdf-ocr-to-markdown'),
         },
         {
           label: 'Extract Images...',
@@ -2270,6 +2374,22 @@ ipcMain.handle('save-export-preset', async (event, preset) =>
 ipcMain.handle('delete-export-preset', async (event, presetId) =>
   ExportPresets.deletePreset(store, presetId)
 );
+
+// Batch Conversion Recipes IPC handlers (invoke-style, main-window only).
+// Recipes live in settings.json under the `batchRecipes` key; list logic is in
+// src/main/BatchRecipes.js.
+ipcMain.handle('get-batch-recipes', async (event) => {
+  if (!isMainWindowSender(event)) throw new Error('Unauthorized sender');
+  return BatchRecipes.loadRecipes(store);
+});
+ipcMain.handle('save-batch-recipe', async (event, recipe) => {
+  if (!isMainWindowSender(event)) throw new Error('Unauthorized sender');
+  return BatchRecipes.saveRecipe(store, recipe);
+});
+ipcMain.handle('delete-batch-recipe', async (event, recipeId) => {
+  if (!isMainWindowSender(event)) throw new Error('Unauthorized sender');
+  return BatchRecipes.deleteRecipe(store, recipeId);
+});
 
 // Quick-switcher workspace file listing (v4.13.0). Used by the Cmd+P overlay
 // in the renderer to fuzzy-match across the active workspace. Pure logic
@@ -5779,6 +5899,47 @@ ipcMain.handle('ai-assistant:test-connection', async (event, overrides = {}) => 
       code: (error && error.code) || 'failed',
     };
   }
+});
+
+// ============================================
+// PDF text tools (pdftotext + optional tesseract OCR)
+// ============================================
+ipcMain.handle('pdf:text-tools-available', async (event) => {
+  if (!isMainWindowSender(event)) throw new Error('Unauthorized sender');
+  return PdfTextTools.availableTools({});
+});
+
+ipcMain.handle('pdf:to-markdown', async (event, { inputPath } = {}) => {
+  if (!isMainWindowSender(event)) throw new Error('Unauthorized sender');
+  const validation = validatePath(inputPath);
+  if (
+    !validation.valid ||
+    !isPathAccessible(validation.resolved) ||
+    !PdfTextTools.isPdfFile(validation.resolved)
+  ) {
+    throw new Error('Invalid PDF path');
+  }
+  return PdfTextTools.toMarkdown({
+    inputPath: validation.resolved,
+    options: { fs },
+  });
+});
+
+ipcMain.handle('pdf:ocr-to-markdown', async (event, { inputPath, language = 'eng' } = {}) => {
+  if (!isMainWindowSender(event)) throw new Error('Unauthorized sender');
+  const validation = validatePath(inputPath);
+  if (
+    !validation.valid ||
+    !isPathAccessible(validation.resolved) ||
+    !PdfTextTools.isPdfFile(validation.resolved)
+  ) {
+    throw new Error('Invalid PDF path');
+  }
+  return PdfTextTools.ocrPdf({
+    inputPath: validation.resolved,
+    language: typeof language === 'string' && language.trim() ? language.trim() : 'eng',
+    options: { fs, maxPages: 100 },
+  });
 });
 
 ipcMain.on('get-pdf-page-count', async (event, filePath) => {

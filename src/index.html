@@ -1251,6 +1251,36 @@
             <button class="modal-close" id="batch-dialog-close" aria-label="Close"><i data-lucide="x"></i></button>
           </div>
           <div class="modal-body">
+            <!-- Batch Conversion Recipes (main-process persisted; see src/renderer/batch-recipes.js) -->
+            <div class="export-section batch-recipes">
+              <label for="batch-recipe-select">Batch Recipe:</label>
+              <div class="preset-controls">
+                <select id="batch-recipe-select">
+                  <option value="">Custom / no recipe</option>
+                </select>
+                <button
+                  id="save-batch-recipe-btn"
+                  type="button"
+                  class="btn btn-secondary"
+                  title="Save current batch settings as a recipe"
+                >
+                  <i data-lucide="save"></i>
+                  Save recipe
+                </button>
+                <button
+                  id="delete-batch-recipe-btn"
+                  type="button"
+                  class="btn btn-secondary"
+                  title="Delete the selected batch recipe"
+                  disabled
+                >
+                  <i data-lucide="trash-2"></i>
+                  Delete
+                </button>
+              </div>
+              <small class="export-help">Save and reuse batch conversion settings</small>
+            </div>
+
             <div class="export-section">
               <label>Input Folder:</label>
               <div class="folder-input-group">

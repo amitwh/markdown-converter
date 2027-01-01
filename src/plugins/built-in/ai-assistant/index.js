@@ -136,6 +136,14 @@ class AiAssistantPlugin extends PluginAPI {
           loadConversations: () => this.context.settings.get('conversations'),
           saveConversations: (conversations) =>
             this.context.settings.set('conversations', conversations),
+          copyText: (text) => {
+            try {
+              require('electron').clipboard.writeText(String(text ?? ''));
+              return Promise.resolve();
+            } catch (error) {
+              return Promise.reject(error);
+            }
+          },
           getDocuments: async () => {
             const documents = [];
             const pathUtil = require('path');
