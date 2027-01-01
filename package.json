@@ -93,7 +93,7 @@
     "marked": "^18.2.1",
     "marked-footnote": "^1.4.0",
     "marked-highlight": "^2.2.4",
-    "mermaid": "^12.3.0",
+    "mermaid": "^13.0.0",
     "node-llama-cpp": "^3.22.5",
     "pdfjs-dist": "^6.5.438",
     "pizzip": "^3.3.0",
