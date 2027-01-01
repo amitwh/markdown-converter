@@ -173,8 +173,14 @@ npm run generate-icons
 Current release flow: `npm run build:deb:local` (optionally `-- --bump minor`)
 runs tests + lint, bumps the version, stamps `buildInfo` for the About dialog,
 and builds `dist/*.deb`. It does **not** create a git tag, push, or publish a
-GitHub Release. `release:local` remains for the tag/CI flow; use `--publish`
-only when GitHub Releases are intentionally re-enabled.
+GitHub Release. `release:local` bumps the version, creates the release commit
+and tag, and builds local deb + AppImage (does not push unless `--publish`).
+The tag-triggered `.github/workflows/release.yml` builds Linux, Windows and
+macOS artifacts, creates **GitHub Artifact Attestations** (`actions/attest-build-provenance@v4`)
+for each platform's assets, and publishes `SHA256SUMS.txt`; verify downloaded
+assets with `gh attestation verify <file> -R amitwh/pageweaver`. Windows
+Authenticode remains optional through the `CSC_LINK_BASE64` / `CSC_KEY_PASSWORD`
+secrets; macOS stays unsigned.
 
 ## Testing, Lint & Quality Gates
 

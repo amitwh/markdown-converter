@@ -230,6 +230,20 @@ npm run build:win             # or build:mac / build:linux
 
 Build output goes to `dist/`. Linux produces deb + AppImage + snap; Windows produces NSIS + portable + zip; macOS produces a dmg (unsigned by default).
 
+### Verify release downloads
+
+Every GitHub Release asset is covered by a GitHub Artifact Attestation (Sigstore build provenance) and listed in `SHA256SUMS.txt` on the release page:
+
+```bash
+# Verify that an asset was built by this repository's release workflow (no keys to manage)
+gh attestation verify PageWeaver-5.0.1-x64.exe -R amitwh/pageweaver
+
+# Verify a downloaded asset against the published checksums (Linux/macOS)
+sha256sum -c SHA256SUMS.txt
+```
+
+GitHub attestations prove provenance and integrity of the release assets; Windows SmartScreen publisher trust still depends on Authenticode signing (see the release workflow's optional certificate step).
+
 ## Development
 
 ```bash

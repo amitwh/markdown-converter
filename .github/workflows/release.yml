@@ -6,6 +6,9 @@ on:
 
 permissions:
   contents: write
+  # GitHub Artifact Attestations (Sigstore build provenance) for release assets.
+  id-token: write
+  attestations: write
 
 jobs:
   build-linux:
@@ -43,6 +46,13 @@ jobs:
 
       - name: Build Linux packages
         run: npm run build:linux-ci -- --publish=never
+
+      - name: Attest Linux build provenance
+        uses: actions/attest-build-provenance@v4
+        with:
+          subject-path: |
+            dist/*.deb
+            dist/*.AppImage
 
       - name: Upload Linux artifacts
         uses: actions/upload-artifact@v7
@@ -135,6 +145,13 @@ jobs:
           CSC_IDENTITY_AUTO_DISCOVERY: 'false'
         run: npm run build:win-unsigned -- --publish=never
 
+      - name: Attest Windows build provenance
+        uses: actions/attest-build-provenance@v4
+        with:
+          subject-path: |
+            dist/*.exe
+            dist/*.zip
+
       - name: Upload Windows artifacts
         uses: actions/upload-artifact@v7
         with:
@@ -179,6 +196,13 @@ jobs:
       - name: Build macOS packages
         run: npm run build:mac -- --publish=never
 
+      - name: Attest macOS build provenance
+        uses: actions/attest-build-provenance@v4
+        with:
+          subject-path: |
+            dist/*.dmg
+            dist/*.zip
+
       - name: Upload macOS artifacts
         uses: actions/upload-artifact@v7
         with:
@@ -217,6 +241,19 @@ jobs:
         with:
           name: macos-artifacts
           path: dist
+
+      - name: Generate SHA256SUMS.txt
+        shell: bash
+        run: |
+          cd dist
+          rm -f SHA256SUMS.txt
+          for f in *; do
+            if [ -f "$f" ] && [ "$f" != "SHA256SUMS.txt" ]; then
+              sha256sum "$f" >> SHA256SUMS.txt
+            fi
+          done
+          LC_ALL=C sort -k2 SHA256SUMS.txt -o SHA256SUMS.txt
+          cat SHA256SUMS.txt
 
       - name: Create GitHub Release
         uses: softprops/action-gh-release@v2
