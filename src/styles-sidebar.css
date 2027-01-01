@@ -1109,3 +1109,55 @@ body[class*='dark'] .preview-content a.wiki-link {
   color: var(--text-secondary, inherit);
   opacity: 0.75;
 }
+
+/* Git conflicts banner + history graph (v5 M6.1) */
+.git-conflicts {
+  margin: 6px 0 10px;
+  padding: 8px;
+  border-radius: 8px;
+  background: rgba(239, 68, 68, 0.08);
+  border: 1px solid rgba(239, 68, 68, 0.3);
+}
+.git-conflicts-title {
+  font-size: 12px;
+  font-weight: 700;
+  color: #b91c1c;
+  margin-bottom: 6px;
+}
+.git-conflict-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 4px 0;
+  font-size: 12px;
+}
+.git-conflict-file {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.git-conflict-actions {
+  display: flex;
+  gap: 4px;
+  flex-shrink: 0;
+}
+.git-conflict-btn {
+  font-size: 11px;
+  padding: 2px 6px;
+  border-radius: 5px;
+  border: 1px solid rgba(239, 68, 68, 0.4);
+  background: transparent;
+  cursor: pointer;
+}
+.git-conflict-btn:hover {
+  background: rgba(239, 68, 68, 0.12);
+}
+.git-log-graph {
+  margin: 0;
+  font-family: 'JetBrains Mono', 'Fira Code', ui-monospace, monospace;
+  font-size: 11px;
+  line-height: 1.45;
+  overflow-x: auto;
+  white-space: pre;
+}

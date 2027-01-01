@@ -3,7 +3,8 @@
  *
  * 19 entries; unknown names resolve to ''. `arrow-up` is the only template
  * authored for this module — it completes the arrow triplet (right, down, up)
- * and is not present in the legacy templates.
+ * and is not present in the legacy templates. `TEMPLATE_CATEGORIES` and
+ * `getTemplateMeta(name)` classify every template for the studio picker.
  *
  * @module AsciiArt.templates
  */
@@ -54,9 +55,66 @@ const ASCII_TEMPLATES = {
     '\n┌──────────┬──────────┬──────────┐\n│ Header 1 │ Header 2 │ Header 3 │\n├──────────┼──────────┼──────────┤\n│  Data 1  │  Data 2  │  Data 3  │\n├──────────┼──────────┼──────────┤\n│  Data 4  │  Data 5  │  Data 6  │\n└──────────┴──────────┴──────────┘',
 };
 
+/**
+ * Template categories — groups the 19 templates for the studio's filterable
+ * template picker. Each category lists template names in display order.
+ */
+const TEMPLATE_CATEGORIES = Object.freeze({
+  arrows: Object.freeze({
+    label: 'Arrows',
+    templates: Object.freeze(['arrow-right', 'arrow-down', 'arrow-up']),
+  }),
+  shapes: Object.freeze({
+    label: 'Shapes & diagrams',
+    templates: Object.freeze([
+      'decision',
+      'process',
+      'flowchart',
+      'sequence',
+      'network',
+      'hierarchy',
+    ]),
+  }),
+  frames: Object.freeze({
+    label: 'Frames & dividers',
+    templates: Object.freeze([
+      'header',
+      'note',
+      'warning',
+      'info',
+      'divider',
+      'separator',
+      'banner',
+      'checklist',
+    ]),
+  }),
+  tables: Object.freeze({
+    label: 'Bars & tables',
+    templates: Object.freeze(['progress-bar', 'table-simple']),
+  }),
+});
+
+const TEMPLATE_META = {};
+for (const [category, meta] of Object.entries(TEMPLATE_CATEGORIES)) {
+  for (const name of meta.templates) {
+    TEMPLATE_META[name] = Object.freeze({ name, category, categoryLabel: meta.label });
+  }
+}
+
 function getTemplate(name) {
   if (typeof name !== 'string') return '';
   return ASCII_TEMPLATES[name] || '';
 }
 
-module.exports = { ASCII_TEMPLATES, getTemplate };
+/**
+ * Look up a template's category metadata.
+ * @param {string} name
+ * @returns {{ name: string, category: string, categoryLabel: string } | null}
+ */
+function getTemplateMeta(name) {
+  if (typeof name !== 'string') return null;
+  const meta = TEMPLATE_META[name];
+  return meta ? { ...meta } : null;
+}
+
+module.exports = { ASCII_TEMPLATES, getTemplate, TEMPLATE_CATEGORIES, getTemplateMeta };

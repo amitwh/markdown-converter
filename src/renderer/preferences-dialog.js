@@ -19,6 +19,11 @@ const MONOSPACE_FONTS = [
   { value: 'fira-code', label: 'Fira Code' },
 ];
 
+const UI_LOCALES = [
+  { value: 'en', label: 'English' },
+  { value: 'hi', label: 'हिन्दी (Hindi)' },
+];
+
 const DEFAULT_PREFERENCES = Object.freeze({
   appTheme: 'system',
   editorTheme: 'atomonelight',
@@ -29,6 +34,7 @@ const DEFAULT_PREFERENCES = Object.freeze({
   syncPreviewScroll: true,
   writingGoal: 0,
   stripMetadataOnExport: true,
+  locale: 'en',
 });
 
 let modalEl = null;
@@ -67,7 +73,9 @@ function normalizePreferences(raw) {
     ? data.monospaceFont
     : 'jetbrains-mono';
   const goal = Number(data.writingGoal);
+  const locale = ['en', 'hi'].includes(data.locale) ? data.locale : 'en';
   return {
+    locale,
     appTheme,
     editorTheme:
       typeof data.editorTheme === 'string' && data.editorTheme
@@ -104,6 +112,7 @@ function readFormValues() {
     syncPreviewScroll: els.syncScroll.checked,
     writingGoal: goalNumber,
     stripMetadataOnExport: els.stripMetadata.checked,
+    locale: els.locale.value,
   };
 }
 
@@ -152,6 +161,10 @@ function buildDialogDom() {
           <div class="form-row preferences-row">
             <label for="pref-monospace-font">Monospace font</label>
             <select id="pref-monospace-font" data-value="1"></select>
+          </div>
+          <div class="form-row preferences-row">
+            <label for="pref-locale">Interface language</label>
+            <select id="pref-locale" data-value="1"></select>
           </div>
           <label class="preferences-checkbox"><input type="checkbox" id="pref-ligatures" /> Enable font ligatures</label>
         </div>
@@ -202,12 +215,19 @@ function buildDialogDom() {
     option.textContent = font.label;
     modalEl.querySelector('#pref-monospace-font').appendChild(option);
   }
+  for (const locale of UI_LOCALES) {
+    const option = document.createElement('option');
+    option.value = locale.value;
+    option.textContent = locale.label;
+    modalEl.querySelector('#pref-locale').appendChild(option);
+  }
 
   els = {
     status: modalEl.querySelector('#preferences-status'),
     appTheme: modalEl.querySelector('#pref-app-theme'),
     editorTheme: modalEl.querySelector('#pref-editor-theme'),
     monospaceFont: modalEl.querySelector('#pref-monospace-font'),
+    locale: modalEl.querySelector('#pref-locale'),
     ligatures: modalEl.querySelector('#pref-ligatures'),
     spellCheck: modalEl.querySelector('#pref-spellcheck'),
     vimMode: modalEl.querySelector('#pref-vim'),
@@ -224,6 +244,7 @@ function buildDialogDom() {
     els.appTheme,
     els.editorTheme,
     els.monospaceFont,
+    els.locale,
     els.ligatures,
     els.spellCheck,
     els.vimMode,
@@ -289,6 +310,7 @@ async function loadAndPopulate() {
   els.appTheme.value = values.appTheme;
   els.editorTheme.value = values.editorTheme;
   els.monospaceFont.value = values.monospaceFont;
+  els.locale.value = values.locale;
   els.ligatures.checked = values.monospaceLigatures;
   els.spellCheck.checked = values.spellCheckEnabled;
   els.vimMode.checked = values.vimMode;
@@ -341,6 +363,7 @@ function handleReset() {
   if (busy) return;
   els.appTheme.value = DEFAULT_PREFERENCES.appTheme;
   els.monospaceFont.value = DEFAULT_PREFERENCES.monospaceFont;
+  els.locale.value = DEFAULT_PREFERENCES.locale;
   els.ligatures.checked = DEFAULT_PREFERENCES.monospaceLigatures;
   els.spellCheck.checked = DEFAULT_PREFERENCES.spellCheckEnabled;
   els.vimMode.checked = DEFAULT_PREFERENCES.vimMode;

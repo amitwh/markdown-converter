@@ -13,6 +13,12 @@ class CommandPalette {
     this.commands.push({ label, shortcut, action });
   }
 
+  /** Update the shortcut hint shown for an already-registered command. */
+  updateShortcut(label, shortcut) {
+    const command = this.commands.find((cmd) => cmd.label === label);
+    if (command) command.shortcut = shortcut || '';
+  }
+
   open() {
     this.overlay.classList.remove('hidden');
     this.input.value = '';

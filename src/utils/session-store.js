@@ -45,6 +45,7 @@ function captureSession(tabs, activeTabId, getContentFn) {
       filePath: tab.filePath || null,
       isDirty: Boolean(tab.isDirty),
     };
+    if (tab.pinned) entry.pinned = true;
 
     // Capture unsaved content, newest-budget-first (tabs iterate in id order;
     // later tabs are newer). Skip capture once the budget is exhausted rather

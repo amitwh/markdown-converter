@@ -9,6 +9,10 @@
  * Lazy-loaded; if the dep is missing or the model can't be reached, the
  * default engine is used and a one-line warning is emitted.
  *
+ * Local fallback tier: the `local-hash` engine (LocalEmbeddings) provides
+ * dependency-free deterministic feature-hashed embeddings, and `hybrid`
+ * blends WorkspaceSearch lexical scores with those local embeddings.
+ *
  * The DocQA.ask() function takes an `engine` arg (optional). When omitted,
  * the default is used. When a neural engine is provided, DocQA will call
  * engine.encode(text) on both the question and each chunk, then rank by
@@ -26,6 +30,7 @@
  */
 
 const { search } = require('./WorkspaceSearch');
+const { createLocalEmbeddingEngine, createHybridEmbeddingEngine } = require('./LocalEmbeddings');
 
 /**
  * Default engine: delegates to WorkspaceSearch's term-frequency ranking.
@@ -147,15 +152,68 @@ async function neuralEngine(opts = {}) {
 }
 
 /**
- * Get an engine by name. Unknown names fall back to defaultEngine().
+ * Local hashing engine — deterministic feature-hashed embeddings with zero
+ * external dependencies (not a learned model; `isNeural: false`,
+ * `isLocalEmbedding: true`). Graceful fallback when the neural model is
+ * unavailable.
+ *
+ * @param {object} [opts] dimensions / ngramRange / maxChunkChars / removeStopwords
+ * @returns {object} engine with name 'local-hash'
+ */
+function localEngine(opts = {}) {
+  return createLocalEmbeddingEngine(opts);
+}
+
+/**
+ * Hybrid engine — combines WorkspaceSearch lexical scores (normalised) with
+ * local embedding cosine similarity.
+ *
+ * @param {object} [opts] weights + local embedding options
+ * @returns {object} engine with name 'hybrid'
+ */
+function hybridEngine(opts = {}) {
+  return createHybridEmbeddingEngine(opts);
+}
+
+/**
+ * Parse dimensions from a `local-hash:<dims>` engine name.
+ * Returns null when the suffix is missing or not a positive finite number.
+ */
+function parseLocalHashDimensions(name) {
+  const raw = name.slice('local-hash:'.length);
+  if (!raw) return null;
+  const n = Number(raw);
+  return Number.isFinite(n) && n > 0 ? n : null;
+}
+
+/**
+ * Get an engine by name.
+ *
+ *   - 'tf-idf' (default)           → WorkspaceSearch term-frequency engine
+ *   - 'local' | 'local-hash' |
+ *     'hashing' | 'local-hash:<d>' → local hashing embeddings (`<d>` overrides dimensions)
+ *   - 'hybrid'                     → lexical + local embeddings
+ *   - 'transformers' | 'transformers:<model>' → neural engine (falls back to tf-idf)
+ *
+ * Unknown names fall back to defaultEngine().
  *
  * @param {string} [name='tf-idf']
  * @param {object} [opts]
  * @returns {Promise<object>} engine
  */
 async function getEngine(name = 'tf-idf', opts = {}) {
-  if (name === 'tf-idf') return defaultEngine();
-  if (name === 'transformers' || name.startsWith('transformers:')) {
+  const key = typeof name === 'string' ? name.trim().toLowerCase() : '';
+  if (key === 'tf-idf') return defaultEngine();
+  if (key === 'local' || key === 'local-hash' || key === 'hashing') {
+    return localEngine(opts);
+  }
+  if (key.startsWith('local-hash:')) {
+    const dims = parseLocalHashDimensions(key);
+    if (dims !== null) return localEngine({ ...opts, dimensions: dims });
+    return localEngine(opts);
+  }
+  if (key === 'hybrid') return hybridEngine(opts);
+  if (key === 'transformers' || key.startsWith('transformers:')) {
     return neuralEngine(opts);
   }
   return defaultEngine();
@@ -164,5 +222,7 @@ async function getEngine(name = 'tf-idf', opts = {}) {
 module.exports = {
   defaultEngine,
   neuralEngine,
+  localEngine,
+  hybridEngine,
   getEngine,
 };

@@ -1,5 +1,6 @@
 const fs = require('fs');
 const path = require('path');
+const { validateManifest: validatePluginManifest } = require('./manifest-validator');
 
 class PluginLoader {
   /**
@@ -62,14 +63,25 @@ class PluginLoader {
 
   /**
    * Validate a manifest object. Throws on invalid.
+   *
+   * Field-level validation lives in `manifest-validator.js`; the legacy
+   * missing-field and duplicate-id messages are preserved verbatim because
+   * existing callers and tests match them exactly.
    */
   validateManifest(manifest) {
+    if (manifest === null || typeof manifest !== 'object' || Array.isArray(manifest)) {
+      throw new Error('Invalid plugin manifest: manifest must be an object');
+    }
     if (!manifest.id) throw new Error('Manifest missing required field: id');
     if (!manifest.name) throw new Error('Manifest missing required field: name');
     if (!manifest.version) throw new Error('Manifest missing required field: version');
     if (!manifest.description) throw new Error('Manifest missing required field: description');
     if (this.loadedIds.has(manifest.id)) {
       throw new Error(`Duplicate plugin id: "${manifest.id}"`);
+    }
+    const result = validatePluginManifest(manifest, { loadedIds: this.loadedIds });
+    if (!result.valid) {
+      throw new Error(`Invalid plugin manifest: ${result.errors.join('; ')}`);
     }
     return true;
   }

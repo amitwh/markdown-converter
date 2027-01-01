@@ -24,6 +24,9 @@ function renderGitPanel(
     gitCheckout,
     gitPush,
     gitPull,
+    gitConflicts,
+    gitResolveConflict,
+    gitLogGraph,
   }
 ) {
   container.innerHTML = `
@@ -45,6 +48,7 @@ function renderGitPanel(
             </div>
             <div class="git-section">
                 <h4 class="git-section-title">Changes</h4>
+                <div class="git-conflicts hidden" id="git-conflicts"></div>
                 <div class="git-changes" id="git-changes">
                     <p class="git-loading">Loading...</p>
                 </div>
@@ -72,6 +76,8 @@ function renderGitPanel(
 
     if (status.error) {
       changesEl.innerHTML = `<p class="git-info">${escapeHtml(status.error)}</p>`;
+      const conflictsEl = document.getElementById('git-conflicts');
+      if (conflictsEl) conflictsEl.classList.add('hidden');
       return;
     }
 
@@ -115,23 +121,86 @@ function renderGitPanel(
       });
     }
 
-    // Load log
-    const log = await gitLog();
+    await loadGitConflicts();
+    await loadGitLog();
+  }
+
+  async function loadGitConflicts() {
+    const conflictsEl = document.getElementById('git-conflicts');
+    if (!conflictsEl || typeof gitConflicts !== 'function') return;
+    const result = await gitConflicts();
+    const files = result && Array.isArray(result.files) ? result.files : [];
+    if (files.length === 0) {
+      conflictsEl.classList.add('hidden');
+      conflictsEl.innerHTML = '';
+      return;
+    }
+    conflictsEl.classList.remove('hidden');
+    conflictsEl.innerHTML =
+      `<div class="git-conflicts-title">Merge conflicts (${files.length})</div>` +
+      files
+        .map(
+          (file) => `
+          <div class="git-conflict-row">
+            <span class="git-conflict-file">${escapeHtml(file)}</span>
+            <span class="git-conflict-actions">
+              <button type="button" class="git-conflict-btn" data-file="${escapeHtml(file)}" data-strategy="ours" title="Keep my version and stage it">Use mine</button>
+              <button type="button" class="git-conflict-btn" data-file="${escapeHtml(file)}" data-strategy="theirs" title="Take the incoming version and stage it">Use theirs</button>
+            </span>
+          </div>`
+        )
+        .join('');
+    conflictsEl.querySelectorAll('.git-conflict-btn').forEach((btn) => {
+      btn.addEventListener('click', async () => {
+        if (typeof gitResolveConflict !== 'function') return;
+        const strategy = btn.dataset.strategy === 'theirs' ? 'theirs' : 'ours';
+        const { showConfirmDialog } = require('../renderer/prompt-dialog');
+        const ok = await showConfirmDialog({
+          title: strategy === 'ours' ? 'Resolve conflict with your version?' : 'Resolve conflict with incoming version?',
+          message: `This replaces "${btn.dataset.file}" in the working tree and stages the result.`,
+          confirmLabel: strategy === 'ours' ? 'Use mine' : 'Use theirs',
+        });
+        if (!ok) return;
+        const res = await gitResolveConflict(btn.dataset.file, strategy);
+        const statusEl = document.getElementById('git-remote-status');
+        if (res && res.error && statusEl) {
+          statusEl.textContent = `Resolve failed: ${res.error}`;
+        } else if (statusEl) {
+          statusEl.textContent = `Resolved ${btn.dataset.file} using ${strategy === 'ours' ? 'your version' : 'theirs'}.`;
+        }
+        loadGitStatus();
+      });
+    });
+  }
+
+  async function loadGitLog() {
     const logEl = document.getElementById('git-log');
-    if (log && logEl) {
-      logEl.innerHTML =
-        (log.all || [])
-          .slice(0, 10)
-          .map(
-            (entry) => `
+    if (!logEl) return;
+    if (typeof gitLogGraph === 'function') {
+      const graph = await gitLogGraph(20);
+      if (graph && !graph.error && typeof graph.text === 'string' && graph.text.trim()) {
+        logEl.innerHTML = '';
+        const pre = document.createElement('pre');
+        pre.className = 'git-log-graph';
+        pre.textContent = graph.text;
+        logEl.appendChild(pre);
+        return;
+      }
+    }
+    const log = await gitLog();
+    if (!log || !logEl) return;
+    logEl.innerHTML =
+      (log.all || [])
+        .slice(0, 10)
+        .map(
+          (entry) => `
                 <div class="git-log-entry">
                     <div class="git-log-msg">${escapeHtml(entry.message)}</div>
                     <div class="git-log-meta">${entry.date?.substring(0, 10) || ''} &middot; ${escapeHtml(entry.author_name || '')}</div>
                 </div>
             `
-          )
-          .join('') || '<p class="git-info">No commits</p>';
-    }
+        )
+        .join('') || '<p class="git-info">No commits</p>';
   }
 
   async function showDiff(file) {

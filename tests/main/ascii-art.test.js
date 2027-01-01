@@ -223,3 +223,72 @@ describe('AsciiArt.generate — studio options', () => {
     expect(captured.width).toBe(400);
   });
 });
+
+describe('AsciiArt template metadata and custom fonts', () => {
+  test('listFonts template entries carry category metadata', () => {
+    jest.resetModules();
+    jest.doMock('../../src/main/AsciiArt.figlet-adapter', () => ({
+      AsciiArtFigletError: class extends Error {},
+      generateFiglet: () => '',
+      listFigletFonts: () => [],
+      loadFiglet: () => null,
+    }));
+    const Fresh = require('../../src/main/AsciiArt');
+    const list = Fresh.listFonts();
+    const flowchart = list.find((f) => f.id === 'template:flowchart');
+    expect(flowchart.kind).toBe('template');
+    expect(flowchart.category).toBe('shapes');
+    expect(list.find((f) => f.id === 'template:arrow-up').category).toBe('arrows');
+    expect(list.find((f) => f.id === 'template:table-simple').category).toBe('tables');
+  });
+
+  test('listTemplateCategories exposes the four categories in order', () => {
+    const categories = AsciiArt.listTemplateCategories();
+    expect(categories.map((c) => c.id)).toEqual(['arrows', 'shapes', 'frames', 'tables']);
+    expect(categories[2].label).toBe('Frames & dividers');
+    expect(categories[2].templates).toContain('checklist');
+    // Returned arrays are copies, not live references.
+    categories[0].templates.push('mutated');
+    expect(AsciiArt.listTemplateCategories()[0].templates).not.toContain('mutated');
+  });
+
+  test('custom fonts from the adapter are appended with custom metadata', () => {
+    jest.resetModules();
+    const registerCustomFonts = jest.fn(() => [{ id: 'mini', name: 'Mini' }]);
+    jest.doMock('../../src/main/AsciiArt.figlet-adapter', () => ({
+      AsciiArtFigletError: class extends Error {},
+      generateFiglet: (_t, f, _opts, customOpts) =>
+        `CUSTOM[${f}|${customOpts && customOpts.customFontsDir ? 'dir' : 'none'}]`,
+      listFigletFonts: () => ['Big'],
+      registerCustomFonts,
+      loadFiglet: () => ({}),
+    }));
+    const Fresh = require('../../src/main/AsciiArt');
+    const list = Fresh.listFonts({ customFontsDir: '/tmp/custom' });
+    const entry = list.find((f) => f.id === 'figlet:mini');
+    expect(entry).toMatchObject({ id: 'figlet:mini', kind: 'figlet', custom: true });
+    expect(entry.label).toMatch(/Mini/);
+    expect(registerCustomFonts).toHaveBeenCalledWith({
+      dir: '/tmp/custom',
+      fsImpl: undefined,
+      pathImpl: undefined,
+    });
+    expect(Fresh.generate({ text: 'A', font: 'figlet:mini', customFontsDir: '/tmp/custom' })).toBe(
+      'CUSTOM[mini|dir]'
+    );
+    expect(Fresh.getFontMeta('figlet:mini', { customFontsDir: '/tmp/custom' })).toEqual({
+      kind: 'figlet',
+      custom: true,
+    });
+  });
+
+  test('inline customFonts entries are listed with custom metadata', () => {
+    const customFonts = [{ id: 'inline', name: 'Inline', content: 'flf2a$ ...' }];
+    const list = AsciiArt.listFonts({ customFonts });
+    expect(list.find((f) => f.id === 'figlet:inline')).toMatchObject({
+      id: 'figlet:inline',
+      kind: 'figlet',
+      custom: true,
+    });
+  });
+});

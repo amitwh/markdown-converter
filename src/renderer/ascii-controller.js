@@ -6,11 +6,19 @@
  *     letter spacing, alignment and smushing controls, plus a clickable
  *     font gallery that previews the current text in every font.
  *   - Box mode: bordered blocks with alignment and minimum width.
- *   - Templates mode: 18 ready-made diagram fragments, previewed in place.
+ *   - Templates mode: 19 ready-made diagram fragments grouped into
+ *     categories (arrows / shapes / frames / tables) with filter chips and
+ *     in-place thumbnails.
+ *   - Output history: Copy and Insert record the generated art into a
+ *     localStorage-backed list (see src/renderer/ascii-history.js) with
+ *     per-item Copy / Insert / Delete and a Clear action.
+ *   - Custom FIGlet fonts: an "Import Font…" button calls the optional
+ *     `api.importFont` bridge method and reloads the font list.
  *
  * The controller is pure DOM + the `window.electronAPI.generators.ascii`
- * bridge. Every optional bridge call (options persistence, font metadata)
- * is guarded so the window still works when a bridge method is missing.
+ * bridge. Every optional bridge call (options persistence, font metadata,
+ * custom font import) is guarded so the window still works when a bridge
+ * method is missing.
  *
  * No bundler, no framework.
  */
@@ -38,6 +46,12 @@
     modeTabs: document.querySelectorAll('.mode-tab[data-mode]'),
     modeSections: document.querySelectorAll('.mode-section'),
     templateButtons: document.querySelectorAll('.template-btn[data-template]'),
+    templateFilterButtons: document.querySelectorAll('.template-filter[data-category]'),
+    templateCategoryGroups: document.querySelectorAll('.template-category'),
+    btnImportFont: document.getElementById('btn-import-font'),
+    historyList: document.getElementById('history-list'),
+    historyCount: document.getElementById('history-count'),
+    btnClearHistory: document.getElementById('btn-clear-history'),
     boxText: document.getElementById('box-text'),
     boxStyle: document.getElementById('box-style'),
     boxPadding: document.getElementById('box-padding'),
@@ -70,6 +84,8 @@
     previewLabel: 'Preview',
     galleryLimit: GALLERY_PAGE,
     galleryToken: 0,
+    templateCategory: 'all',
+    history: null,
     booted: false,
     prefs: {
       width: 0,
@@ -462,15 +478,44 @@
     }
   }
 
-  /** Fill every template button with a miniature of its content. */
+  /** Show only template buttons in the selected category ('all' shows all). */
+  function applyTemplateFilter() {
+    const category = state.templateCategory || 'all';
+    els.templateButtons.forEach((btn) => {
+      const btnCategory = btn.dataset.category || 'all';
+      const visible = category === 'all' || btnCategory === category;
+      btn.classList.toggle('template-hidden', !visible);
+    });
+    els.templateCategoryGroups.forEach((group) => {
+      const buttons = group.querySelectorAll('.template-btn[data-template]');
+      let anyVisible = false;
+      buttons.forEach((btn) => {
+        if (!btn.classList.contains('template-hidden')) anyVisible = true;
+      });
+      group.classList.toggle('template-hidden', buttons.length > 0 && !anyVisible);
+    });
+    els.templateFilterButtons.forEach((chip) => {
+      chip.classList.toggle('active', chip.dataset.category === category);
+    });
+  }
+
+  function setTemplateCategory(category) {
+    state.templateCategory = category || 'all';
+    applyTemplateFilter();
+    renderTemplateThumbs();
+  }
+
+  /** Fill visible template buttons with a miniature of their content. */
   async function renderTemplateThumbs() {
     if (!api) return;
     for (const btn of els.templateButtons) {
+      if (btn.classList.contains('template-hidden')) continue;
       const pre = btn.querySelector('pre');
-      if (!pre) continue;
+      if (!pre || pre.dataset.thumbLoaded === '1') continue;
       try {
         const out = await api.generate({ text: '', font: `template:${btn.dataset.template}` });
         pre.textContent = out;
+        pre.dataset.thumbLoaded = '1';
       } catch {
         pre.textContent = '';
       }
@@ -499,26 +544,170 @@
     refreshPreview();
   }
 
+  // -------------------------------------------------------------- history
+
+  function historySnippet(text) {
+    const History = window.ASCIIHistory;
+    if (History && typeof History.snippet === 'function') return History.snippet(text, 160);
+    const visible = String(text ?? '').replace(/^\n+/, '');
+    return visible.length > 160 ? visible.slice(0, 160) + '…' : visible;
+  }
+
+  function createHistoryButton(action, label) {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'btn btn-ghost history-action';
+    btn.dataset.historyAction = action;
+    btn.textContent = label;
+    return btn;
+  }
+
+  function renderHistory() {
+    if (!els.historyList) return;
+    const items = state.history ? state.history.list() : [];
+    if (els.historyCount) {
+      els.historyCount.textContent =
+        items.length === 1 ? '1 item' : `${items.length.toLocaleString('en-IN')} items`;
+    }
+    els.historyList.textContent = '';
+    if (items.length === 0) {
+      const empty = document.createElement('div');
+      empty.className = 'history-empty';
+      empty.textContent = 'Copied or inserted art appears here.';
+      els.historyList.appendChild(empty);
+      return;
+    }
+    for (const item of items) {
+      const row = document.createElement('div');
+      row.className = 'history-item';
+      row.dataset.historyId = item.id;
+
+      const pre = document.createElement('pre');
+      pre.className = 'history-preview';
+      pre.textContent = historySnippet(item.text);
+      row.appendChild(pre);
+
+      const meta = document.createElement('span');
+      meta.className = 'history-meta';
+      const lines = item.text ? item.text.split('\n').length : 0;
+      meta.textContent = `${lines.toLocaleString('en-IN')} lines · ${item.text.length.toLocaleString('en-IN')} chars`;
+      row.appendChild(meta);
+
+      const actions = document.createElement('div');
+      actions.className = 'history-actions';
+      actions.appendChild(createHistoryButton('copy', 'Copy'));
+      actions.appendChild(createHistoryButton('insert', 'Insert'));
+      actions.appendChild(createHistoryButton('delete', 'Delete'));
+      row.appendChild(actions);
+
+      els.historyList.appendChild(row);
+    }
+  }
+
+  function initHistory() {
+    state.history = null;
+    try {
+      const History = window.ASCIIHistory;
+      if (History && typeof History.createHistoryStore === 'function') {
+        state.history = History.createHistoryStore(window.localStorage);
+      }
+    } catch {
+      state.history = null;
+    }
+    renderHistory();
+  }
+
+  function recordHistory(text) {
+    if (!state.history || typeof text !== 'string' || !text) return;
+    try {
+      state.history.add(text);
+      renderHistory();
+    } catch {
+      /* history is best-effort */
+    }
+  }
+
+  async function handleHistoryClick(event) {
+    const actionBtn =
+      event.target && event.target.closest ? event.target.closest('[data-history-action]') : null;
+    if (!actionBtn || !state.history) return;
+    const row = actionBtn.closest('.history-item');
+    const id = row && row.dataset.historyId;
+    const item = state.history.list().find((entry) => entry.id === id);
+    if (!item) return;
+    const action = actionBtn.dataset.historyAction;
+    if (action === 'copy') {
+      if (!api) return;
+      try {
+        await api.copy(item.text);
+        flashStatus('Copied to clipboard');
+      } catch (err) {
+        showWarning('Copy failed: ' + (err && err.message ? err.message : err));
+      }
+    } else if (action === 'insert') {
+      insertText(item.text);
+    } else if (action === 'delete') {
+      state.history.remove(id);
+      renderHistory();
+      flashStatus('Removed from history');
+    }
+  }
+
   // -------------------------------------------------------------- actions
 
-  function insertPreview() {
-    const text = state.previewText;
-    if (!text) return;
+  function insertText(text) {
+    if (!text) return false;
     readPrefsFromInputs();
     const wrapped = state.prefs.codeblock ? '```\n' + text + '\n```\n' : text + '\n';
     if (window.electronAPI && typeof window.electronAPI.send === 'function') {
       window.electronAPI.send('insert-generated-content', wrapped);
-      window.close();
+      if (typeof window.close === 'function') window.close();
+      return true;
     }
+    return false;
+  }
+
+  function insertPreview() {
+    const text = state.previewText;
+    if (!text) return;
+    if (insertText(text)) recordHistory(text);
   }
 
   async function copyPreview() {
     if (!state.previewText || !api) return;
     try {
       await api.copy(state.previewText);
+      recordHistory(state.previewText);
       flashStatus('Copied to clipboard');
     } catch (err) {
       showWarning('Copy failed: ' + (err && err.message ? err.message : err));
+    }
+  }
+
+  async function importFont() {
+    if (!api || typeof api.importFont !== 'function') {
+      flashStatus('Custom font import is not available in this build');
+      return;
+    }
+    try {
+      const result = await api.importFont();
+      if (!result || result.canceled) return;
+      if (result.success === false) {
+        showWarning('Font import failed: ' + (result.message || result.error || 'unknown error'));
+        return;
+      }
+      showWarning('');
+      flashStatus('Custom font imported');
+      await loadFonts();
+      if (result.font) {
+        const rawId = result.font.id || result.font.name;
+        if (typeof rawId === 'string' && rawId) {
+          const id = rawId.startsWith('figlet:') ? rawId : `figlet:${rawId}`;
+          if (state.fonts.some((f) => f.id === id)) await selectFont(id);
+        }
+      }
+    } catch (err) {
+      showWarning('Font import failed: ' + (err && err.message ? err.message : err));
     }
   }
 
@@ -570,6 +759,21 @@
     if (els.btnInsert) els.btnInsert.addEventListener('click', insertPreview);
     if (els.btnCopy) els.btnCopy.addEventListener('click', copyPreview);
     if (els.btnSave) els.btnSave.addEventListener('click', savePreview);
+    if (els.btnImportFont) els.btnImportFont.addEventListener('click', importFont);
+    if (els.btnClearHistory) {
+      els.btnClearHistory.addEventListener('click', () => {
+        if (!state.history) return;
+        state.history.clear();
+        renderHistory();
+        flashStatus('History cleared');
+      });
+    }
+    if (els.historyList) {
+      els.historyList.addEventListener('click', handleHistoryClick);
+    }
+    els.templateFilterButtons.forEach((chip) => {
+      chip.addEventListener('click', () => setTemplateCategory(chip.dataset.category));
+    });
 
     if (els.btnTheme) {
       els.btnTheme.addEventListener('click', () => {
@@ -661,6 +865,8 @@
     if (!bootPromise) {
       bootPromise = (async () => {
         wireEvents();
+        initHistory();
+        applyTemplateFilter();
         applyPrefsToInputs();
         if (window.Lucide && typeof window.Lucide.createIcons === 'function') {
           try {

@@ -51,6 +51,12 @@ module.exports = {
     'assets/**/*',
     'scripts/**/*',
     'node_modules/**/*',
+    // Keep the built-in local AI runtime lean: ship the CPU + Vulkan/Metal
+    // prebuilts, omit the multi-hundred-MB CUDA builds and unused Linux
+    // armv7/riscv variants. NVIDIA GPUs still accelerate through Vulkan.
+    '!node_modules/@node-llama-cpp/*-cuda*/**',
+    '!node_modules/@node-llama-cpp/linux-armv7l/**',
+    '!node_modules/@node-llama-cpp/linux-riscv64/**',
     'package.json',
     'THIRD-PARTY-NOTICES.md',
     'SOURCES.md',
@@ -61,6 +67,7 @@ module.exports = {
     'node_modules/sharp/**',
     'node_modules/@img/**',
     'node_modules/@napi-rs/**',
+    'node_modules/@node-llama-cpp/**',
     'assets/fonts/**',
   ],
   fileAssociations: [

@@ -1,0 +1,98 @@
+{
+  "appName": "MarkdownConverter",
+  "menu": {
+    "file": "फ़ाइल",
+    "edit": "संपादन",
+    "view": "दृश्य",
+    "tools": "उपकरण",
+    "help": "सहायता"
+  },
+  "file": {
+    "new": "नया",
+    "open": "खोलें",
+    "save": "सहेजें",
+    "saveAs": "नाम से सहेजें",
+    "export": "निर्यात करें",
+    "publish": "प्रकाशित करें",
+    "print": "प्रिंट करें",
+    "exit": "बाहर निकलें"
+  },
+  "edit": {
+    "undo": "पूर्ववत करें",
+    "redo": "फिर से करें",
+    "cut": "काटें",
+    "copy": "कॉपी करें",
+    "paste": "चिपकाएँ",
+    "selectAll": "सभी चुनें",
+    "find": "खोजें",
+    "findReplace": "खोजें और बदलें",
+    "preferences": "प्राथमिकताएँ",
+    "shortcuts": "कीबोर्ड शॉर्टकट"
+  },
+  "view": {
+    "togglePreview": "पूर्वावलोकन टॉगल करें",
+    "toggleSidebar": "साइडबार टॉगल करें",
+    "toggleZenMode": "ज़ेन मोड टॉगल करें",
+    "commandPalette": "कमांड पैलेट",
+    "quickSwitcher": "त्वरित स्विचर"
+  },
+  "tools": {
+    "aiSlop": "AI स्लॉप रिमूवर",
+    "promptLibrary": "प्रॉम्प्ट लाइब्रेरी",
+    "lint": "दस्तावेज़ लिंट करें",
+    "frontmatter": "फ्रंटमैटर संपादक",
+    "pluginManager": "प्लगइन प्रबंधक",
+    "pdfAnnotations": "PDF एनोटेशन",
+    "officePreview": "Office पूर्वावलोकन",
+    "diagnostics": "निदान",
+    "localModels": "स्थानीय मॉडल"
+  },
+  "dialogs": {
+    "preferences": {
+      "title": "प्राथमिकताएँ",
+      "save": "सहेजें",
+      "cancel": "रद्द करें",
+      "reset": "रीसेट करें"
+    },
+    "shortcuts": {
+      "title": "कीबोर्ड शॉर्टकट"
+    },
+    "publish": {
+      "title": "प्रकाशित करें",
+      "exportBundle": "बंडल निर्यात करें",
+      "publishGist": "Gist प्रकाशित करें"
+    },
+    "diagnostics": {
+      "title": "निदान",
+      "enabled": "निदान सक्षम",
+      "clear": "निदान साफ़ करें",
+      "export": "निदान निर्यात करें",
+      "copy": "निदान कॉपी करें"
+    },
+    "localModels": {
+      "title": "स्थानीय मॉडल",
+      "scan": "मॉडल स्कैन करें"
+    }
+  },
+  "status": {
+    "saved": "सहेजा गया",
+    "unsaved": "बिना सहेजे बदलाव",
+    "error": "त्रुटि"
+  },
+  "common": {
+    "close": "बंद करें",
+    "copy": "कॉपी करें",
+    "refresh": "रीफ़्रेश करें",
+    "loading": "लोड हो रहा है…",
+    "retry": "पुनः प्रयास करें",
+    "yes": "हाँ",
+    "no": "नहीं"
+  },
+  "notifications": {
+    "fileSaved": "फ़ाइल सहेजी गई",
+    "exportComplete": "{format} में निर्यात किया गया",
+    "publishSuccess": "सफलतापूर्वक प्रकाशित",
+    "updateAvailable": "अद्यतन उपलब्ध है",
+    "unexpectedError": "कुछ गलत हो गया"
+  }
+}

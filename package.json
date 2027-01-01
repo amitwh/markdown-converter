@@ -33,7 +33,8 @@
     "release:local": "node scripts/release-local.js",
     "build:deb:local": "node scripts/release-local.js --no-git --deb-only",
     "generate-icons": "node scripts/generate-icons.js",
-    "build:icons": "node scripts/build-icons.js"
+    "build:icons": "node scripts/build-icons.js",
+    "test:e2e": "node scripts/e2e-smoke.js"
   },
   "keywords": [
     "markdown",
@@ -88,10 +89,12 @@
     "highlight.js": "^11.12.0",
     "jszip": "^3.10.2",
     "katex": "^0.19.1",
+    "mammoth": "^1.13.1",
     "marked": "^18.2.1",
     "marked-footnote": "^1.4.0",
     "marked-highlight": "^2.2.4",
     "mermaid": "^12.3.0",
+    "node-llama-cpp": "^3.22.5",
     "pdfjs-dist": "^6.5.438",
     "pizzip": "^3.3.0",
     "sharp": "^0.35.5",

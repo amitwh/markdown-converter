@@ -33,6 +33,7 @@ const PROVIDER_ORDER = [
   'anthropic',
   'ollama',
   'lmstudio',
+  'local-gguf',
   'openai-compatible',
   'anthropic-compatible',
 ];
@@ -64,6 +65,14 @@ const PROVIDER_META = {
     defaultModel: 'local-model',
     requiresKey: false,
     requiresBaseUrl: false,
+  },
+  'local-gguf': {
+    label: 'Local GGUF (built-in, GPU accelerated)',
+    defaultBaseUrl: '',
+    defaultModel: '',
+    requiresKey: false,
+    requiresBaseUrl: false,
+    localBuiltin: true,
   },
   'openai-compatible': {
     label: 'OpenAI-compatible…',
@@ -422,6 +431,7 @@ class AiAssistantPlugin extends PluginAPI {
         <div class="ai-settings-tools">
           <button data-role="test" type="button" class="btn btn-secondary">Test connection</button>
           <button data-role="load-models" type="button" class="btn btn-secondary">Load models</button>
+          <button data-role="local-models" type="button" class="btn btn-secondary">Local GGUF &amp; local servers…</button>
         </div>
         <p class="ai-settings-status" data-role="status" role="status"></p>
         <p class="ai-settings-error hidden" data-role="error" role="alert"></p>
@@ -461,8 +471,9 @@ class AiAssistantPlugin extends PluginAPI {
     const cancelBtn = $('cancel');
     const testBtn = $('test');
     const loadModelsBtn = $('load-models');
+    const localModelsBtn = $('local-models');
     const fields = [providerSelect, modelInput, baseUrlInput, apiKeyInput, temperatureInput];
-    const toolButtons = [testBtn, loadModelsBtn];
+    const toolButtons = [testBtn, loadModelsBtn, localModelsBtn];
 
     const showError = (message) => {
       errorEl.textContent = message || '';
@@ -491,17 +502,31 @@ class AiAssistantPlugin extends PluginAPI {
         modelInput.placeholder = 'e.g. llama3.1, gpt-4o-mini';
         baseUrlInput.placeholder = 'Optional provider override';
         apiKeyInput.placeholder = 'Not required for local providers';
+        baseUrlInput.disabled = false;
+        apiKeyInput.disabled = false;
         return;
       }
-      modelInput.placeholder = meta.defaultModel
-        ? `Default: ${meta.defaultModel}`
-        : 'Required, e.g. llama3.1';
-      baseUrlInput.placeholder = meta.requiresBaseUrl
-        ? `Required, e.g. ${meta.defaultBaseUrl}`
-        : `Optional override (default: ${meta.defaultBaseUrl})`;
-      apiKeyInput.placeholder = meta.requiresKey
-        ? 'Required for this provider'
-        : 'Not required for this provider';
+      const isLocalBuiltin = meta.localBuiltin === true;
+      modelInput.placeholder = isLocalBuiltin
+        ? 'Path to a .gguf model (use Local GGUF & local servers…)'
+        : meta.defaultModel
+          ? `Default: ${meta.defaultModel}`
+          : 'Required, e.g. llama3.1';
+      baseUrlInput.placeholder = isLocalBuiltin
+        ? 'Not used by the built-in local engine'
+        : meta.requiresBaseUrl
+          ? `Required, e.g. ${meta.defaultBaseUrl}`
+          : `Optional override (default: ${meta.defaultBaseUrl})`;
+      apiKeyInput.placeholder = isLocalBuiltin
+        ? 'Not required for local models'
+        : meta.requiresKey
+          ? 'Required for this provider'
+          : 'Not required for this provider';
+      baseUrlInput.disabled = isLocalBuiltin || !loaded;
+      apiKeyInput.disabled = isLocalBuiltin || !loaded;
+      modelInput.disabled = !loaded;
+      providerSelect.disabled = !loaded;
+      temperatureInput.disabled = !loaded;
     };
 
     providerSelect.addEventListener('change', () => {
@@ -557,6 +582,13 @@ class AiAssistantPlugin extends PluginAPI {
         showError(`${meta.label} needs a base URL.`);
         return;
       }
+      if (meta.localBuiltin) {
+        const modelPath = modelInput.value.trim();
+        if (!modelPath || !/\.gguf$/i.test(modelPath)) {
+          showError(`${meta.label} needs a local .gguf model file path.`);
+          return;
+        }
+      }
       if (baseUrl && !/^https?:\/\//i.test(baseUrl)) {
         showError('Base URL must start with http:// or https://.');
         return;
@@ -586,9 +618,11 @@ class AiAssistantPlugin extends PluginAPI {
         }
         if (models.length > 0) {
           setStatus(
-            testOnly
-              ? `Connection OK — ${models.length} model(s) available.`
-              : `Found ${models.length} model(s).`
+            result && typeof result.message === 'string' && result.message
+              ? result.message
+              : testOnly
+                ? `Connection OK — ${models.length} model(s) available.`
+                : `Found ${models.length} model(s).`
           );
           if (!testOnly && !modelInput.value.trim()) {
             modelInput.value = String(models[0]);
@@ -629,6 +663,9 @@ class AiAssistantPlugin extends PluginAPI {
       }
       if (meta.requiresBaseUrl && !baseUrl) {
         return { error: `${meta.label} needs a base URL.` };
+      }
+      if (meta.localBuiltin && (!model || !/\.gguf$/i.test(model))) {
+        return { error: `${meta.label} needs a local .gguf model file path.` };
       }
       if (baseUrl && !/^https?:\/\//i.test(baseUrl)) {
         return { error: 'Base URL must start with http:// or https://.' };
@@ -695,6 +732,7 @@ class AiAssistantPlugin extends PluginAPI {
         fields.forEach((field) => {
           field.disabled = false;
         });
+        updateProviderFields();
         toolButtons.forEach((btn) => {
           btn.disabled = false;
         });
@@ -702,6 +740,35 @@ class AiAssistantPlugin extends PluginAPI {
         providerSelect.focus();
       });
 
+    localModelsBtn.addEventListener('click', () => {
+      try {
+        const { showLocalModelsDialog } = require('../../../renderer/local-models-dialog');
+        showLocalModelsDialog({
+          invoke: (channel, payload) => this.context.ipc.invoke(channel, payload),
+          onUse: (selection) => {
+            if (!selection || typeof selection !== 'object') return;
+            const nextProvider =
+              typeof selection.provider === 'string' && PROVIDER_META[selection.provider]
+                ? selection.provider
+                : providerSelect.value;
+            if (nextProvider && PROVIDER_META[nextProvider]) {
+              providerSelect.value = nextProvider;
+              activeProvider = nextProvider;
+            }
+            modelInput.value = typeof selection.model === 'string' ? selection.model : '';
+            baseUrlInput.value = typeof selection.baseUrl === 'string' ? selection.baseUrl : '';
+            if (selection.provider === 'local-gguf') apiKeyInput.value = '';
+            updateProviderFields();
+            clearError();
+            setStatus('Selection applied — click Save to use it.');
+          },
+        });
+      } catch (error) {
+        showError(
+          `Local models dialog failed: ${error && error.message ? error.message : 'unknown error'}`
+        );
+      }
+    });
     testBtn.addEventListener('click', () => discoverModels({ testOnly: true }));
     loadModelsBtn.addEventListener('click', () => discoverModels({ testOnly: false }));
     cancelBtn.addEventListener('click', close);
@@ -737,6 +804,12 @@ class AiAssistantPlugin extends PluginAPI {
     });
 
     document.body.appendChild(overlay);
+  }
+
+  /** Public entry point used by Preferences → AI Assistant Settings… */
+  openSettings() {
+    this._refreshStatus();
+    this._openSettingsModal();
   }
 
   deactivate() {

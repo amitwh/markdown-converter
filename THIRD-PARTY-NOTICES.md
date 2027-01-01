@@ -68,8 +68,10 @@ Packaging, six, click, chardet (LGPL — dynamically loadable Python module).
 | jszip | 3.10.2 | (MIT OR GPL-3.0-or-later) |
 | katex | 0.19.1 | MIT |
 | lucide | 1.77.0 | ISC (bundled into the renderer icon set) |
+| mammoth | 1.13.1 | BSD-2-Clause (DOCX → HTML/text preview; MIT/BSD transitive deps) |
 | marked, marked-footnote, marked-highlight | 18.x / 1.4 / 2.2 | MIT |
 | mermaid | 12.3.0 | MIT |
+| node-llama-cpp | 3.22.5 | MIT (+ @node-llama-cpp/* prebuilt llama.cpp native libraries, MIT; Vulkan/Metal/CPU builds shipped, CUDA builds omitted to keep packages lean) |
 | pdfjs-dist | 6.5.438 | Apache-2.0 |
 | pizzip | 3.3.0 | (MIT OR GPL-3.0) |
 | sharp | 0.35.5 | Apache-2.0 (+ LGPL libvips binaries; see §2) |
@@ -85,7 +87,7 @@ code is reproduced in the bundled renderer scripts.)
 These are detected and used when the user installs them; no copy is
 distributed with this app, so no redistribution obligations arise:
 
-- **LibreOffice** (MPL-2.0) — enhanced Office-format conversion
+- **LibreOffice** (MPL-2.0) — optional best-fidelity Office-format conversion; DOCX/PPTX/XLSX/ODF preview, DOCX→PDF fallback, and ODP export work without it
 - **MiKTeX / TeX Live** (LPPL/GPL per component) — LaTeX PDF export
 - **ImageMagick** (Apache-2.0-style) — extra image formats in the universal converter
 - **PlantUML** (GPL-3.0) + a Java runtime — local diagram rendering

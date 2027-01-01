@@ -22,6 +22,7 @@ import {
 } from './model.js';
 import { graphToSvg, svgToDataUrl } from './exports.js';
 import { flowModelToMermaid, mermaidToFlowModel } from './mermaid.js';
+import { instantiateTemplate, listTemplates } from './templates.js';
 import drawioLib from '../flowchart/flowchart-drawio-import.js';
 
 const api = (window.electronAPI && window.electronAPI.flowchart) || {};
@@ -36,6 +37,7 @@ const multiSection = document.getElementById('insp-multi-section');
 const multiText = document.getElementById('insp-multi-text');
 const shortcutsOverlay = document.getElementById('fc-shortcuts-overlay');
 const shortcutsModal = document.getElementById('fc-shortcuts-modal');
+const templateSelect = document.getElementById('fc-template-select');
 
 const fields = {
   label: document.getElementById('insp-label'),
@@ -596,6 +598,57 @@ function wireConnector() {
   });
 }
 
+function buildTemplateSelect() {
+  if (!templateSelect) return;
+  templateSelect.replaceChildren();
+  const placeholder = document.createElement('option');
+  placeholder.value = '';
+  placeholder.textContent = 'Start from template…';
+  templateSelect.appendChild(placeholder);
+
+  const groups = new Map();
+  for (const meta of listTemplates()) {
+    let group = groups.get(meta.category);
+    if (!group) {
+      group = document.createElement('optgroup');
+      group.label = meta.category;
+      groups.set(meta.category, group);
+      templateSelect.appendChild(group);
+    }
+    const option = document.createElement('option');
+    option.value = meta.id;
+    option.textContent = meta.name;
+    option.title = meta.description;
+    group.appendChild(option);
+  }
+}
+
+function applyTemplate(templateId) {
+  const model = instantiateTemplate(templateId);
+  if (!model) {
+    setStatus('Template not found');
+    return false;
+  }
+  loadFlowModel(graph, model);
+  graph.clearSelection();
+  fitGraph();
+  refreshInspector();
+  updateUndoButtons();
+  setStatus(`Loaded template: ${model.name}`);
+  return true;
+}
+
+function wireTemplateSelect() {
+  if (!templateSelect) return;
+  templateSelect.addEventListener('change', () => {
+    const id = templateSelect.value;
+    if (!id) return;
+    applyTemplate(id);
+    // Reset to the placeholder so the same template can be re-applied.
+    templateSelect.value = '';
+  });
+}
+
 function wireToolbar() {
   document.querySelector('.fc-toolbar').addEventListener('click', (event) => {
     const button = event.target.closest('button[data-action]');
@@ -842,8 +895,10 @@ async function bootstrap() {
     mermaidToFlowModel,
   };
   buildPalette();
+  buildTemplateSelect();
   wireCanvasDrop();
   wireInspector();
+  wireTemplateSelect();
   wireToolbar();
   wireConnector();
   wireKeyboard();

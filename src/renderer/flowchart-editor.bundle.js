@@ -2817,20 +2817,20 @@
   // node_modules/@maxgraph/core/lib/esm/util/cloneUtils.js
   var clone = function _clone(obj, transients = null, shallow = false) {
     shallow = shallow != null ? shallow : false;
-    let clone2 = null;
+    let clone3 = null;
     if (obj != null && typeof obj.constructor === "function") {
-      clone2 = new obj.constructor();
+      clone3 = new obj.constructor();
       for (const i in obj) {
         if (i != ObjectIdentity_default.FIELD_NAME && (transients == null || !transients.includes(i))) {
           if (!shallow && typeof obj[i] === "object") {
-            clone2[i] = _clone(obj[i]);
+            clone3[i] = _clone(obj[i]);
           } else {
-            clone2[i] = obj[i];
+            clone3[i] = obj[i];
           }
         }
       }
     }
-    return clone2;
+    return clone3;
   };
 
   // node_modules/@maxgraph/core/lib/esm/view/cell/Cell.js
@@ -3786,30 +3786,30 @@
       this.unscaledHeight = state.unscaledHeight;
     }
     clone() {
-      const clone2 = new _CellState(this.view, this.cell, this.style);
+      const clone3 = new _CellState(this.view, this.cell, this.style);
       for (let i = 0; i < this.absolutePoints.length; i += 1) {
         const p = this.absolutePoints[i];
-        clone2.absolutePoints[i] = p ? p.clone() : null;
+        clone3.absolutePoints[i] = p ? p.clone() : null;
       }
       if (this.origin) {
-        clone2.origin = this.origin.clone();
+        clone3.origin = this.origin.clone();
       }
       if (this.absoluteOffset) {
-        clone2.absoluteOffset = this.absoluteOffset.clone();
+        clone3.absoluteOffset = this.absoluteOffset.clone();
       }
       if (this.boundingBox) {
-        clone2.boundingBox = this.boundingBox.clone();
+        clone3.boundingBox = this.boundingBox.clone();
       }
-      clone2.terminalDistance = this.terminalDistance;
-      clone2.segments = this.segments;
-      clone2.length = this.length;
-      clone2.x = this.x;
-      clone2.y = this.y;
-      clone2.width = this.width;
-      clone2.height = this.height;
-      clone2.unscaledWidth = this.unscaledWidth;
-      clone2.unscaledHeight = this.unscaledHeight;
-      return clone2;
+      clone3.terminalDistance = this.terminalDistance;
+      clone3.segments = this.segments;
+      clone3.length = this.length;
+      clone3.x = this.x;
+      clone3.y = this.y;
+      clone3.width = this.width;
+      clone3.height = this.height;
+      clone3.unscaledWidth = this.unscaledWidth;
+      clone3.unscaledHeight = this.unscaledHeight;
+      return clone3;
     }
     /**
      * Destroys the state and all associated resources.
@@ -6440,38 +6440,38 @@
   };
   var cloneCellImpl = (cell, mapping = {}, includeChildren = false) => {
     const identity = ObjectIdentity_default.get(cell);
-    let clone2 = mapping ? mapping[identity] : null;
-    if (clone2 == null) {
-      clone2 = cell.clone();
-      mapping[identity] = clone2;
+    let clone3 = mapping ? mapping[identity] : null;
+    if (clone3 == null) {
+      clone3 = cell.clone();
+      mapping[identity] = clone3;
       if (includeChildren) {
         const childCount = cell.getChildCount();
         for (let i = 0; i < childCount; i += 1) {
           const cloneChild = cloneCellImpl(cell.getChildAt(i), mapping, true);
-          clone2.insert(cloneChild);
+          clone3.insert(cloneChild);
         }
       }
     }
-    return clone2;
+    return clone3;
   };
-  var restoreClone = (clone2, cell, mapping) => {
+  var restoreClone = (clone3, cell, mapping) => {
     const source = cell.getTerminal(true);
     if (source != null) {
       const tmp = mapping[ObjectIdentity_default.get(source)];
       if (tmp != null) {
-        tmp.insertEdge(clone2, true);
+        tmp.insertEdge(clone3, true);
       }
     }
     const target = cell.getTerminal(false);
     if (target != null) {
       const tmp = mapping[ObjectIdentity_default.get(target)];
       if (tmp != null) {
-        tmp.insertEdge(clone2, false);
+        tmp.insertEdge(clone3, false);
       }
     }
-    const childCount = clone2.getChildCount();
+    const childCount = clone3.getChildCount();
     for (let i = 0; i < childCount; i += 1) {
-      restoreClone(clone2.getChildAt(i), cell.getChildAt(i), mapping);
+      restoreClone(clone3.getChildAt(i), cell.getChildAt(i), mapping);
     }
   };
 
@@ -6712,11 +6712,11 @@
         clones = cloneCells(cells, true, mapping);
         for (let i = 0; i < cells.length; i += 1) {
           const cell = cells[i];
-          const clone2 = clones[i];
-          if (!allowInvalidEdges && clone2.isEdge() && this.getEdgeValidationError(clone2, clone2.getTerminal(true), clone2.getTerminal(false)) !== null) {
+          const clone3 = clones[i];
+          if (!allowInvalidEdges && clone3.isEdge() && this.getEdgeValidationError(clone3, clone3.getTerminal(true), clone3.getTerminal(false)) !== null) {
           } else {
-            out.push(clone2);
-            const g = clone2.getGeometry();
+            out.push(clone3);
+            const g = clone3.getGeometry();
             if (g) {
               const state = this.getView().getState(cell);
               const parent = cell.getParent();
@@ -6724,7 +6724,7 @@
               if (state && pstate) {
                 const dx = keepPosition ? 0 : pstate.origin.x;
                 const dy = keepPosition ? 0 : pstate.origin.y;
-                if (clone2.isEdge()) {
+                if (clone3.isEdge()) {
                   const pts = state.absolutePoints;
                   let src = cell.getTerminal(true);
                   while (src && !dict.get(src)) {
@@ -7191,8 +7191,8 @@
     importCells(cells, dx, dy, target = null, evt = null, mapping = {}) {
       return this.moveCells(cells, dx, dy, true, target, evt, mapping);
     },
-    moveCells(cells, dx = 0, dy = 0, clone2 = false, target = null, evt = null, mapping = {}) {
-      if (dx !== 0 || dy !== 0 || clone2 || target) {
+    moveCells(cells, dx = 0, dy = 0, clone3 = false, target = null, evt = null, mapping = {}) {
+      if (dx !== 0 || dy !== 0 || clone3 || target) {
         cells = getTopmostCells(cells);
         const origCells = cells;
         this.batchUpdate(() => {
@@ -7218,7 +7218,7 @@
             }
           }
           cells = checked;
-          if (clone2) {
+          if (clone3) {
             cells = this.cloneCells(cells, this.isCloneInvalidEdges(), mapping);
             if (!target) {
               target = this.getDefaultParent();
@@ -7228,12 +7228,12 @@
           if (target) {
             this.setAllowNegativeCoordinates(true);
           }
-          this.cellsMoved(cells, dx, dy, !clone2 && this.isDisconnectOnMove() && this.isAllowDanglingEdges(), !target, this.isExtendParentsOnMove() && !target);
+          this.cellsMoved(cells, dx, dy, !clone3 && this.isDisconnectOnMove() && this.isAllowDanglingEdges(), !target, this.isExtendParentsOnMove() && !target);
           this.setAllowNegativeCoordinates(previous);
           if (target) {
             const index = target.getChildCount();
             this.cellsAdded(cells, target, index, null, null, true);
-            if (clone2) {
+            if (clone3) {
               cells.forEach((cell, i) => {
                 const geo = cell.getGeometry();
                 const parent = origCells[i].getParent();
@@ -7247,7 +7247,7 @@
             cells,
             dx,
             dy,
-            clone: clone2,
+            clone: clone3,
             target,
             event: evt
           }));
@@ -12395,7 +12395,7 @@
     isValidDropTarget(cell, cells, evt) {
       return cell && (this.isSplitEnabled() && this.isSplitTarget(cell, cells, evt) || !cell.isEdge() && (this.isSwimlane(cell) || cell.getChildCount() > 0 && !cell.isCollapsed()));
     },
-    getDropTarget(cells, evt, cell = null, clone2 = false) {
+    getDropTarget(cells, evt, cell = null, clone3 = false) {
       if (!this.isSwimlaneNesting()) {
         for (const cell2 of cells) {
           if (this.isSwimlane(cell2)) {
@@ -12422,7 +12422,7 @@
         cell = cell.getParent();
       }
       let parentCell = cell;
-      if (!clone2) {
+      if (!clone3) {
         while (parentCell && !cells.includes(parentCell)) {
           parentCell = parentCell.getParent();
         }
@@ -14318,11 +14318,11 @@
             const id = cell.getId();
             let target = id != null && (!cell.isEdge() || !cloneAllEdges) ? this.getCell(id) : null;
             if (target == null) {
-              const clone2 = cell.clone();
-              clone2.setId(id);
-              clone2.setTerminal(cell.getTerminal(true), true);
-              clone2.setTerminal(cell.getTerminal(false), false);
-              target = to.insert(clone2);
+              const clone3 = cell.clone();
+              clone3.setId(id);
+              clone3.setTerminal(cell.getTerminal(true), true);
+              clone3.setTerminal(cell.getTerminal(false), false);
+              target = to.insert(clone3);
               this.cellAdded(target);
             }
             mapping[CellPath_default.create(cell)] = target;
@@ -21613,11 +21613,11 @@
             this.marker.reset();
           }
           if (this.currentPoint) {
-            const clone2 = this.clonePreviewState(this.currentPoint, terminalState != null ? terminalState.cell : null);
-            this.updatePreviewState(clone2, this.currentPoint, terminalState, me, this.outline);
+            const clone3 = this.clonePreviewState(this.currentPoint, terminalState != null ? terminalState.cell : null);
+            this.updatePreviewState(clone3, this.currentPoint, terminalState, me, this.outline);
             const color = this.error == null ? this.marker.validColor : this.marker.invalidColor;
             this.setPreviewColor(color);
-            this.abspoints = clone2.absolutePoints;
+            this.abspoints = clone3.absolutePoints;
             this.active = true;
             this.updateHint(me, this.currentPoint);
           }
@@ -21640,7 +21640,7 @@
         const { index } = this;
         this.index = null;
         if (me.getX() !== this.startX || me.getY() !== this.startY) {
-          const clone2 = !this.graph.isIgnoreTerminalEvent(me.getEvent()) && this.graph.isCloneEvent(me.getEvent()) && this.cloneEnabled && this.graph.isCellsCloneable();
+          const clone3 = !this.graph.isIgnoreTerminalEvent(me.getEvent()) && this.graph.isCloneEvent(me.getEvent()) && this.cloneEnabled && this.graph.isCellsCloneable();
           if (this.error != null) {
             if (this.error.length > 0) {
               this.graph.validationAlert(this.error);
@@ -21674,7 +21674,7 @@
               const parent = edge.getParent();
               model.beginUpdate();
               try {
-                if (clone2) {
+                if (clone3) {
                   let geo = edge.getGeometry();
                   const cloned = this.graph.cloneCell(edge);
                   model.add(parent, cloned, parent.getChildCount());
@@ -21686,7 +21686,7 @@
                   this.graph.connectCell(cloned, other, !this.isSource);
                   edge = cloned;
                 }
-                edge = this.connect(edge, terminal, this.isSource, clone2, me);
+                edge = this.connect(edge, terminal, this.isSource, clone3, me);
               } finally {
                 model.endUpdate();
               }
@@ -21702,10 +21702,10 @@
               }
               pt.x -= this.graph.getPanDx() / this.graph.view.scale;
               pt.y -= this.graph.getPanDy() / this.graph.view.scale;
-              edge = this.changeTerminalPoint(edge, pt, this.isSource, clone2);
+              edge = this.changeTerminalPoint(edge, pt, this.isSource, clone3);
             }
           } else if (this.active) {
-            edge = this.changePoints(edge, this.points, clone2);
+            edge = this.changePoints(edge, this.points, clone3);
           } else {
             this.graph.getView().invalidate(this.state.cell);
             this.graph.getView().validate(this.state.cell);
@@ -21839,10 +21839,10 @@
     /**
      * Changes the terminal point of the given edge.
      */
-    changeTerminalPoint(edge, point, isSource, clone2) {
+    changeTerminalPoint(edge, point, isSource, clone3) {
       const model = this.graph.getDataModel();
       model.batchUpdate(() => {
-        if (clone2) {
+        if (clone3) {
           const parent = edge.getParent();
           const terminal = edge.getTerminal(!isSource);
           edge = this.graph.cloneCell(edge);
@@ -21862,10 +21862,10 @@
     /**
      * Changes the control points of the given edge in the graph model.
      */
-    changePoints(edge, points, clone2) {
+    changePoints(edge, points, clone3) {
       const model = this.graph.getDataModel();
       model.batchUpdate(() => {
-        if (clone2) {
+        if (clone3) {
           const parent = edge.getParent();
           const source = edge.getTerminal(true);
           const target = edge.getTerminal(false);
@@ -25697,8 +25697,8 @@
         source = source.getParent();
         geo = source.getGeometry();
       }
-      const clone2 = this.graph.cloneCell(source);
-      geo = clone2.getGeometry();
+      const clone3 = this.graph.cloneCell(source);
+      geo = clone3.getGeometry();
       if (geo && this.currentPoint) {
         const t = this.graph.view.translate;
         const s = this.graph.view.scale;
@@ -25720,7 +25720,7 @@
           }
         }
       }
-      return clone2;
+      return clone3;
     }
     /**
      * Returns the tolerance for aligning new targets to sources. This returns the grid size / 2.
@@ -25909,7 +25909,7 @@
     /**
      * Moves the <bounds> by the given {@link Point} and returnt the snapped point.
      */
-    move(bounds = null, delta, gridEnabled = false, clone2 = false) {
+    move(bounds = null, delta, gridEnabled = false, clone3 = false) {
       if ((this.horizontal || this.vertical) && bounds) {
         const { scale } = this.graph.getView();
         const tt = this.getGuideTolerance(gridEnabled) * scale;
@@ -26210,9 +26210,9 @@
       this.graph.addListener(InternalEvent_default.REFRESH, this.refreshHandler);
       this.keyHandler = (e) => {
         if (this.graph.container != null && this.graph.container.style.visibility !== "hidden" && this.first != null && !this.suspended) {
-          const clone2 = this.graph.isCloneEvent(e) && this.graph.isCellsCloneable() && this.isCloneEnabled();
-          if (clone2 !== this.cloning) {
-            this.cloning = clone2;
+          const clone3 = this.graph.isCloneEvent(e) && this.graph.isCellsCloneable() && this.isCloneEnabled();
+          if (clone3 !== this.cloning) {
+            this.cloning = clone3;
             this.checkPreview();
             this.updatePreview();
           }
@@ -26656,18 +26656,18 @@
           if (!this.highlight) {
             this.highlight = new CellHighlight_default(this.graph, DROP_TARGET_COLOR, 3);
           }
-          const clone2 = graph2.isCloneEvent(me.getEvent()) && graph2.isCellsCloneable() && this.isCloneEnabled();
+          const clone3 = graph2.isCloneEvent(me.getEvent()) && graph2.isCellsCloneable() && this.isCloneEnabled();
           const gridEnabled = graph2.isGridEnabledEvent(me.getEvent());
           const cell = me.getCell();
           let hideGuide = true;
           let target = null;
-          this.cloning = clone2;
+          this.cloning = clone3;
           if (graph2.isDropEnabled() && this.highlightEnabled && this.cells) {
-            target = graph2.getDropTarget(this.cells, me.getEvent(), cell, clone2);
+            target = graph2.getDropTarget(this.cells, me.getEvent(), cell, clone3);
           }
           let state = target ? graph2.getView().getState(target) : null;
           let highlight = false;
-          if (state && (clone2 || target && this.isValidDropTarget(target, me))) {
+          if (state && (clone3 || target && this.isValidDropTarget(target, me))) {
             if (this.target !== target) {
               this.target = target;
               this.setHighlightColor(DROP_TARGET_COLOR);
@@ -26691,7 +26691,7 @@
             this.highlight.hide();
           }
           if (this.guide && this.useGuidesForEvent(me)) {
-            delta = this.guide.move(this.bounds, delta, gridEnabled, clone2);
+            delta = this.guide.move(this.bounds, delta, gridEnabled, clone3);
             hideGuide = false;
           } else {
             delta = this.graph.snapDelta(delta, this.bounds, !gridEnabled, false, false);
@@ -26981,7 +26981,7 @@
             const connectionHandler = graph2.getPlugin("ConnectionHandler");
             connectionHandler?.connect(this.cell, cell, me.getEvent());
           } else {
-            const clone2 = graph2.isCloneEvent(me.getEvent()) && graph2.isCellsCloneable() && this.isCloneEnabled();
+            const clone3 = graph2.isCloneEvent(me.getEvent()) && graph2.isCellsCloneable() && this.isCloneEnabled();
             const { scale } = graph2.getView();
             const dx = this.roundLength(this.currentDx / scale);
             const dy = this.roundLength(this.currentDy / scale);
@@ -26989,7 +26989,7 @@
             if (target && graph2.isSplitEnabled() && this.cells && graph2.isSplitTarget(target, this.cells, me.getEvent())) {
               graph2.splitEdge(target, this.cells, null, dx, dy, me.getGraphX(), me.getGraphY());
             } else if (this.cells) {
-              this.moveCells(this.cells, dx, dy, clone2, this.target, me.getEvent());
+              this.moveCells(this.cells, dx, dy, clone3, this.target, me.getEvent());
             }
           }
         } else if (this.isSelectEnabled() && this.delayedSelection && this.cell != null) {
@@ -27050,20 +27050,20 @@
     /**
      * Moves the given cells by the specified amount.
      */
-    moveCells(cells, dx, dy, clone2, target, evt) {
+    moveCells(cells, dx, dy, clone3, target, evt) {
       if (!this.cell)
         return;
-      if (clone2) {
+      if (clone3) {
         cells = this.graph.getCloneableCells(cells);
       }
       const parent = this.cell.getParent();
       if (!target && parent && this.isRemoveCellsFromParent() && this.shouldRemoveCellsFromParent(parent, cells, evt)) {
         target = this.graph.getDefaultParent();
       }
-      clone2 = !!clone2 && !this.graph.isCellLocked(target || this.graph.getDefaultParent());
+      clone3 = !!clone3 && !this.graph.isCellLocked(target || this.graph.getDefaultParent());
       this.graph.batchUpdate(() => {
         const parents = [];
-        if (!clone2 && target && this.removeEmptyParents) {
+        if (!clone3 && target && this.removeEmptyParents) {
           const seenCells = /* @__PURE__ */ new Map();
           for (const cell of cells) {
             seenCells.set(cell, true);
@@ -27076,11 +27076,11 @@
             }
           }
         }
-        cells = this.graph.moveCells(cells, dx, dy, clone2, target, evt);
+        cells = this.graph.moveCells(cells, dx, dy, clone3, target, evt);
         const parentsToRemove = parents.filter((aParent) => this.shouldRemoveParent(aParent));
         this.graph.removeCells(parentsToRemove, false);
       });
-      if (clone2) {
+      if (clone3) {
         this.graph.setSelectionCells(cells);
       }
       if (this.isSelectEnabled() && this.scrollOnMove) {
@@ -28591,6 +28591,872 @@
     return fromMermaid(source);
   }
 
+  // src/flowchart-editor/templates.js
+  var VALID_SHAPE_IDS = new Set(SHAPES.map((shape) => shape.id));
+  var START_FILL = "#fdece7";
+  var DECISION_FILL = "#fff7ed";
+  var STORE_FILL = "#f1f5f9";
+  var FLOWCHART_TEMPLATES = [
+    {
+      id: "process-flow",
+      name: "Process Flow",
+      description: "Start, review steps, an approval branch and a rework loop.",
+      category: "Process",
+      nodes: [
+        {
+          id: "pf-start",
+          shapeId: "startEnd",
+          kind: "terminator",
+          label: "Start",
+          x: 340,
+          y: 40,
+          width: 120,
+          height: 56,
+          fillColor: START_FILL
+        },
+        {
+          id: "pf-step-1",
+          shapeId: "process",
+          kind: "process",
+          label: "Receive request",
+          x: 320,
+          y: 140,
+          width: 160,
+          height: 64
+        },
+        {
+          id: "pf-step-2",
+          shapeId: "process",
+          kind: "process",
+          label: "Review details",
+          x: 320,
+          y: 260,
+          width: 160,
+          height: 64
+        },
+        {
+          id: "pf-decision",
+          shapeId: "decision",
+          kind: "decision",
+          label: "Approved?",
+          x: 320,
+          y: 380,
+          width: 160,
+          height: 90,
+          fillColor: DECISION_FILL
+        },
+        {
+          id: "pf-end",
+          shapeId: "startEnd",
+          kind: "terminator",
+          label: "End",
+          x: 580,
+          y: 400,
+          width: 120,
+          height: 56,
+          fillColor: START_FILL
+        },
+        {
+          id: "pf-revise",
+          shapeId: "process",
+          kind: "process",
+          label: "Request changes",
+          x: 100,
+          y: 400,
+          width: 160,
+          height: 64
+        }
+      ],
+      edges: [
+        {
+          id: "pf-e1",
+          fromNodeId: "pf-start",
+          toNodeId: "pf-step-1",
+          kind: "solid",
+          edgeStyle: "orthogonalEdgeStyle",
+          endArrow: "block"
+        },
+        {
+          id: "pf-e2",
+          fromNodeId: "pf-step-1",
+          toNodeId: "pf-step-2",
+          kind: "solid",
+          edgeStyle: "orthogonalEdgeStyle",
+          endArrow: "block"
+        },
+        {
+          id: "pf-e3",
+          fromNodeId: "pf-step-2",
+          toNodeId: "pf-decision",
+          kind: "solid",
+          edgeStyle: "orthogonalEdgeStyle",
+          endArrow: "block"
+        },
+        {
+          id: "pf-e4",
+          fromNodeId: "pf-decision",
+          toNodeId: "pf-end",
+          kind: "solid",
+          edgeStyle: "orthogonalEdgeStyle",
+          endArrow: "block",
+          label: "yes"
+        },
+        {
+          id: "pf-e5",
+          fromNodeId: "pf-decision",
+          toNodeId: "pf-revise",
+          kind: "solid",
+          edgeStyle: "orthogonalEdgeStyle",
+          endArrow: "block",
+          label: "no"
+        },
+        {
+          id: "pf-e6",
+          fromNodeId: "pf-revise",
+          toNodeId: "pf-step-2",
+          kind: "dotted",
+          edgeStyle: "orthogonalEdgeStyle",
+          endArrow: "block",
+          label: "resubmit"
+        }
+      ]
+    },
+    {
+      id: "decision-tree",
+      name: "Decision Tree",
+      description: "Question-and-branch tree ending in clear outcomes.",
+      category: "Decisions",
+      nodes: [
+        {
+          id: "dt-root",
+          shapeId: "decision",
+          kind: "decision",
+          label: "Request valid?",
+          x: 520,
+          y: 40,
+          width: 160,
+          height: 90,
+          fillColor: DECISION_FILL
+        },
+        {
+          id: "dt-budget",
+          shapeId: "decision",
+          kind: "decision",
+          label: "Within budget?",
+          x: 280,
+          y: 200,
+          width: 160,
+          height: 90,
+          fillColor: DECISION_FILL
+        },
+        {
+          id: "dt-urgent",
+          shapeId: "decision",
+          kind: "decision",
+          label: "Urgent issue?",
+          x: 760,
+          y: 200,
+          width: 160,
+          height: 90,
+          fillColor: DECISION_FILL
+        },
+        {
+          id: "dt-approve",
+          shapeId: "startEnd",
+          kind: "terminator",
+          label: "Approve",
+          x: 160,
+          y: 400,
+          width: 120,
+          height: 56,
+          fillColor: START_FILL
+        },
+        {
+          id: "dt-escalate",
+          shapeId: "startEnd",
+          kind: "terminator",
+          label: "Escalate",
+          x: 440,
+          y: 400,
+          width: 120,
+          height: 56,
+          fillColor: START_FILL
+        },
+        {
+          id: "dt-fast-track",
+          shapeId: "startEnd",
+          kind: "terminator",
+          label: "Fast-track",
+          x: 640,
+          y: 400,
+          width: 120,
+          height: 56,
+          fillColor: START_FILL
+        },
+        {
+          id: "dt-reject",
+          shapeId: "startEnd",
+          kind: "terminator",
+          label: "Reject",
+          x: 920,
+          y: 400,
+          width: 120,
+          height: 56,
+          fillColor: START_FILL
+        }
+      ],
+      edges: [
+        {
+          id: "dt-e1",
+          fromNodeId: "dt-root",
+          toNodeId: "dt-budget",
+          kind: "solid",
+          edgeStyle: "orthogonalEdgeStyle",
+          endArrow: "block",
+          label: "yes"
+        },
+        {
+          id: "dt-e2",
+          fromNodeId: "dt-root",
+          toNodeId: "dt-urgent",
+          kind: "solid",
+          edgeStyle: "orthogonalEdgeStyle",
+          endArrow: "block",
+          label: "no"
+        },
+        {
+          id: "dt-e3",
+          fromNodeId: "dt-budget",
+          toNodeId: "dt-approve",
+          kind: "solid",
+          edgeStyle: "orthogonalEdgeStyle",
+          endArrow: "block",
+          label: "yes"
+        },
+        {
+          id: "dt-e4",
+          fromNodeId: "dt-budget",
+          toNodeId: "dt-escalate",
+          kind: "solid",
+          edgeStyle: "orthogonalEdgeStyle",
+          endArrow: "block",
+          label: "no"
+        },
+        {
+          id: "dt-e5",
+          fromNodeId: "dt-urgent",
+          toNodeId: "dt-fast-track",
+          kind: "solid",
+          edgeStyle: "orthogonalEdgeStyle",
+          endArrow: "block",
+          label: "yes"
+        },
+        {
+          id: "dt-e6",
+          fromNodeId: "dt-urgent",
+          toNodeId: "dt-reject",
+          kind: "solid",
+          edgeStyle: "orthogonalEdgeStyle",
+          endArrow: "block",
+          label: "no"
+        }
+      ]
+    },
+    {
+      id: "org-chart",
+      name: "Org Chart",
+      description: "Three-level reporting structure for a leadership team.",
+      category: "Organization",
+      nodes: [
+        {
+          id: "org-ceo",
+          shapeId: "process",
+          kind: "process",
+          label: "CEO",
+          x: 480,
+          y: 40,
+          width: 160,
+          height: 64
+        },
+        {
+          id: "org-cto",
+          shapeId: "process",
+          kind: "process",
+          label: "CTO",
+          x: 120,
+          y: 180,
+          width: 160,
+          height: 64
+        },
+        {
+          id: "org-cfo",
+          shapeId: "process",
+          kind: "process",
+          label: "CFO",
+          x: 480,
+          y: 180,
+          width: 160,
+          height: 64
+        },
+        {
+          id: "org-coo",
+          shapeId: "process",
+          kind: "process",
+          label: "COO",
+          x: 840,
+          y: 180,
+          width: 160,
+          height: 64
+        },
+        {
+          id: "org-engineering",
+          shapeId: "process",
+          kind: "process",
+          label: "Engineering",
+          x: 40,
+          y: 320,
+          width: 140,
+          height: 64
+        },
+        {
+          id: "org-product",
+          shapeId: "process",
+          kind: "process",
+          label: "Product",
+          x: 220,
+          y: 320,
+          width: 140,
+          height: 64
+        },
+        {
+          id: "org-finance",
+          shapeId: "process",
+          kind: "process",
+          label: "Finance",
+          x: 400,
+          y: 320,
+          width: 140,
+          height: 64
+        },
+        {
+          id: "org-accounting",
+          shapeId: "process",
+          kind: "process",
+          label: "Accounting",
+          x: 580,
+          y: 320,
+          width: 140,
+          height: 64
+        },
+        {
+          id: "org-operations",
+          shapeId: "process",
+          kind: "process",
+          label: "Operations",
+          x: 760,
+          y: 320,
+          width: 140,
+          height: 64
+        },
+        {
+          id: "org-sales",
+          shapeId: "process",
+          kind: "process",
+          label: "Sales",
+          x: 940,
+          y: 320,
+          width: 140,
+          height: 64
+        }
+      ],
+      edges: [
+        { id: "org-e1", fromNodeId: "org-ceo", toNodeId: "org-cto" },
+        { id: "org-e2", fromNodeId: "org-ceo", toNodeId: "org-cfo" },
+        { id: "org-e3", fromNodeId: "org-ceo", toNodeId: "org-coo" },
+        { id: "org-e4", fromNodeId: "org-cto", toNodeId: "org-engineering" },
+        { id: "org-e5", fromNodeId: "org-cto", toNodeId: "org-product" },
+        { id: "org-e6", fromNodeId: "org-cfo", toNodeId: "org-finance" },
+        { id: "org-e7", fromNodeId: "org-cfo", toNodeId: "org-accounting" },
+        { id: "org-e8", fromNodeId: "org-coo", toNodeId: "org-operations" },
+        { id: "org-e9", fromNodeId: "org-coo", toNodeId: "org-sales" }
+      ].map((edge) => ({
+        ...edge,
+        kind: "solid",
+        edgeStyle: "orthogonalEdgeStyle",
+        endArrow: "none"
+      }))
+    },
+    {
+      id: "system-architecture",
+      name: "System Architecture",
+      description: "Client through gateway and services to database and cache.",
+      category: "Architecture",
+      nodes: [
+        {
+          id: "sa-client",
+          shapeId: "process",
+          kind: "process",
+          label: "Web Client",
+          x: 340,
+          y: 40,
+          width: 160,
+          height: 64,
+          fillColor: START_FILL
+        },
+        {
+          id: "sa-gateway",
+          shapeId: "process",
+          kind: "process",
+          label: "API Gateway",
+          x: 340,
+          y: 160,
+          width: 160,
+          height: 64
+        },
+        {
+          id: "sa-auth",
+          shapeId: "process",
+          kind: "process",
+          label: "Auth Service",
+          x: 100,
+          y: 280,
+          width: 160,
+          height: 64
+        },
+        {
+          id: "sa-server",
+          shapeId: "process",
+          kind: "process",
+          label: "Application Server",
+          x: 340,
+          y: 280,
+          width: 160,
+          height: 64
+        },
+        {
+          id: "sa-worker",
+          shapeId: "process",
+          kind: "process",
+          label: "Background Worker",
+          x: 580,
+          y: 280,
+          width: 160,
+          height: 64
+        },
+        {
+          id: "sa-db",
+          shapeId: "database",
+          kind: "process",
+          label: "PostgreSQL",
+          x: 360,
+          y: 440,
+          width: 120,
+          height: 72,
+          fillColor: STORE_FILL
+        },
+        {
+          id: "sa-cache",
+          shapeId: "database",
+          kind: "process",
+          label: "Redis Cache",
+          x: 600,
+          y: 440,
+          width: 120,
+          height: 72,
+          fillColor: STORE_FILL
+        }
+      ],
+      edges: [
+        {
+          id: "sa-e1",
+          fromNodeId: "sa-client",
+          toNodeId: "sa-gateway",
+          kind: "solid",
+          edgeStyle: "orthogonalEdgeStyle",
+          endArrow: "block",
+          label: "HTTPS"
+        },
+        {
+          id: "sa-e2",
+          fromNodeId: "sa-gateway",
+          toNodeId: "sa-auth",
+          kind: "solid",
+          edgeStyle: "orthogonalEdgeStyle",
+          endArrow: "block",
+          label: "verify"
+        },
+        {
+          id: "sa-e3",
+          fromNodeId: "sa-gateway",
+          toNodeId: "sa-server",
+          kind: "solid",
+          edgeStyle: "orthogonalEdgeStyle",
+          endArrow: "block",
+          label: "proxy"
+        },
+        {
+          id: "sa-e4",
+          fromNodeId: "sa-server",
+          toNodeId: "sa-db",
+          kind: "solid",
+          edgeStyle: "orthogonalEdgeStyle",
+          endArrow: "block",
+          label: "read / write"
+        },
+        {
+          id: "sa-e5",
+          fromNodeId: "sa-server",
+          toNodeId: "sa-cache",
+          kind: "dotted",
+          edgeStyle: "orthogonalEdgeStyle",
+          endArrow: "block",
+          label: "cache"
+        },
+        {
+          id: "sa-e6",
+          fromNodeId: "sa-server",
+          toNodeId: "sa-worker",
+          kind: "solid",
+          edgeStyle: "orthogonalEdgeStyle",
+          endArrow: "block",
+          label: "enqueue"
+        },
+        {
+          id: "sa-e7",
+          fromNodeId: "sa-worker",
+          toNodeId: "sa-cache",
+          kind: "solid",
+          edgeStyle: "orthogonalEdgeStyle",
+          endArrow: "block",
+          label: "refresh"
+        }
+      ]
+    },
+    {
+      id: "approval-workflow",
+      name: "Approval Workflow",
+      description: "Submit, review, branch, notify and archive with a rework loop.",
+      category: "Workflow",
+      nodes: [
+        {
+          id: "aw-submit",
+          shapeId: "startEnd",
+          kind: "terminator",
+          label: "Request submitted",
+          x: 340,
+          y: 40,
+          width: 120,
+          height: 56,
+          fillColor: START_FILL
+        },
+        {
+          id: "aw-review",
+          shapeId: "process",
+          kind: "process",
+          label: "Manager review",
+          x: 320,
+          y: 140,
+          width: 160,
+          height: 64
+        },
+        {
+          id: "aw-decision",
+          shapeId: "decision",
+          kind: "decision",
+          label: "Approved?",
+          x: 320,
+          y: 260,
+          width: 160,
+          height: 90,
+          fillColor: DECISION_FILL
+        },
+        {
+          id: "aw-changes",
+          shapeId: "process",
+          kind: "process",
+          label: "Apply changes",
+          x: 100,
+          y: 280,
+          width: 160,
+          height: 64
+        },
+        {
+          id: "aw-notify",
+          shapeId: "process",
+          kind: "process",
+          label: "Notify requester",
+          x: 600,
+          y: 280,
+          width: 160,
+          height: 64
+        },
+        {
+          id: "aw-archive",
+          shapeId: "process",
+          kind: "process",
+          label: "Archive record",
+          x: 320,
+          y: 420,
+          width: 160,
+          height: 64
+        },
+        {
+          id: "aw-end",
+          shapeId: "startEnd",
+          kind: "terminator",
+          label: "Closed",
+          x: 340,
+          y: 540,
+          width: 120,
+          height: 56,
+          fillColor: START_FILL
+        }
+      ],
+      edges: [
+        {
+          id: "aw-e1",
+          fromNodeId: "aw-submit",
+          toNodeId: "aw-review",
+          kind: "solid",
+          edgeStyle: "orthogonalEdgeStyle",
+          endArrow: "block"
+        },
+        {
+          id: "aw-e2",
+          fromNodeId: "aw-review",
+          toNodeId: "aw-decision",
+          kind: "solid",
+          edgeStyle: "orthogonalEdgeStyle",
+          endArrow: "block"
+        },
+        {
+          id: "aw-e3",
+          fromNodeId: "aw-decision",
+          toNodeId: "aw-changes",
+          kind: "solid",
+          edgeStyle: "orthogonalEdgeStyle",
+          endArrow: "block",
+          label: "no"
+        },
+        {
+          id: "aw-e4",
+          fromNodeId: "aw-changes",
+          toNodeId: "aw-review",
+          kind: "dotted",
+          edgeStyle: "orthogonalEdgeStyle",
+          endArrow: "block",
+          label: "resubmit"
+        },
+        {
+          id: "aw-e5",
+          fromNodeId: "aw-decision",
+          toNodeId: "aw-notify",
+          kind: "solid",
+          edgeStyle: "orthogonalEdgeStyle",
+          endArrow: "block",
+          label: "yes"
+        },
+        {
+          id: "aw-e6",
+          fromNodeId: "aw-notify",
+          toNodeId: "aw-archive",
+          kind: "solid",
+          edgeStyle: "orthogonalEdgeStyle",
+          endArrow: "block"
+        },
+        {
+          id: "aw-e7",
+          fromNodeId: "aw-archive",
+          toNodeId: "aw-end",
+          kind: "solid",
+          edgeStyle: "orthogonalEdgeStyle",
+          endArrow: "block"
+        }
+      ]
+    },
+    {
+      id: "data-pipeline",
+      name: "Data Pipeline",
+      description: "Ingest, transform, validate and load data with a retry branch.",
+      category: "Data",
+      nodes: [
+        {
+          id: "dp-input",
+          shapeId: "manualInput",
+          kind: "process",
+          label: "Raw data input",
+          x: 100,
+          y: 80,
+          width: 160,
+          height: 64
+        },
+        {
+          id: "dp-ingest",
+          shapeId: "process",
+          kind: "process",
+          label: "Ingest",
+          x: 320,
+          y: 80,
+          width: 160,
+          height: 64
+        },
+        {
+          id: "dp-transform",
+          shapeId: "subprocess",
+          kind: "subroutine",
+          label: "Transform & enrich",
+          x: 320,
+          y: 200,
+          width: 160,
+          height: 64
+        },
+        {
+          id: "dp-validate",
+          shapeId: "decision",
+          kind: "decision",
+          label: "Schema valid?",
+          x: 320,
+          y: 320,
+          width: 160,
+          height: 90,
+          fillColor: DECISION_FILL
+        },
+        {
+          id: "dp-quarantine",
+          shapeId: "document",
+          kind: "document",
+          label: "Quarantine report",
+          x: 100,
+          y: 340,
+          width: 160,
+          height: 72
+        },
+        {
+          id: "dp-load",
+          shapeId: "database",
+          kind: "process",
+          label: "Data warehouse",
+          x: 340,
+          y: 480,
+          width: 120,
+          height: 72,
+          fillColor: STORE_FILL
+        },
+        {
+          id: "dp-done",
+          shapeId: "startEnd",
+          kind: "terminator",
+          label: "Complete",
+          x: 340,
+          y: 620,
+          width: 120,
+          height: 56,
+          fillColor: START_FILL
+        }
+      ],
+      edges: [
+        {
+          id: "dp-e1",
+          fromNodeId: "dp-input",
+          toNodeId: "dp-ingest",
+          kind: "solid",
+          edgeStyle: "orthogonalEdgeStyle",
+          endArrow: "block"
+        },
+        {
+          id: "dp-e2",
+          fromNodeId: "dp-ingest",
+          toNodeId: "dp-transform",
+          kind: "solid",
+          edgeStyle: "orthogonalEdgeStyle",
+          endArrow: "block"
+        },
+        {
+          id: "dp-e3",
+          fromNodeId: "dp-transform",
+          toNodeId: "dp-validate",
+          kind: "solid",
+          edgeStyle: "orthogonalEdgeStyle",
+          endArrow: "block"
+        },
+        {
+          id: "dp-e4",
+          fromNodeId: "dp-validate",
+          toNodeId: "dp-load",
+          kind: "solid",
+          edgeStyle: "orthogonalEdgeStyle",
+          endArrow: "block",
+          label: "yes"
+        },
+        {
+          id: "dp-e5",
+          fromNodeId: "dp-validate",
+          toNodeId: "dp-quarantine",
+          kind: "solid",
+          edgeStyle: "orthogonalEdgeStyle",
+          endArrow: "block",
+          label: "no"
+        },
+        {
+          id: "dp-e6",
+          fromNodeId: "dp-quarantine",
+          toNodeId: "dp-transform",
+          kind: "dotted",
+          edgeStyle: "orthogonalEdgeStyle",
+          endArrow: "block",
+          label: "retry"
+        },
+        {
+          id: "dp-e7",
+          fromNodeId: "dp-load",
+          toNodeId: "dp-done",
+          kind: "solid",
+          edgeStyle: "orthogonalEdgeStyle",
+          endArrow: "block"
+        }
+      ]
+    },
+    {
+      id: "blank",
+      name: "Blank Diagram",
+      description: "Empty canvas for a new diagram.",
+      category: "Blank",
+      nodes: [],
+      edges: []
+    }
+  ];
+  var BY_ID2 = new Map(FLOWCHART_TEMPLATES.map((template) => [template.id, template]));
+  function clone2(value) {
+    return JSON.parse(JSON.stringify(value));
+  }
+  function templateMetadata(template) {
+    return {
+      id: template.id,
+      name: template.name,
+      description: template.description,
+      category: template.category,
+      nodeCount: template.nodes.length,
+      edgeCount: template.edges.length
+    };
+  }
+  function listTemplates() {
+    return FLOWCHART_TEMPLATES.map(templateMetadata);
+  }
+  function instantiateTemplate(id) {
+    const template = BY_ID2.get(id);
+    if (!template) return null;
+    const copy = clone2(template);
+    return {
+      version: 3,
+      id: copy.id,
+      name: copy.name,
+      description: copy.description,
+      category: copy.category,
+      nodes: copy.nodes,
+      edges: copy.edges
+    };
+  }
+
   // src/flowchart-editor/index.js
   var import_flowchart_drawio_import = __toESM(require_flowchart_drawio_import(), 1);
   var api = window.electronAPI && window.electronAPI.flowchart || {};
@@ -28605,6 +29471,7 @@
   var multiText = document.getElementById("insp-multi-text");
   var shortcutsOverlay = document.getElementById("fc-shortcuts-overlay");
   var shortcutsModal = document.getElementById("fc-shortcuts-modal");
+  var templateSelect = document.getElementById("fc-template-select");
   var fields = {
     label: document.getElementById("insp-label"),
     shape: document.getElementById("insp-shape"),
@@ -29102,6 +29969,52 @@
       updateUndoButtons();
     });
   }
+  function buildTemplateSelect() {
+    if (!templateSelect) return;
+    templateSelect.replaceChildren();
+    const placeholder = document.createElement("option");
+    placeholder.value = "";
+    placeholder.textContent = "Start from template\u2026";
+    templateSelect.appendChild(placeholder);
+    const groups = /* @__PURE__ */ new Map();
+    for (const meta of listTemplates()) {
+      let group = groups.get(meta.category);
+      if (!group) {
+        group = document.createElement("optgroup");
+        group.label = meta.category;
+        groups.set(meta.category, group);
+        templateSelect.appendChild(group);
+      }
+      const option = document.createElement("option");
+      option.value = meta.id;
+      option.textContent = meta.name;
+      option.title = meta.description;
+      group.appendChild(option);
+    }
+  }
+  function applyTemplate(templateId) {
+    const model = instantiateTemplate(templateId);
+    if (!model) {
+      setStatus("Template not found");
+      return false;
+    }
+    loadFlowModel(graph, model);
+    graph.clearSelection();
+    fitGraph();
+    refreshInspector();
+    updateUndoButtons();
+    setStatus(`Loaded template: ${model.name}`);
+    return true;
+  }
+  function wireTemplateSelect() {
+    if (!templateSelect) return;
+    templateSelect.addEventListener("change", () => {
+      const id = templateSelect.value;
+      if (!id) return;
+      applyTemplate(id);
+      templateSelect.value = "";
+    });
+  }
   function wireToolbar() {
     document.querySelector(".fc-toolbar").addEventListener("click", (event) => {
       const button = event.target.closest("button[data-action]");
@@ -29338,8 +30251,10 @@
       mermaidToFlowModel
     };
     buildPalette();
+    buildTemplateSelect();
     wireCanvasDrop();
     wireInspector();
+    wireTemplateSelect();
     wireToolbar();
     wireConnector();
     wireKeyboard();

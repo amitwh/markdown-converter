@@ -57,6 +57,21 @@ describe('AsciiArt.figlet-adapter', () => {
     );
   });
 
+  test('custom font options are a safe no-op when figlet lacks parseFont', () => {
+    expect(FigletAdapter.registerCustomFonts({ dir: '/does/not/exist' })).toEqual([]);
+    const out = FigletAdapter.generateFiglet(
+      'HELLO',
+      'Big',
+      {},
+      {
+        customFontsDir: '/does/not/exist',
+      }
+    );
+    expect(out).toBe('MOCKED_FIGLET_OUTPUT');
+    const figlet = require('figlet');
+    expect(figlet.textSync).toHaveBeenCalledWith('HELLO', { font: 'Big' });
+  });
+
   test('returns null when figlet module fails to load', () => {
     // simulate require failure by reloading after breaking the module cache
     jest.isolateModules(() => {

@@ -38,6 +38,9 @@ const PROVIDER_DEFAULTS = {
   lmstudio: { baseUrl: 'http://localhost:1234/v1', defaultModel: 'local-model' },
   'openai-compatible': { baseUrl: '', defaultModel: '' },
   'anthropic-compatible': { baseUrl: '', defaultModel: 'claude-sonnet-5-6' },
+  // Built-in local GGUF engine (node-llama-cpp). Requests are served by
+  // src/main/LocalLlama.js, never over HTTP; no API key or base URL is used.
+  'local-gguf': { baseUrl: '', defaultModel: '' },
 };
 
 /** Provider ids that speak the OpenAI chat-completions schema. */
@@ -85,7 +88,8 @@ function resolveSettings({
     provider !== 'ollama' &&
     provider !== 'lmstudio' &&
     provider !== 'openai-compatible' &&
-    provider !== 'anthropic-compatible';
+    provider !== 'anthropic-compatible' &&
+    provider !== 'local-gguf';
   if (needsKey && !apiKey) {
     throw new AiProviderError(
       `The "${provider}" provider needs an API key. Add one in AI Assistant settings.`,
@@ -93,9 +97,10 @@ function resolveSettings({
     );
   }
 
-  // Only allow http(s) base URLs to avoid file:// and other exotic schemes
+  // Only allow http(s) base URLs to avoid file:// and other exotic schemes.
+  // The built-in local GGUF engine runs in-process and needs no base URL.
   const resolvedBase = (baseUrl || defaults.baseUrl || '').replace(/\/+$/, '');
-  if (!/^https?:\/\//.test(resolvedBase)) {
+  if (provider !== 'local-gguf' && !/^https?:\/\//.test(resolvedBase)) {
     throw new AiProviderError(`Invalid API base URL for provider "${provider}".`, 'bad_base_url');
   }
 
@@ -169,6 +174,10 @@ async function listModels(request, options = {}) {
   }
   const timeoutMs = options.timeoutMs || 15000;
   const settings = resolveSettings({ ...request, requireModel: false });
+  if (settings.provider === 'local-gguf') {
+    const name = settings.model ? settings.model.split(/[\\/]/).pop() : '';
+    return name ? [name] : [];
+  }
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
   try {
@@ -403,6 +412,12 @@ async function complete(request, options = {}) {
   }
 
   const settings = resolveSettings(request);
+  if (settings.provider === 'local-gguf') {
+    throw new AiProviderError(
+      'Local GGUF requests are handled by the built-in local engine.',
+      'local_engine_required'
+    );
+  }
   if (OPENAI_STYLE.has(settings.provider)) {
     const content = await callOpenAiStyle(settings, request, fetchImpl, timeoutMs);
     return { content };
@@ -448,6 +463,12 @@ async function* completeStream(request, options = {}) {
   }
 
   const settings = resolveSettings(request);
+  if (settings.provider === 'local-gguf') {
+    throw new AiProviderError(
+      'Local GGUF requests are handled by the built-in local engine.',
+      'local_engine_required'
+    );
+  }
   if (OPENAI_STYLE.has(settings.provider)) {
     yield* streamOpenAiStyle(settings, request, fetchImpl, timeoutMs, options.signal);
     return;

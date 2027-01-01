@@ -5,10 +5,20 @@ const os = require('os');
 const { execFile } = require('child_process');
 const { fileURLToPath } = require('url');
 const PathGuards = require('./main/PathGuards');
+const ShortcutMap = require('./utils/shortcut-map');
+const I18n = require('./i18n');
 const TrashStore = require('./main/TrashStore');
 const PdfTextTools = require('./main/PdfTextTools');
 const WordTemplateExporter = require('./wordTemplateExporter');
 const PDFOperations = require('./main/PDFOperations');
+const PdfAnnotations = require('./main/PdfAnnotations');
+const PublishBundle = require('./main/PublishBundle');
+const OdpExporter = require('./main/OdpExporter');
+const OfficePreview = require('./main/OfficePreview');
+const TemplateStore = require('./main/TemplateStore');
+const AsciiFontManager = require('./main/AsciiFontManager');
+const Diagnostics = require('./main/Diagnostics');
+const LocalLlama = require('./main/LocalLlama');
 const MetadataStripper = require('./main/MetadataStripper');
 const ImageOperations = require('./main/ImageOperations');
 const ImageImport = require('./main/ImageImport');
@@ -338,6 +348,180 @@ function readSettingsJsonCached() {
   return _cachedSettings;
 }
 
+// ---------------------------------------------------------------------------
+// Customisable keyboard shortcuts (v5 M2.5)
+// ---------------------------------------------------------------------------
+// Effective bindings are DEFAULT_SHORTCUTS merged with persisted overrides
+// under settings.shortcutOverrides. The menu, renderer and global shortcuts
+// (Quick Note / Daily Note) all read from this single resolution path.
+const ELECTRON_KEY_NAMES = {
+  ArrowUp: 'Up',
+  ArrowDown: 'Down',
+  ArrowLeft: 'Left',
+  ArrowRight: 'Right',
+  Escape: 'Esc',
+  Enter: 'Return',
+  Space: 'Space',
+  '+': 'Plus',
+  ',': ',',
+  '.': '.',
+  '/': '/',
+  '\\': '\\',
+  '-': '-',
+  '=': '=',
+  '[': '[',
+  ']': ']',
+  '`': '`',
+};
+
+function chordToElectronAccelerator(chord) {
+  const parsed = ShortcutMap.parseShortcut(chord);
+  if (!parsed) return undefined;
+  const parts = [];
+  if (parsed.ctrl) parts.push('CmdOrCtrl');
+  if (parsed.alt) parts.push('Alt');
+  if (parsed.shift) parts.push('Shift');
+  if (parsed.meta) parts.push('Super');
+  let key = parsed.key;
+  if (Object.prototype.hasOwnProperty.call(ELECTRON_KEY_NAMES, key)) {
+    key = ELECTRON_KEY_NAMES[key];
+  }
+  parts.push(key);
+  return parts.join('+');
+}
+
+function readShortcutOverrides() {
+  const raw = store.get('shortcutOverrides', {});
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return {};
+  const clean = {};
+  for (const [id, value] of Object.entries(raw)) {
+    if (!Object.prototype.hasOwnProperty.call(ShortcutMap.DEFAULT_SHORTCUTS, id)) continue;
+    if (value === '') {
+      clean[id] = '';
+      continue;
+    }
+    if (typeof value !== 'string') continue;
+    const normalized = ShortcutMap.normalizeShortcut(value);
+    if (normalized !== null) clean[id] = normalized;
+  }
+  return clean;
+}
+
+function getShortcutSnapshot() {
+  const overrides = readShortcutOverrides();
+  const shortcuts = ShortcutMap.resolveShortcuts(overrides);
+  return {
+    overrides,
+    shortcuts,
+    conflicts: ShortcutMap.findConflicts(shortcuts),
+  };
+}
+
+function getResolvedShortcut(id) {
+  const snapshot = getShortcutSnapshot();
+  const entry = snapshot.shortcuts[id];
+  return entry ? entry.shortcut : '';
+}
+
+function shortcutAccelerator(id) {
+  const chord = getResolvedShortcut(id);
+  if (!chord) return undefined;
+  return chordToElectronAccelerator(chord);
+}
+
+/**
+ * Validate and persist shortcut overrides. Rejects unknown command ids,
+ * malformed chords and conflicts between two commands. Rebuilds the app
+ * menu, global shortcuts and notifies the main window.
+ */
+function applyShortcutOverrides(raw) {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
+    throw new Error('Invalid shortcuts payload');
+  }
+  const clean = {};
+  for (const [id, value] of Object.entries(raw)) {
+    if (!Object.prototype.hasOwnProperty.call(ShortcutMap.DEFAULT_SHORTCUTS, id)) {
+      throw new Error(`Unknown shortcut command: ${id}`);
+    }
+    if (typeof value !== 'string') throw new Error(`Invalid shortcut value for ${id}`);
+    const trimmed = value.trim();
+    if (trimmed === '') {
+      clean[id] = '';
+      continue;
+    }
+    const normalized = ShortcutMap.normalizeShortcut(trimmed);
+    if (normalized === null) {
+      throw new Error(`Unrecognised shortcut for ${id}.`);
+    }
+    clean[id] = normalized;
+  }
+  const shortcuts = ShortcutMap.resolveShortcuts(clean);
+  const conflicts = ShortcutMap.findConflicts(shortcuts);
+  if (conflicts.length > 0) {
+    const first = conflicts[0];
+    const labels = first.ids.map((id) => shortcuts[id]?.label || id).join(' and ');
+    throw new Error(`Shortcut conflict: ${first.shortcut} is assigned to ${labels}.`);
+  }
+  store.set('shortcutOverrides', clean);
+  if (mainWindow && !mainWindow.isDestroyed()) createMenu();
+  registerGlobalShortcuts();
+  const snapshot = getShortcutSnapshot();
+  if (mainWindow && !mainWindow.isDestroyed()) {
+    mainWindow.webContents.send('shortcuts-changed', snapshot);
+  }
+  return snapshot;
+}
+
+const registeredGlobalShortcuts = new Map();
+
+function registerGlobalShortcuts() {
+  const { globalShortcut } = require('electron');
+  for (const accelerator of registeredGlobalShortcuts.values()) {
+    try {
+      globalShortcut.unregister(accelerator);
+    } catch {
+      // ignore unregister errors during shutdown
+    }
+  }
+  registeredGlobalShortcuts.clear();
+
+  const register = (commandId, handler) => {
+    const accelerator = shortcutAccelerator(commandId);
+    if (!accelerator) return;
+    try {
+      const ok = globalShortcut.register(accelerator, handler);
+      if (ok) {
+        registeredGlobalShortcuts.set(commandId, accelerator);
+      } else {
+        console.warn(`[shortcuts] Could not register ${commandId}: ${accelerator}`);
+      }
+    } catch (err) {
+      console.warn(`[shortcuts] Failed to register ${commandId}: ${err.message}`);
+    }
+  };
+
+  register('quick-note', () => {
+    openQuickNoteWindow();
+  });
+  register('daily-note', async () => {
+    try {
+      const result = DailyNotes.openOrCreate({
+        date: new Date(),
+        dir: dailyNotesDir(),
+        templateDir: dailyNotesTemplateDir(),
+        fs,
+        pathUtil: path,
+        now: new Date(),
+      });
+      if (mainWindow && !mainWindow.isDestroyed()) {
+        mainWindow.webContents.send('file-opened', { filePath: result.path });
+      }
+    } catch (err) {
+      console.warn('[daily-notes] open failed:', err && err.message);
+    }
+  });
+}
+
 // Build a monospace font header (.tex) for xelatex/lualatex from current settings.
 // Returns null when the bundled font is unavailable — callers should fall back to defaults.
 function buildMonospaceHeaderFile() {
@@ -588,9 +772,22 @@ function getPreferencesSnapshot() {
     syncPreviewScroll: store.get('syncPreviewScroll', true) !== false,
     writingGoal: Number.isFinite(goal) && goal > 0 ? Math.floor(goal) : 0,
     stripMetadataOnExport: store.get('stripMetadataOnExport', true) !== false,
+    locale: (() => {
+      const raw = store.get('locale', 'en');
+      const normalized = I18n.normalizeLocale(raw);
+      return normalized || 'en';
+    })(),
   };
 }
 
+ipcMain.handle('shortcuts:get', (event) => {
+  if (!isMainWindowSender(event)) throw new Error('Unauthorized sender');
+  return getShortcutSnapshot();
+});
+ipcMain.handle('shortcuts:save', (event, overrides) => {
+  if (!isMainWindowSender(event)) throw new Error('Unauthorized sender');
+  return applyShortcutOverrides(overrides);
+});
 ipcMain.handle('preferences:get', () => getPreferencesSnapshot());
 ipcMain.handle('preferences:update', (event, patch = {}) => {
   if (!isMainWindowSender(event)) throw new Error('Unauthorized sender');
@@ -649,6 +846,17 @@ ipcMain.handle('preferences:update', (event, patch = {}) => {
   }
   if (typeof patch.stripMetadataOnExport === 'boolean') {
     store.set('stripMetadataOnExport', patch.stripMetadataOnExport);
+  }
+  if (typeof patch.locale === 'string') {
+    const normalizedLocale = I18n.normalizeLocale(patch.locale);
+    if (normalizedLocale) {
+      store.set('locale', normalizedLocale);
+      I18n.setLocale(normalizedLocale);
+      if (mainWindow && !mainWindow.isDestroyed()) {
+        if (typeof createMenu === 'function') createMenu();
+        mainWindow.webContents.send('locale-changed', normalizedLocale);
+      }
+    }
   }
   return getPreferencesSnapshot();
 });
@@ -1037,16 +1245,16 @@ function getRecentFiles() {
 function createMenu() {
   const template = [
     {
-      label: 'File',
+      label: I18n.t('menu.file'),
       submenu: [
         {
-          label: 'New',
-          accelerator: 'CmdOrCtrl+N',
+          label: I18n.t('file.new'),
+          accelerator: shortcutAccelerator('new-file'),
           click: () => mainWindow.webContents.send('file-new'),
         },
         {
-          label: 'Open',
-          accelerator: 'CmdOrCtrl+O',
+          label: I18n.t('file.open'),
+          accelerator: shortcutAccelerator('open-file'),
           click: openFile,
         },
         {
@@ -1055,12 +1263,12 @@ function createMenu() {
           click: openPdfFile,
         },
         {
-          label: 'Save',
-          accelerator: 'CmdOrCtrl+S',
+          label: I18n.t('file.save'),
+          accelerator: shortcutAccelerator('save'),
           click: () => mainWindow.webContents.send('file-save'),
         },
         {
-          label: 'Save As',
+          label: I18n.t('file.saveAs'),
           accelerator: 'CmdOrCtrl+Shift+S',
           click: saveAsFile,
         },
@@ -1072,7 +1280,7 @@ function createMenu() {
           // Cmd+P moved here from Print Preview; the Print Preview menu
           // entry is still reachable via File → Print but lost its shortcut.
           label: 'Quick Switcher...',
-          accelerator: 'CmdOrCtrl+P',
+          accelerator: shortcutAccelerator('quick-switcher'),
           click: () => mainWindow.webContents.send('show-quick-switcher'),
         },
         {
@@ -1298,6 +1506,10 @@ function createMenu() {
           ],
         },
         {
+          label: 'Publish…',
+          click: () => mainWindow.webContents.send('show-publish-dialog'),
+        },
+        {
           type: 'separator',
         },
         {
@@ -1327,7 +1539,7 @@ function createMenu() {
       ],
     },
     {
-      label: 'Edit',
+      label: I18n.t('menu.edit'),
       submenu: [
         {
           label: 'Undo',
@@ -1367,25 +1579,29 @@ function createMenu() {
         },
         {
           label: 'Find & Replace',
-          accelerator: 'CmdOrCtrl+F',
+          accelerator: shortcutAccelerator('find'),
           click: () => mainWindow.webContents.send('toggle-find'),
         },
         {
           type: 'separator',
         },
         {
-          label: 'Preferences…',
+          label: I18n.t('edit.preferences') + '…',
           accelerator: 'CmdOrCtrl+,',
           click: () => mainWindow.webContents.send('show-preferences-dialog'),
+        },
+        {
+          label: I18n.t('edit.shortcuts') + '…',
+          click: () => mainWindow.webContents.send('show-shortcuts-dialog'),
         },
       ],
     },
     {
-      label: 'View',
+      label: I18n.t('menu.view'),
       submenu: [
         {
-          label: 'Toggle Preview',
-          accelerator: 'CmdOrCtrl+Shift+V',
+          label: I18n.t('view.togglePreview'),
+          accelerator: shortcutAccelerator('toggle-preview'),
           click: () => mainWindow.webContents.send('toggle-preview'),
         },
         {
@@ -1401,8 +1617,8 @@ function createMenu() {
           },
         },
         {
-          label: 'Command Palette',
-          accelerator: 'CmdOrCtrl+Shift+P',
+          label: I18n.t('view.commandPalette'),
+          accelerator: shortcutAccelerator('command-palette'),
           click: () => mainWindow.webContents.send('toggle-command-palette'),
         },
         {
@@ -1789,7 +2005,7 @@ function createMenu() {
       ],
     },
     {
-      label: 'Tools',
+      label: I18n.t('menu.tools'),
       submenu: [
         {
           label: 'Strip AI Metadata…',
@@ -1833,6 +2049,26 @@ function createMenu() {
           click: () => mainWindow.webContents.send('show-plugin-manager'),
         },
         {
+          label: 'Template Manager…',
+          click: () => mainWindow.webContents.send('show-template-manager-dialog'),
+        },
+        {
+          label: 'PDF Annotations, Signature & Redaction…',
+          click: () => mainWindow.webContents.send('show-pdf-annotations-dialog'),
+        },
+        {
+          label: 'Preview Office Document…',
+          click: () => mainWindow.webContents.send('show-office-preview-dialog'),
+        },
+        {
+          label: 'Local GGUF Models…',
+          click: () => mainWindow.webContents.send('show-local-models-dialog'),
+        },
+        {
+          label: 'Diagnostics & Error Reports…',
+          click: () => mainWindow.webContents.send('show-diagnostics-dialog'),
+        },
+        {
           label: 'Allow Remote PlantUML Rendering',
           type: 'checkbox',
           checked: store.get('allowRemotePlantUml', false) === true,
@@ -1854,13 +2090,13 @@ function createMenu() {
         },
         {
           label: 'ASCII Art Generator',
-          accelerator: 'CmdOrCtrl+Shift+A',
+          accelerator: shortcutAccelerator('ascii-generator'),
           click: () => openAsciiGenerator(),
         },
         {
           // v4.9.6 — replaces the sidebar Flow Chart panel.
           label: 'Flowchart Generator',
-          accelerator: 'CmdOrCtrl+Alt+F',
+          accelerator: shortcutAccelerator('flowchart-generator'),
           click: () => openFlowchartGenerator(),
         },
         {
@@ -1869,7 +2105,7 @@ function createMenu() {
         {
           // Global scratchpad (Ctrl+Alt+Q works even when the app is unfocused)
           label: 'Quick Note',
-          accelerator: 'CmdOrCtrl+Alt+Q',
+          accelerator: shortcutAccelerator('quick-note'),
           click: () => openQuickNoteWindow(),
         },
         {
@@ -1877,7 +2113,7 @@ function createMenu() {
           // loads it in the existing tab. Global Ctrl+Alt+D works even
           // when the app is unfocused.
           label: "Today's Daily Note",
-          accelerator: 'CmdOrCtrl+Alt+D',
+          accelerator: shortcutAccelerator('daily-note'),
           click: () => {
             try {
               const result = DailyNotes.openOrCreate({
@@ -1918,7 +2154,7 @@ function createMenu() {
       ],
     },
     {
-      label: 'Help',
+      label: I18n.t('menu.help'),
       submenu: [
         {
           label: 'About MarkdownConverter',
@@ -2829,47 +3065,34 @@ async function exportPDFViaWordTemplate() {
     );
     await exporter.convert(content, tempDocxPath);
 
-    // Step 2: Convert DOCX to PDF using LibreOffice (using execFile for safety)
-    const soffice =
-      process.platform === 'win32'
-        ? 'C:\\Program Files\\LibreOffice\\program\\soffice.exe'
-        : 'soffice';
-    const outputDir = path.dirname(result.filePath);
-    const sofficeArgs = ['--headless', '--convert-to', 'pdf', '--outdir', outputDir, tempDocxPath];
-    execFile(soffice, sofficeArgs, (error, _stdout, _stderr) => {
-      // Clean up temporary DOCX file
-      try {
-        fs.unlinkSync(tempDocxPath);
-      } catch (e) {
-        console.error('Failed to delete temp file:', e);
-      }
-      if (error) {
-        dialog.showErrorBox(
-          'PDF Conversion Error',
-          sanitizeErrorMessage(
-            `Failed to convert to PDF. Please ensure LibreOffice is installed.\n\nError: ${error.message}`
-          )
-        );
-        return;
-      }
-
-      // LibreOffice creates file with same base name as input
-      const generatedPdfPath = tempDocxPath.replace(/\.docx$/, '.pdf');
-
-      // Rename if needed
-      if (generatedPdfPath !== result.filePath) {
-        try {
-          fs.renameSync(generatedPdfPath, result.filePath);
-        } catch (e) {
-          console.error('Failed to rename PDF:', e);
-        }
-      }
-      dialog.showMessageBox(mainWindow, {
-        type: 'info',
-        title: 'Export Successful',
-        message: 'PDF exported successfully using Word template!',
-        detail: `Saved to: ${result.filePath}`,
-      });
+    // Step 2: Convert DOCX to PDF (LibreOffice when available, else built-in
+    // Office renderer + Chromium printToPDF).
+    const converted = await convertDocxToPdf(tempDocxPath, result.filePath);
+    try {
+      if (fs.existsSync(tempDocxPath)) fs.unlinkSync(tempDocxPath);
+    } catch (cleanupError) {
+      console.error('Failed to delete temp file:', cleanupError);
+    }
+    if (!converted.success) {
+      dialog.showErrorBox(
+        'PDF Conversion Error',
+        sanitizeErrorMessage(
+          `Failed to convert the Word document to PDF.\n\n${converted.error || ''}` +
+            (converted.libreOfficeError
+              ? `\n\nLibreOffice: ${converted.libreOfficeError}`
+              : '')
+        )
+      );
+      return;
+    }
+    dialog.showMessageBox(mainWindow, {
+      type: 'info',
+      title: 'Export Successful',
+      message:
+        converted.method === 'libreoffice'
+          ? 'PDF exported successfully using Word template!'
+          : 'PDF exported using the built-in Office renderer!',
+      detail: `Saved to: ${result.filePath}`,
     });
   } catch (error) {
     dialog.showErrorBox(
@@ -3605,9 +3828,8 @@ function performExportWithOptions(format, options) {
           });
         });
       } else if (format === 'odp') {
-        // Pandoc has no ODP writer (it would silently emit HTML into the
-        // .odp file), so build a PPTX first and let LibreOffice convert it.
-        exportOdpViaLibreOffice(outputFile);
+        // Pandoc has no ODP writer; build the ODP directly without LibreOffice.
+        exportOdpNative(outputFile);
       } else {
         // Generic export for other formats
         exportWithPandoc(pandocArgs, outputFile, format);
@@ -3621,68 +3843,46 @@ function performExportWithOptions(format, options) {
       );
     });
 }
-// ODP export — Pandoc cannot write OpenDocument presentations. Render a PPTX
-// with Pandoc, then convert it with LibreOffice. Fails loudly when LibreOffice
-// is missing rather than writing an HTML document with an .odp extension.
-function exportOdpViaLibreOffice(outputFile) {
-  const soffice =
-    process.platform === 'win32'
-      ? 'C:\\Program Files\\LibreOffice\\program\\soffice.exe'
-      : 'soffice';
-  const tmpDir = fs.mkdtempSync(path.join(require('os').tmpdir(), 'mc_odp_'));
-  const baseName = path.basename(currentFile, path.extname(currentFile));
-  const pptxPath = path.join(tmpDir, `${baseName}.pptx`);
-  const producedOdp = path.join(tmpDir, `${baseName}.odp`);
-  const cleanup = () => {
-    try {
-      fs.rmSync(tmpDir, { recursive: true, force: true });
-    } catch {
-      // Ignore cleanup errors
+// ODP export — Pandoc has no OpenDocument Presentation writer, so build the
+// .odp directly with the pure-Node ODP 1.3 writer (JSZip). No LibreOffice
+// dependency. Content is text-first (slides from level-2 headings, bullets,
+// paragraphs, code blocks).
+function exportOdpNative(outputFile) {
+  let markdown = '';
+  try {
+    if (currentFile && fs.existsSync(currentFile)) {
+      markdown = fs.readFileSync(currentFile, 'utf-8');
     }
-  };
-
-  execFile(
-    getPandocPath(),
-    [currentFile, '-o', pptxPath, '--slide-level=2'],
-    async (pandocError) => {
-      if (pandocError) {
-        cleanup();
-        dialog.showErrorBox(
-          'Export Error',
-          sanitizeErrorMessage(`Failed to build the presentation: ${pandocError.message}`)
-        );
-        return;
-      }
-      await applyPptxBrandToOutput(pptxPath, currentFile);
-      execFile(
-        soffice,
-        ['--headless', '--convert-to', 'odp', '--outdir', tmpDir, pptxPath],
-        (sofficeError) => {
-          if (sofficeError || !fs.existsSync(producedOdp)) {
-            cleanup();
-            dialog.showErrorBox(
-              'ODP Export Requires LibreOffice',
-              'LibreOffice (soffice) is required for OpenDocument Presentation export and could not be run.\n\n' +
-                'Install it from: https://www.libreoffice.org/download/download/\n\n' +
-                'PPTX export works without LibreOffice.'
-            );
-            return;
-          }
-          try {
-            fs.copyFileSync(producedOdp, outputFile);
-            cleanup();
-            showExportSuccess(outputFile);
-          } catch (copyError) {
-            cleanup();
-            dialog.showErrorBox(
-              'Export Error',
-              sanitizeErrorMessage(`Failed to save the ODP file: ${copyError.message}`)
-            );
-          }
-        }
+  } catch (error) {
+    dialog.showErrorBox(
+      'Export Error',
+      sanitizeErrorMessage(`Could not read the document: ${error.message}`)
+    );
+    return;
+  }
+  const baseTitle = currentFile
+    ? path.basename(currentFile, path.extname(currentFile))
+    : 'Untitled';
+  const title = OdpExporter.extractPresentationTitle(markdown) || baseTitle;
+  OdpExporter.exportOdpFile(
+    {
+      markdown,
+      title,
+      author: 'ConcreteInfo',
+      date: new Date(),
+      outputPath: outputFile,
+    },
+    { fsImpl: fs, pathImpl: path }
+  )
+    .then(() => {
+      showExportSuccess(outputFile);
+    })
+    .catch((error) => {
+      dialog.showErrorBox(
+        'Export Error',
+        sanitizeErrorMessage(`Failed to save the ODP file: ${error.message}`)
       );
-    }
-  );
+    });
 }
 function tryPdfFallback(inputFile, outputFile, engines, index, options, _lastError) {
   if (index >= engines.length) {
@@ -3989,6 +4189,95 @@ function exportToHTML(outputFile) {
       sanitizeErrorMessage(`Failed to export HTML: ${error.message}`)
     );
   }
+}
+
+// Render a complete HTML string to a PDF buffer using a hidden sandboxed
+// BrowserWindow (Chromium printToPDF). Shared by Office/Word-template
+// fallbacks so those paths do not require LibreOffice.
+async function printHtmlToPdfBuffer(fullHtml, { landscape = false } = {}) {
+  const pdfWindow = new BrowserWindow({
+    show: false,
+    webPreferences: {
+      nodeIntegration: false,
+      contextIsolation: true,
+      sandbox: true,
+    },
+  });
+  hardenWindowNavigation(pdfWindow);
+  try {
+    await pdfWindow.loadURL(`data:text/html;charset=utf-8,${encodeURIComponent(fullHtml)}`);
+    const footerDate = HtmlExportTemplate.formatIstDate(new Date());
+    const footerStyle =
+      'font-family:Inter,Arial,sans-serif;font-size:8px;color:#57534e;width:100%;padding:0 16mm;';
+    const footerTemplate =
+      `<div style="${footerStyle}">` +
+      `ConcreteInfo · <span>${footerDate} (IST)</span> · ` +
+      `Page <span class="pageNumber"></span> of <span class="totalPages"></span>` +
+      `</div>`;
+    return await pdfWindow.webContents.printToPDF({
+      displayHeaderFooter: true,
+      headerTemplate: '<div></div>',
+      footerTemplate,
+      margins: { top: 0.6, bottom: 0.7, left: 0.6, right: 0.6 },
+      pageSize: 'A4',
+      printBackground: true,
+      printSelectionOnly: false,
+      landscape,
+    });
+  } finally {
+    try {
+      pdfWindow.close();
+    } catch {
+      // window already gone
+    }
+  }
+}
+
+// Convert a DOCX to PDF. Prefers LibreOffice when installed (best template
+// fidelity), then falls back to the built-in Office renderer + Chromium
+// printToPDF so LibreOffice is optional.
+function convertDocxToPdf(tempDocxPath, outputFile) {
+  return new Promise((resolve) => {
+    const soffice =
+      process.platform === 'win32'
+        ? 'C:\\Program Files\\LibreOffice\\program\\soffice.exe'
+        : 'soffice';
+    const outputDir = path.dirname(outputFile);
+    execFile(
+      soffice,
+      ['--headless', '--convert-to', 'pdf', '--outdir', outputDir, tempDocxPath],
+      async (error, _stdout, stderr) => {
+        const generatedPdfPath = tempDocxPath.replace(/\.docx$/, '.pdf');
+        if (!error && fs.existsSync(generatedPdfPath)) {
+          try {
+            if (generatedPdfPath !== outputFile) fs.renameSync(generatedPdfPath, outputFile);
+            resolve({ success: true, method: 'libreoffice' });
+          } catch (renameError) {
+            resolve({ success: false, error: `Failed to save PDF: ${renameError.message}` });
+          }
+          return;
+        }
+        // LibreOffice failed or is absent — fall back to native rendering.
+        try {
+          const htmlResult = await OfficePreview.officeToHtml(tempDocxPath);
+          if (!htmlResult || htmlResult.success !== true) {
+            throw new Error(
+              (htmlResult && htmlResult.error) || 'Could not convert the DOCX to HTML.'
+            );
+          }
+          const pdfData = await printHtmlToPdfBuffer(htmlResult.html);
+          fs.writeFileSync(outputFile, pdfData);
+          resolve({ success: true, method: 'office-preview' });
+        } catch (fallbackError) {
+          resolve({
+            success: false,
+            error: fallbackError.message || 'PDF conversion failed',
+            libreOfficeError: (error && error.message) || (stderr || '').trim(),
+          });
+        }
+      }
+    );
+  });
 }
 
 // Export to PDF using Electron (no pandoc required)
@@ -4935,63 +5224,32 @@ async function performBatchConversion(
         );
         await exporter.convert(content, tempDocxPath);
 
-        // Step 2: Convert DOCX to PDF using LibreOffice (using execFile for safety)
-        const soffice =
-          process.platform === 'win32'
-            ? 'C:\\Program Files\\LibreOffice\\program\\soffice.exe'
-            : 'soffice';
-        const outputDir = path.dirname(outputFile);
-        const sofficeArgs = [
-          '--headless',
-          '--convert-to',
-          'pdf',
-          '--outdir',
-          outputDir,
-          tempDocxPath,
-        ];
-        execFile(soffice, sofficeArgs, (error, _stdout, _stderr) => {
-          // Clean up temporary DOCX file
-          try {
-            fs.unlinkSync(tempDocxPath);
-          } catch (e) {
-            console.error('Failed to delete temp file:', e);
-          }
-          if (error) {
-            // Update progress with error
-            mainWindow.webContents.send('batch-progress', {
-              completed: index + 1,
-              total: totalCount,
-              currentFile: path.basename(inputFile),
-              success: false,
-            });
-            processNextFile(index + 1);
-            return;
-          }
-
-          // LibreOffice creates file with same base name as input
-          const generatedPdfPath = tempDocxPath.replace(/\.docx$/, '.pdf');
-
-          // Rename if needed
-          if (generatedPdfPath !== outputFile) {
-            try {
-              fs.renameSync(generatedPdfPath, outputFile);
-            } catch (e) {
-              console.error('Failed to rename PDF:', e);
-            }
-          }
-          completedCount++;
-
-          // Update progress
+        // Step 2: Convert DOCX to PDF (LibreOffice when available; built-in
+        // Office renderer + Chromium printToPDF fallback otherwise).
+        const converted = await convertDocxToPdf(tempDocxPath, outputFile);
+        try {
+          if (fs.existsSync(tempDocxPath)) fs.unlinkSync(tempDocxPath);
+        } catch (cleanupError) {
+          console.error('Failed to delete temp file:', cleanupError);
+        }
+        if (!converted.success) {
           mainWindow.webContents.send('batch-progress', {
             completed: index + 1,
             total: totalCount,
             currentFile: path.basename(inputFile),
-            success: true,
+            success: false,
           });
-
-          // Process next file
           processNextFile(index + 1);
+          return;
+        }
+        completedCount++;
+        mainWindow.webContents.send('batch-progress', {
+          completed: index + 1,
+          total: totalCount,
+          currentFile: path.basename(inputFile),
+          success: true,
         });
+        processNextFile(index + 1);
       } catch {
         // Update progress with error
         mainWindow.webContents.send('batch-progress', {
@@ -5484,6 +5742,12 @@ function buildCLIConversionArgs(content, format, outputPath) {
   return args;
 }
 app.whenReady().then(() => {
+  // Apply persisted UI locale before building menus/windows.
+  try {
+    I18n.setLocale(store.get('locale', 'en'));
+  } catch {
+    // default locale remains active
+  }
   // Keep the editor theme coherent with the app appearance on startup.
   syncEditorThemeToAppearance();
   // Load saved Word template path and settings
@@ -5590,6 +5854,22 @@ ipcMain.on('ai-assist-stream:start', async (event, { requestId, request } = {}) 
     const ac = new AbortController();
     aiAssistStreams.set(requestId, { abort: () => ac.abort(), sender });
     const aiSettings = getAiAssistantSettings();
+    if (aiSettings.provider === 'local-gguf') {
+      await prepareLocalLlama(aiSettings);
+      await localLlamaManager.generate({
+        system: request.system,
+        messages: request.messages || [],
+        signal: ac.signal,
+        temperature: aiSettings.temperature,
+        onToken: (chunk) => {
+          if (typeof chunk === 'string' && chunk && !ac.signal.aborted) {
+            sender.send('ai-assist-stream:chunk', { requestId, chunk });
+          }
+        },
+      });
+      sender.send('ai-assist-stream:done', { requestId });
+      return;
+    }
     const fullRequest = {
       ...aiSettings,
       system: request.system,
@@ -5776,6 +6056,124 @@ ipcMain.handle('get-pdf-capabilities', async () => ({
   passwordProtection: await PDFOperations.pdfEncryptionSupported,
 }));
 
+// PDF annotations, visible signatures and redaction (v5 M4.3/M4.5).
+ipcMain.handle('pdf:annotations', async (event, data = {}) => {
+  if (!isMainWindowSender(event)) return { success: false, error: 'Unauthorized sender' };
+  try {
+    if (!data || typeof data !== 'object') return { success: false, error: 'Invalid request' };
+    const inputValidation = validatePath(data.inputPath);
+    if (!inputValidation.valid) {
+      return { success: false, error: inputValidation.error || 'Invalid PDF path' };
+    }
+    const payload = {
+      ...data,
+      inputPath: inputValidation.realPath || inputValidation.resolved,
+    };
+    if (typeof data.outputPath === 'string' && data.outputPath.trim()) {
+      const outputValidation = resolveWritablePath(data.outputPath);
+      if (!outputValidation.valid) {
+        return { success: false, error: outputValidation.error || 'Invalid output path' };
+      }
+      payload.outputPath = outputValidation.resolved;
+    }
+    if (typeof data.imagePath === 'string' && data.imagePath.trim()) {
+      const imageValidation = validatePath(data.imagePath);
+      if (!imageValidation.valid) {
+        return { success: false, error: imageValidation.error || 'Invalid signature image path' };
+      }
+      payload.imagePath = imageValidation.realPath || imageValidation.resolved;
+    }
+    return await PdfAnnotations.applyAnnotations(payload);
+  } catch (error) {
+    return { success: false, error: error && error.message ? error.message : 'PDF operation failed' };
+  }
+});
+
+// Publish targets (v5 M4.2): self-contained HTML bundle + token-gated Gist.
+ipcMain.handle('publish:save-bundle', async (event, payload = {}) => {
+  if (!isMainWindowSender(event)) return { success: false, error: 'Unauthorized sender' };
+  try {
+    if (!payload || typeof payload !== 'object') {
+      return { success: false, error: 'Invalid publish request' };
+    }
+    const currentDir = currentFile ? path.dirname(currentFile) : app.getPath('documents');
+    const safeTitle =
+      typeof payload.title === 'string' && payload.title.trim()
+        ? payload.title.trim().replace(/[<>:"/\\|?*\x00-\x1f]/g, '-').slice(0, 80)
+        : 'document';
+    const saveResult = await dialog.showSaveDialog(mainWindow, {
+      title: 'Export Publish Bundle',
+      defaultPath: path.join(currentDir, `${safeTitle}.html`),
+      filters: [{ name: 'HTML Document', extensions: ['html'] }],
+    });
+    if (saveResult.canceled || !saveResult.filePath) {
+      return { success: false, canceled: true };
+    }
+    const outputValidation = resolveWritablePath(saveResult.filePath);
+    if (!outputValidation.valid) {
+      return { success: false, error: outputValidation.error || 'Invalid output path' };
+    }
+    const outputPath = outputValidation.resolved;
+    let baseDir = '';
+    if (typeof payload.baseDir === 'string' && payload.baseDir.trim()) {
+      const dirValidation = validatePath(payload.baseDir);
+      if (dirValidation.valid && fs.statSync(dirValidation.resolved).isDirectory()) {
+        baseDir = dirValidation.realPath || dirValidation.resolved;
+      }
+    }
+    if (!baseDir && currentFile) baseDir = path.dirname(currentFile);
+    const result = await PublishBundle.writePublishBundle(
+      path.dirname(outputPath),
+      {
+        filename: path.basename(outputPath),
+        title: payload.title || safeTitle,
+        html: typeof payload.html === 'string' ? payload.html : '',
+        css: typeof payload.css === 'string' ? payload.css : '',
+        markdown: typeof payload.markdown === 'string' ? payload.markdown : '',
+        description: typeof payload.description === 'string' ? payload.description : '',
+        baseDir,
+      },
+      { fsImpl: fs, pathImpl: path }
+    );
+    return result;
+  } catch (error) {
+    return {
+      success: false,
+      error: error && error.message ? error.message : 'Could not build the publish bundle',
+    };
+  }
+});
+
+ipcMain.handle('publish:gist', async (event, payload = {}) => {
+  if (!isMainWindowSender(event)) return { success: false, error: 'Unauthorized sender' };
+  try {
+    if (!payload || typeof payload !== 'object') {
+      return { success: false, error: 'Invalid publish request' };
+    }
+    const token =
+      (typeof payload.token === 'string' && payload.token.trim()) ||
+      (typeof process.env.GITHUB_TOKEN === 'string' ? process.env.GITHUB_TOKEN.trim() : '');
+    if (!token) {
+      return {
+        success: false,
+        error: 'A GitHub token with gist scope is required (or set the GITHUB_TOKEN environment variable).',
+      };
+    }
+    return await PublishBundle.publishToGitHubGist({
+      token,
+      filename: payload.filename,
+      content: payload.content,
+      description: payload.description,
+      isPublic: payload.isPublic === true,
+    });
+  } catch (error) {
+    return {
+      success: false,
+      error: error && error.message ? error.message : 'Could not publish Gist',
+    };
+  }
+});
+
 // ================================
 // AI Assistant plugin (main-process side)
 // ================================
@@ -5785,6 +6183,83 @@ ipcMain.handle('get-pdf-capabilities', async () => ({
 // (written by the plugin settings store), so the handlers below read them
 // with the same store the rest of the app uses.
 const AiProviders = require('./main/AiProviders');
+
+// Built-in local GGUF engine (node-llama-cpp, MIT). Lazy-loads the native
+// library only when a model is actually loaded/generated, so cold start and
+// non-local providers pay nothing.
+const localLlamaManager = LocalLlama.createLocalLlamaManager({
+  store,
+  fsImpl: fs,
+  appVersion: app.getVersion(),
+});
+const diagnostics = Diagnostics.createDiagnostics({
+  store,
+  appVersion: app.getVersion(),
+  platform: process.platform,
+});
+
+const LOCAL_SERVER_PRESETS = [
+  { id: 'llamacpp', label: 'llama.cpp server', baseUrl: 'http://127.0.0.1:8080/v1' },
+  { id: 'ollama', label: 'Ollama', baseUrl: 'http://127.0.0.1:11434/v1' },
+  { id: 'lmstudio', label: 'LM Studio', baseUrl: 'http://127.0.0.1:1234/v1' },
+  { id: 'jan', label: 'Jan', baseUrl: 'http://127.0.0.1:1337/v1' },
+  { id: 'koboldcpp', label: 'KoboldCpp', baseUrl: 'http://127.0.0.1:5001/v1' },
+  { id: 'vllm', label: 'vLLM', baseUrl: 'http://127.0.0.1:8000/v1' },
+];
+
+async function guessLocalServerModels(baseUrl, fetchImpl) {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 1200);
+  try {
+    const response = await fetchImpl(`${baseUrl.replace(/\/+$/, '')}/models`, {
+      method: 'GET',
+      signal: controller.signal,
+    });
+    if (!response || !response.ok) return null;
+    const data = await response.json().catch(() => null);
+    const raw = Array.isArray(data)
+      ? data
+      : Array.isArray(data?.data)
+        ? data.data
+        : Array.isArray(data?.models)
+          ? data.models
+          : [];
+    const models = raw
+      .map((item) =>
+        typeof item === 'string' ? item : item?.id || item?.name || item?.model || ''
+      )
+      .map((id) => String(id).trim())
+      .filter(Boolean);
+    return models;
+  } catch {
+    return null;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+function resolveLocalLlamaModelPath(settings) {
+  const configured = localLlamaManager.getConfig();
+  const raw =
+    settings && typeof settings.model === 'string' && settings.model.trim()
+      ? settings.model.trim()
+      : configured.modelPath;
+  return raw || '';
+}
+
+async function prepareLocalLlama(settings) {
+  const modelPath = resolveLocalLlamaModelPath(settings);
+  if (!modelPath) {
+    const error = new Error('No GGUF model file configured. Select a model in Local GGUF settings.');
+    error.code = 'local_model_not_configured';
+    throw error;
+  }
+  const config = localLlamaManager.getConfig();
+  if (config.modelPath !== modelPath) {
+    localLlamaManager.saveConfig({ modelPath });
+  }
+  return modelPath;
+}
 
 /** Read the AI Assistant plugin's provider settings from the settings store. */
 function getAiAssistantSettings() {
@@ -5803,6 +6278,16 @@ function getAiAssistantSettings() {
  */
 ipcMain.handle('ai-assistant:status', async () => {
   const settings = getAiAssistantSettings();
+  if (settings.provider === 'local-gguf') {
+    const modelPath = resolveLocalLlamaModelPath(settings);
+    const validation = LocalLlama.validateModelPath(modelPath, { fsImpl: fs });
+    return {
+      configured: validation.ok,
+      provider: 'local-gguf',
+      model: modelPath ? path.basename(modelPath) : '',
+      gpuBackend: localLlamaManager.getStatus().gpuBackend,
+    };
+  }
   let configured = false;
   try {
     // resolveSettings throws when the provider is unknown or a required key
@@ -5825,7 +6310,11 @@ ipcMain.handle('ai-assistant:status', async () => {
 ipcMain.handle('ai-assistant:confirm-info', async () => {
   const settings = getAiAssistantSettings();
   const provider = settings.provider || 'unknown';
-  const model = settings.model || AiProviders.PROVIDER_DEFAULTS[provider]?.defaultModel || '';
+  let model = settings.model || AiProviders.PROVIDER_DEFAULTS[provider]?.defaultModel || '';
+  if (provider === 'local-gguf') {
+    const modelPath = resolveLocalLlamaModelPath(settings);
+    model = modelPath ? path.basename(modelPath) : '';
+  }
   return { provider, model };
 });
 
@@ -5837,6 +6326,20 @@ ipcMain.handle('ai-assistant:confirm-info', async () => {
 ipcMain.handle('ai-assistant:complete', async (_event, request) => {
   const settings = getAiAssistantSettings();
   try {
+    if (settings.provider === 'local-gguf') {
+      await prepareLocalLlama(settings);
+      const result = await localLlamaManager.generate({
+        system: request && request.system,
+        messages: (request && request.messages) || [],
+        temperature:
+          typeof request?.temperature === 'number' ? request.temperature : settings.temperature,
+      });
+      return {
+        content: result.content,
+        gpuBackend: result.gpuBackend,
+        modelName: result.modelName,
+      };
+    }
     return await AiProviders.complete({ ...request, ...settings });
   } catch (error) {
     // AiProviderError messages are already user-safe; wrap anything else
@@ -5869,6 +6372,12 @@ ipcMain.handle('ai-assistant:list-models', async (event, overrides = {}) => {
   if (!isMainWindowSender(event)) return { ok: false, error: 'Unauthorized sender' };
   const settings = mergeAiOverrides(overrides);
   try {
+    if (settings.provider === 'local-gguf') {
+      const modelPath = resolveLocalLlamaModelPath(settings);
+      const validation = LocalLlama.validateModelPath(modelPath, { fsImpl: fs });
+      if (!validation.ok) return { ok: false, error: validation.error, code: 'local_model_invalid' };
+      return { ok: true, models: [path.basename(modelPath)] };
+    }
     const models = await AiProviders.listModels(settings);
     return { ok: true, models };
   } catch (error) {
@@ -5887,6 +6396,22 @@ ipcMain.handle('ai-assistant:test-connection', async (event, overrides = {}) => 
   if (!isMainWindowSender(event)) return { ok: false, error: 'Unauthorized sender' };
   const settings = mergeAiOverrides(overrides);
   try {
+    if (settings.provider === 'local-gguf') {
+      const modelPath = resolveLocalLlamaModelPath(settings);
+      const validation = LocalLlama.validateModelPath(modelPath, { fsImpl: fs });
+      if (!validation.ok) return { ok: false, error: validation.error, code: 'local_model_invalid' };
+      const status = localLlamaManager.getStatus();
+      if (!status.loaded || status.modelPath !== modelPath) {
+        await localLlamaManager.loadModel({ modelPath });
+      }
+      const loaded = localLlamaManager.getStatus();
+      return {
+        ok: true,
+        models: [path.basename(modelPath)],
+        gpuBackend: loaded.gpuBackend,
+        message: `Loaded ${loaded.modelName || path.basename(modelPath)} on ${loaded.gpuBackend || 'cpu'}.`,
+      };
+    }
     const result = await AiProviders.testConnection(settings);
     return { ok: true, models: result.models };
   } catch (error) {
@@ -5899,6 +6424,252 @@ ipcMain.handle('ai-assistant:test-connection', async (event, overrides = {}) => 
       code: (error && error.code) || 'failed',
     };
   }
+});
+
+// PDF annotation file pickers (v5 M4.3/M4.5 UI)
+ipcMain.handle('pdf:annotations-pick-file', async (event, { kind } = {}) => {
+  if (!isMainWindowSender(event)) return { canceled: true, error: 'Unauthorized sender' };
+  try {
+    if (kind === 'output') {
+      const result = await dialog.showSaveDialog(mainWindow, {
+        title: 'Save Annotated PDF',
+        defaultPath: currentFile && currentFile.toLowerCase().endsWith('.pdf')
+          ? currentFile.replace(/\.pdf$/i, '-annotated.pdf')
+          : 'annotated.pdf',
+        filters: [{ name: 'PDF Document', extensions: ['pdf'] }],
+      });
+      if (result.canceled || !result.filePath) return { canceled: true };
+      return { canceled: false, path: result.filePath };
+    }
+    const isImage = kind === 'image';
+    const result = await dialog.showOpenDialog(mainWindow, {
+      title: isImage ? 'Select Signature Image' : 'Select PDF',
+      properties: ['openFile'],
+      filters: isImage
+        ? [{ name: 'Images', extensions: ['png', 'jpg', 'jpeg'] }]
+        : [{ name: 'PDF Documents', extensions: ['pdf'] }],
+    });
+    if (result.canceled || !result.filePaths || result.filePaths.length === 0) {
+      return { canceled: true };
+    }
+    return { canceled: false, path: result.filePaths[0] };
+  } catch (error) {
+    return {
+      canceled: true,
+      error: error && error.message ? error.message : 'Could not select file',
+    };
+  }
+});
+
+// Office preview/handoff (v5 M4.6) — no LibreOffice needed for DOCX/PPTX/XLSX/ODF reading.
+ipcMain.handle('office:pick-file', async (event) => {
+  if (!isMainWindowSender(event)) return { canceled: true, error: 'Unauthorized sender' };
+  const result = await dialog.showOpenDialog(mainWindow, {
+    title: 'Open Office Document',
+    properties: ['openFile'],
+    filters: [
+      {
+        name: 'Office Documents',
+        extensions: OfficePreview.getSupportedOfficeExtensions(),
+      },
+      { name: 'All Files', extensions: ['*'] },
+    ],
+  });
+  if (result.canceled || !result.filePaths || result.filePaths.length === 0) {
+    return { canceled: true };
+  }
+  return { canceled: false, path: result.filePaths[0] };
+});
+
+ipcMain.handle('office:preview', async (event, { inputPath } = {}) => {
+  if (!isMainWindowSender(event)) return { success: false, error: 'Unauthorized sender' };
+  const validation = validatePath(inputPath);
+  if (!validation.valid) {
+    return { success: false, error: validation.error || 'Invalid file path' };
+  }
+  const realPath = validation.realPath || validation.resolved;
+  if (!isPathAccessible(realPath)) {
+    return { success: false, error: 'File is not accessible' };
+  }
+  try {
+    const stats = fs.statSync(realPath);
+    if (!stats.isFile()) return { success: false, error: 'Path is not a file' };
+  } catch {
+    return { success: false, error: 'File could not be read' };
+  }
+  try {
+    return await OfficePreview.previewOfficeFile(realPath, {
+      maxBytes: 50 * 1024 * 1024,
+    });
+  } catch (error) {
+    return {
+      success: false,
+      error: error && error.message ? error.message : 'Could not preview the Office file',
+    };
+  }
+});
+
+ipcMain.handle('office:to-markdown', async (event, { inputPath } = {}) => {
+  if (!isMainWindowSender(event)) return { success: false, error: 'Unauthorized sender' };
+  const validation = validatePath(inputPath);
+  if (!validation.valid) {
+    return { success: false, error: validation.error || 'Invalid file path' };
+  }
+  try {
+    return await OfficePreview.officeToMarkdown(validation.realPath || validation.resolved, {
+      maxBytes: 50 * 1024 * 1024,
+    });
+  } catch (error) {
+    return {
+      success: false,
+      error: error && error.message ? error.message : 'Could not convert the Office file',
+    };
+  }
+});
+
+// ============================================
+// Local GGUF engine (node-llama-cpp) IPC
+// ============================================
+ipcMain.handle('local-llama:status', async (event) => {
+  if (!isMainWindowSender(event)) throw new Error('Unauthorized sender');
+  if (localLlamaManager.getStatus().available === null) {
+    await localLlamaManager.checkAvailability();
+  }
+  const status = localLlamaManager.getStatus();
+  return { ...status, config: localLlamaManager.getConfig() };
+});
+
+ipcMain.handle('local-llama:detect', async (event) => {
+  if (!isMainWindowSender(event)) throw new Error('Unauthorized sender');
+  const [availability, gpu] = await Promise.all([
+    localLlamaManager.checkAvailability(),
+    localLlamaManager.detectGpu(),
+  ]);
+  return { availability, gpu, platform: process.platform, arch: process.arch };
+});
+
+ipcMain.handle('local-llama:save-config', async (event, patch = {}) => {
+  if (!isMainWindowSender(event)) throw new Error('Unauthorized sender');
+  const safePatch = {};
+  if (patch && typeof patch === 'object' && !Array.isArray(patch)) {
+    for (const key of [
+      'modelPath',
+      'contextSize',
+      'gpu',
+      'gpuLayers',
+      'maxTokens',
+      'temperature',
+    ]) {
+      if (Object.prototype.hasOwnProperty.call(patch, key)) safePatch[key] = patch[key];
+    }
+  }
+  const config = localLlamaManager.saveConfig(safePatch);
+  return { success: true, config };
+});
+
+ipcMain.handle('local-llama:load', async (event, patch = {}) => {
+  if (!isMainWindowSender(event)) throw new Error('Unauthorized sender');
+  try {
+    const safePatch = {};
+    if (patch && typeof patch === 'object' && !Array.isArray(patch)) {
+      for (const key of ['modelPath', 'contextSize', 'gpu', 'gpuLayers', 'maxTokens', 'temperature']) {
+        if (Object.prototype.hasOwnProperty.call(patch, key)) safePatch[key] = patch[key];
+      }
+    }
+    await localLlamaManager.loadModel(safePatch);
+    return { success: true, status: localLlamaManager.getStatus() };
+  } catch (error) {
+    return {
+      success: false,
+      error: error && error.message ? error.message : 'Could not load local model',
+      code: (error && error.code) || 'local_llama_load_failed',
+      status: localLlamaManager.getStatus(),
+    };
+  }
+});
+
+ipcMain.handle('local-llama:unload', async (event) => {
+  if (!isMainWindowSender(event)) throw new Error('Unauthorized sender');
+  const status = await localLlamaManager.unloadModel();
+  return { success: true, status };
+});
+
+ipcMain.handle('local-llama:browse-model', async (event) => {
+  if (!isMainWindowSender(event)) throw new Error('Unauthorized sender');
+  const result = await dialog.showOpenDialog(mainWindow, {
+    title: 'Select GGUF Model',
+    properties: ['openFile'],
+    filters: [
+      { name: 'GGUF Models', extensions: ['gguf'] },
+      { name: 'All Files', extensions: ['*'] },
+    ],
+  });
+  if (result.canceled || !result.filePaths || result.filePaths.length === 0) {
+    return { canceled: true };
+  }
+  return { canceled: false, path: result.filePaths[0] };
+});
+
+ipcMain.handle('local-llama:scan-servers', async (event) => {
+  if (!isMainWindowSender(event)) throw new Error('Unauthorized sender');
+  const fetchImpl = globalThis.fetch;
+  const servers = await Promise.all(
+    LOCAL_SERVER_PRESETS.map(async (preset) => {
+      const models = await guessLocalServerModels(preset.baseUrl, fetchImpl);
+      return models ? { ...preset, models } : null;
+    })
+  );
+  return { success: true, servers: servers.filter(Boolean) };
+});
+
+// ============================================
+// Opt-in diagnostics (v5 M7.5)
+// ============================================
+ipcMain.handle('diagnostics:status', async (event) => {
+  if (!isMainWindowSender(event)) return { enabled: false, stats: null };
+  return { enabled: diagnostics.isEnabled(), stats: diagnostics.stats() };
+});
+
+ipcMain.handle('diagnostics:set-enabled', async (event, enabled) => {
+  if (!isMainWindowSender(event)) throw new Error('Unauthorized sender');
+  diagnostics.setEnabled(enabled === true);
+  const status = { enabled: diagnostics.isEnabled(), stats: diagnostics.stats() };
+  if (mainWindow && !mainWindow.isDestroyed()) {
+    mainWindow.webContents.send('diagnostics-changed', status.enabled);
+  }
+  return status;
+});
+
+ipcMain.handle('diagnostics:capture', async (event, payload = {}) => {
+  if (!isMainWindowSender(event)) return null;
+  if (!diagnostics.isEnabled()) return null;
+  const message = payload && typeof payload.message === 'string' ? payload.message : 'Renderer error';
+  const error = new Error(message);
+  if (payload && typeof payload.stack === 'string') error.stack = payload.stack;
+  const context =
+    payload && payload.context && typeof payload.context === 'object' ? payload.context : {};
+  return diagnostics.captureError(error, { ...context, source: context.source || 'renderer' });
+});
+
+ipcMain.handle('diagnostics:list', async (event) => {
+  if (!isMainWindowSender(event)) return [];
+  return diagnostics.listEvents();
+});
+
+ipcMain.handle('diagnostics:report', async (event) => {
+  if (!isMainWindowSender(event)) return '';
+  return diagnostics.getReport();
+});
+
+ipcMain.handle('diagnostics:export', async (event) => {
+  if (!isMainWindowSender(event)) return '';
+  return diagnostics.exportJson();
+});
+
+ipcMain.handle('diagnostics:clear', async (event) => {
+  if (!isMainWindowSender(event)) return { success: false };
+  await diagnostics.clear();
+  return { success: true, stats: diagnostics.stats() };
 });
 
 // ============================================
@@ -6838,12 +7609,116 @@ ipcMain.handle(
 // active window as the parent of the save dialog. Last-used font is
 // persisted to <userData>/settings.json via the JSON store helper.
 
-ipcMain.handle('ascii:list-fonts', () => AsciiArt.listFonts());
+// ---------------------------------------------------------------------------
+// Template Store (v5 M5.7) + custom ASCII fonts (v5 M6.4)
+// ---------------------------------------------------------------------------
+let _templateStoreInstance = null;
+function getTemplateStoreInstance() {
+  if (!_templateStoreInstance) {
+    _templateStoreInstance = TemplateStore.createTemplateStore({
+      filePath: path.join(app.getPath('userData'), 'custom-templates.json'),
+      fsImpl: fs,
+      pathImpl: path,
+    });
+  }
+  return _templateStoreInstance;
+}
 
-ipcMain.handle('ascii:get-font-meta', (_event, id) => AsciiArt.getFontMeta(id));
+ipcMain.handle('templates:list', async (event) => {
+  if (!isMainWindowSender(event)) return [];
+  return getTemplateStoreInstance().listTemplates();
+});
+
+ipcMain.handle('templates:save', async (event, template) => {
+  if (!isMainWindowSender(event)) throw new Error('Unauthorized sender');
+  try {
+    return { success: true, template: getTemplateStoreInstance().saveTemplate(template) };
+  } catch (error) {
+    return { success: false, error: error && error.message ? error.message : 'Could not save template' };
+  }
+});
+
+ipcMain.handle('templates:delete', async (event, id) => {
+  if (!isMainWindowSender(event)) return { success: false, error: 'Unauthorized sender' };
+  return { success: getTemplateStoreInstance().deleteTemplate(id) };
+});
+
+ipcMain.handle('templates:import', async (event, { payload, overwrite } = {}) => {
+  if (!isMainWindowSender(event)) return { success: false, error: 'Unauthorized sender' };
+  try {
+    const result = getTemplateStoreInstance().importTemplates(payload, { overwrite: overwrite === true });
+    return { success: true, ...result };
+  } catch (error) {
+    return { success: false, error: error && error.message ? error.message : 'Import failed' };
+  }
+});
+
+ipcMain.handle('templates:export', async (event, { ids, includeBuiltIn } = {}) => {
+  if (!isMainWindowSender(event)) throw new Error('Unauthorized sender');
+  return getTemplateStoreInstance().exportTemplates(ids || null, { includeBuiltIn: includeBuiltIn === true });
+});
+
+function asciiCustomFontsDir() {
+  return path.join(app.getPath('userData'), 'ascii-fonts');
+}
+
+ipcMain.handle('ascii:list-fonts', () =>
+  AsciiArt.listFonts({ customFontsDir: asciiCustomFontsDir(), fsImpl: fs, pathImpl: path })
+);
+
+ipcMain.handle('ascii:get-font-meta', (_event, id) =>
+  AsciiArt.getFontMeta(id, { customFontsDir: asciiCustomFontsDir(), fsImpl: fs, pathImpl: path })
+);
 
 ipcMain.handle('ascii:generate', (_event, { text, font, options } = {}) => {
-  return AsciiArt.generate({ text, font, options });
+  return AsciiArt.generate({
+    text,
+    font,
+    options,
+    customFontsDir: asciiCustomFontsDir(),
+    fsImpl: fs,
+    pathImpl: path,
+  });
+});
+
+ipcMain.handle('ascii:list-custom-fonts', () =>
+  AsciiFontManager.listCustomFonts({
+    dir: asciiCustomFontsDir(),
+    fsImpl: fs,
+    pathImpl: path,
+  })
+);
+
+ipcMain.handle('ascii:import-font', async (event) => {
+  const win = BrowserWindow.fromWebContents(event.sender);
+  const result = await dialog.showOpenDialog(win || mainWindow, {
+    title: 'Import FIGlet Font',
+    properties: ['openFile'],
+    filters: [
+      { name: 'FIGlet Fonts', extensions: ['flf', 'tlf'] },
+      { name: 'All Files', extensions: ['*'] },
+    ],
+  });
+  if (result.canceled || !result.filePaths || result.filePaths.length === 0) {
+    return { canceled: true };
+  }
+  const imported = AsciiFontManager.importFont({
+    sourcePath: result.filePaths[0],
+    dir: asciiCustomFontsDir(),
+    fsImpl: fs,
+    pathImpl: path,
+  });
+  return { canceled: false, ...imported };
+});
+
+ipcMain.handle('ascii:delete-custom-font', (event, { id, name } = {}) => {
+  return AsciiFontManager.deleteCustomFont({
+    id,
+    name,
+    dir: asciiCustomFontsDir(),
+    fsImpl: fs,
+    pathImpl: path,
+  });
 });
 
 ipcMain.handle('ascii:copy', (_event, text) => {
@@ -6907,40 +7782,21 @@ ipcMain.on('quick-note:hide', () => {
 });
 
 // Global shortcut works even when the app is not focused — the point of a
-// scratchpad. Registered on ready, unregistered on quit.
+// scratchpad. Registered on ready, unregistered on quit. The bindings come
+// from the same resolved shortcut map as the menu so user overrides apply.
 app.whenReady().then(() => {
-  const { globalShortcut } = require('electron');
-  const registered = globalShortcut.register('CommandOrControl+Alt+Q', () => {
-    openQuickNoteWindow();
-  });
-  if (!registered) console.warn('Quick Note shortcut Ctrl+Alt+Q could not be registered');
-
-  // Daily-notes global shortcut: open (or create) today's YYYY-MM-DD.md.
-  // Ctrl+Alt+D = "diary". The handler fires even when the app is unfocused
-  // so the user can journal from anywhere on the desktop.
-  const dailyRegistered = globalShortcut.register('CommandOrControl+Alt+D', async () => {
-    try {
-      const result = DailyNotes.openOrCreate({
-        date: new Date(),
-        dir: dailyNotesDir(),
-        templateDir: dailyNotesTemplateDir(),
-        fs,
-        pathUtil: path,
-        now: new Date(),
-      });
-      if (mainWindow && !mainWindow.isDestroyed()) {
-        mainWindow.webContents.send('file-opened', { filePath: result.path });
-      }
-    } catch (err) {
-      console.warn('[daily-notes] open failed:', err && err.message);
-    }
-  });
-  if (!dailyRegistered) console.warn('Daily Notes shortcut Ctrl+Alt+D could not be registered');
+  registerGlobalShortcuts();
 });
 app.on('will-quit', () => {
   const { globalShortcut } = require('electron');
-  globalShortcut.unregister('CommandOrControl+Alt+Q');
-  globalShortcut.unregister('CommandOrControl+Alt+D');
+  for (const accelerator of registeredGlobalShortcuts.values()) {
+    try {
+      globalShortcut.unregister(accelerator);
+    } catch {
+      // ignore unregister errors during shutdown
+    }
+  }
+  registeredGlobalShortcuts.clear();
 });
 
 // IPC Handler for loading document templates
@@ -7568,6 +8424,19 @@ ipcMain.handle('git-push', async () => {
 ipcMain.handle('git-pull', async () => {
   const dir = currentFile ? path.dirname(currentFile) : process.cwd();
   return GitOperations.pull(dir);
+});
+ipcMain.handle('git-conflicts', async () => {
+  const dir = currentFile ? path.dirname(currentFile) : process.cwd();
+  return GitOperations.listConflicts(dir);
+});
+ipcMain.handle('git-resolve-conflict', async (event, { file, strategy } = {}) => {
+  if (!isMainWindowSender(event)) return { error: 'Unauthorized sender' };
+  const dir = currentFile ? path.dirname(currentFile) : process.cwd();
+  return GitOperations.resolveConflict(dir, file, strategy);
+});
+ipcMain.handle('git-log-graph', async (event, { maxCount } = {}) => {
+  const dir = currentFile ? path.dirname(currentFile) : process.cwd();
+  return GitOperations.logGraph(dir, Number.isInteger(maxCount) ? maxCount : 20);
 });
 
 // ============================================

@@ -207,8 +207,10 @@ async function ask({ question, files, topK = 5, nowMs = Date.now(), engine = nul
   const eng = engine || SemanticEngine.defaultEngine();
 
   let chunkHits;
-  if (eng.isNeural) {
-    // Neural: rank directly on the question against the chunk corpus.
+  if (eng.isNeural || eng.isLocalEmbedding) {
+    // Neural or local embedding engine: rank directly on the question
+    // against the whole chunk corpus (no lexical prefilter, which would
+    // discard semantically-related passages that lack exact query terms).
     chunkHits = await eng.rank(cleaned, chunkCorpus);
   } else {
     // TF-idF: broad doc pass first (caps the chunk corpus), then chunk rank.

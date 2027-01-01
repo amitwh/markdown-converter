@@ -1,0 +1,98 @@
+{
+  "appName": "MarkdownConverter",
+  "menu": {
+    "file": "File",
+    "edit": "Edit",
+    "view": "View",
+    "tools": "Tools",
+    "help": "Help"
+  },
+  "file": {
+    "new": "New",
+    "open": "Open",
+    "save": "Save",
+    "saveAs": "Save As",
+    "export": "Export",
+    "publish": "Publish",
+    "print": "Print",
+    "exit": "Exit"
+  },
+  "edit": {
+    "undo": "Undo",
+    "redo": "Redo",
+    "cut": "Cut",
+    "copy": "Copy",
+    "paste": "Paste",
+    "selectAll": "Select All",
+    "find": "Find",
+    "findReplace": "Find and Replace",
+    "preferences": "Preferences",
+    "shortcuts": "Keyboard Shortcuts"
+  },
+  "view": {
+    "togglePreview": "Toggle Preview",
+    "toggleSidebar": "Toggle Sidebar",
+    "toggleZenMode": "Toggle Zen Mode",
+    "commandPalette": "Command Palette",
+    "quickSwitcher": "Quick Switcher"
+  },
+  "tools": {
+    "aiSlop": "AI Slop Remover",
+    "promptLibrary": "Prompt Library",
+    "lint": "Lint Document",
+    "frontmatter": "Frontmatter Editor",
+    "pluginManager": "Plugin Manager",
+    "pdfAnnotations": "PDF Annotations",
+    "officePreview": "Office Preview",
+    "diagnostics": "Diagnostics",
+    "localModels": "Local Models"
+  },
+  "dialogs": {
+    "preferences": {
+      "title": "Preferences",
+      "save": "Save",
+      "cancel": "Cancel",
+      "reset": "Reset"
+    },
+    "shortcuts": {
+      "title": "Keyboard Shortcuts"
+    },
+    "publish": {
+      "title": "Publish",
+      "exportBundle": "Export Bundle",
+      "publishGist": "Publish Gist"
+    },
+    "diagnostics": {
+      "title": "Diagnostics",
+      "enabled": "Diagnostics Enabled",
+      "clear": "Clear Diagnostics",
+      "export": "Export Diagnostics",
+      "copy": "Copy Diagnostics"
+    },
+    "localModels": {
+      "title": "Local Models",
+      "scan": "Scan Models"
+    }
+  },
+  "status": {
+    "saved": "Saved",
+    "unsaved": "Unsaved changes",
+    "error": "Error"
+  },
+  "common": {
+    "close": "Close",
+    "copy": "Copy",
+    "refresh": "Refresh",
+    "loading": "Loading…",
+    "retry": "Retry",
+    "yes": "Yes",
+    "no": "No"
+  },
+  "notifications": {
+    "fileSaved": "File saved",
+    "exportComplete": "Exported to {format}",
+    "publishSuccess": "Published successfully",
+    "updateAvailable": "Update available",
+    "unexpectedError": "Something went wrong"
+  }
+}

@@ -4,6 +4,7 @@
  */
 
 const { ipcRenderer, webUtils } = require('electron');
+const ShortcutMap = require('./utils/shortcut-map');
 const { AutosaveController } = require('./renderer/autosave-client');
 const writingStats = require('./utils/writing-stats');
 const { mountFootnotePreview } = require('./renderer/footnote-preview');
@@ -29,6 +30,100 @@ const {
 // its real path); closing a tab without saving leaves it in place so the
 // user can recover later.
 const autosaveController = new AutosaveController();
+
+// Customisable shortcut state (v5 M2.5). Seeded from defaults until the main
+// process returns persisted overrides; kept in sync via `shortcuts-changed`.
+let shortcutSnapshot = { overrides: {}, shortcuts: {}, conflicts: [] };
+
+function normalizeShortcutSnapshot(raw) {
+  const data = raw && typeof raw === 'object' ? raw : {};
+  const overrides =
+    data.overrides && typeof data.overrides === 'object' && !Array.isArray(data.overrides)
+      ? data.overrides
+      : {};
+  const shortcuts =
+    data.shortcuts && typeof data.shortcuts === 'object' && !Array.isArray(data.shortcuts)
+      ? data.shortcuts
+      : ShortcutMap.resolveShortcuts(overrides);
+  return {
+    overrides,
+    shortcuts,
+    conflicts: Array.isArray(data.conflicts) ? data.conflicts : [],
+  };
+}
+
+function resolvedShortcut(id) {
+  const entry = shortcutSnapshot.shortcuts && shortcutSnapshot.shortcuts[id];
+  if (entry && typeof entry.shortcut === 'string') return entry.shortcut;
+  const def = ShortcutMap.DEFAULT_SHORTCUTS[id];
+  return def ? def.shortcut : '';
+}
+
+// Opt-in diagnostics capture (v5 M7.5): only forwards errors when the user
+// has explicitly enabled diagnostics in the Diagnostics dialog.
+let diagnosticsEnabled = false;
+function refreshDiagnosticsEnabled() {
+  ipcRenderer
+    .invoke('diagnostics:status')
+    .then((status) => {
+      diagnosticsEnabled = Boolean(status && status.enabled);
+    })
+    .catch(() => {});
+}
+ipcRenderer.on('diagnostics-changed', (_event, enabled) => {
+  diagnosticsEnabled = enabled === true;
+});
+ipcRenderer.on('locale-changed', (_event, locale) => {
+  try {
+    const i18n = require('./i18n');
+    i18n.setLocale(locale);
+  } catch {
+    // i18n module unavailable — keep current UI language
+  }
+  document.documentElement.lang = locale === 'hi' ? 'hi' : 'en';
+});
+refreshDiagnosticsEnabled();
+ipcRenderer
+  .invoke('preferences:get')
+  .then((prefs) => {
+    const locale = prefs && prefs.locale === 'hi' ? 'hi' : 'en';
+    document.documentElement.lang = locale;
+    try {
+      require('./i18n').setLocale(locale);
+    } catch {
+      // keep default
+    }
+  })
+  .catch(() => {});
+window.addEventListener('error', (event) => {
+  if (!diagnosticsEnabled) return;
+  const filename =
+    typeof event.filename === 'string' ? event.filename.split(/[\\/]/).pop() : '';
+  ipcRenderer
+    .invoke('diagnostics:capture', {
+      message: event.message || 'Renderer error',
+      stack: event.error && typeof event.error.stack === 'string' ? event.error.stack : '',
+      context: { source: 'window.error', filename, lineno: event.lineno || 0 },
+    })
+    .catch(() => {});
+});
+window.addEventListener('unhandledrejection', (event) => {
+  if (!diagnosticsEnabled) return;
+  const reason = event && event.reason;
+  const message =
+    reason && typeof reason.message === 'string'
+      ? reason.message
+      : typeof reason === 'string'
+        ? reason
+        : 'Unhandled promise rejection';
+  ipcRenderer
+    .invoke('diagnostics:capture', {
+      message,
+      stack: reason && typeof reason.stack === 'string' ? reason.stack : '',
+      context: { source: 'unhandledrejection' },
+    })
+    .catch(() => {});
+});
 const marked = require('marked');
 const { markedHighlight } = require('marked-highlight');
 const createDOMPurify = require('dompurify');
@@ -717,6 +812,7 @@ class TabManager {
       findMatches: [],
       currentMatchIndex: -1,
       type: 'markdown',
+      pinned: false,
       // 'markdown' or 'pdf'
       // PDF-specific state
       pdfDoc: null,
@@ -740,6 +836,59 @@ class TabManager {
         this.switchToTab(tabId);
       }
     });
+    // Tab context menu (pin / close others) and drag-to-reorder (v5 M2.6).
+    document.getElementById('tab-bar').addEventListener('contextmenu', (e) => {
+      const tabEl = e.target.closest?.('.tab');
+      if (!tabEl) return;
+      e.preventDefault();
+      this.openTabContextMenu(parseInt(tabEl.dataset.tabId), e.clientX, e.clientY);
+    });
+    let draggedTabId = null;
+    const tabBar = document.getElementById('tab-bar');
+    tabBar.addEventListener('dragstart', (e) => {
+      const tabEl = e.target.closest?.('.tab');
+      if (!tabEl) return;
+      draggedTabId = parseInt(tabEl.dataset.tabId);
+      tabEl.classList.add('tab--dragging');
+      if (e.dataTransfer) {
+        e.dataTransfer.effectAllowed = 'move';
+        try {
+          e.dataTransfer.setData('text/plain', String(draggedTabId));
+        } catch {
+          // Some environments disallow setData; the closure id still works.
+        }
+      }
+    });
+    tabBar.addEventListener('dragend', () => {
+      draggedTabId = null;
+      tabBar.querySelectorAll('.tab--dragging, .tab--drop-before, .tab--drop-after').forEach((el) => {
+        el.classList.remove('tab--dragging', 'tab--drop-before', 'tab--drop-after');
+      });
+    });
+    tabBar.addEventListener('dragover', (e) => {
+      if (draggedTabId === null) return;
+      const tabEl = e.target.closest?.('.tab');
+      if (!tabEl) return;
+      e.preventDefault();
+      if (e.dataTransfer) e.dataTransfer.dropEffect = 'move';
+      const rect = tabEl.getBoundingClientRect();
+      const after = e.clientX > rect.left + rect.width / 2;
+      tabBar.querySelectorAll('.tab--drop-before, .tab--drop-after').forEach((el) => {
+        el.classList.remove('tab--drop-before', 'tab--drop-after');
+      });
+      tabEl.classList.add(after ? 'tab--drop-after' : 'tab--drop-before');
+    });
+    tabBar.addEventListener('drop', (e) => {
+      if (draggedTabId === null) return;
+      const tabEl = e.target.closest?.('.tab');
+      if (!tabEl) return;
+      e.preventDefault();
+      const targetId = parseInt(tabEl.dataset.tabId);
+      const rect = tabEl.getBoundingClientRect();
+      const after = e.clientX > rect.left + rect.width / 2;
+      this.reorderTab(draggedTabId, targetId, after);
+      draggedTabId = null;
+    });
 
     // Editor events for active tab
     this.setupEditorEvents();
@@ -750,27 +899,13 @@ class TabManager {
     // Find dialog events
     this.setupFindEvents();
 
-    // Keyboard shortcuts
+    // Keyboard shortcuts — new-tab / close-tab are dispatched by the global
+    // customisable-shortcut handler in the DOMContentLoaded setup below.
     document.addEventListener('keydown', (e) => {
       if (e.ctrlKey || e.metaKey) {
-        switch (e.key) {
-          case 'n':
-          case 't':
-            e.preventDefault();
-            this.createNewTab();
-            break;
-          case 'w':
-            if (this.tabs.size > 1) {
-              e.preventDefault();
-              this.closeTab(this.activeTabId);
-            }
-            break;
-          case 'Tab':
-            if (this.tabs.size > 1) {
-              e.preventDefault();
-              this.switchToNextTab();
-            }
-            break;
+        if (e.key === 'Tab' && this.tabs.size > 1) {
+          e.preventDefault();
+          this.switchToNextTab();
         }
       }
     });
@@ -787,6 +922,7 @@ class TabManager {
       findMatches: [],
       currentMatchIndex: -1,
       type: type,
+      pinned: false,
       // 'markdown' or 'pdf'
       // PDF-specific state
       pdfDoc: null,
@@ -824,6 +960,7 @@ class TabManager {
       findMatches: [],
       currentMatchIndex: -1,
       type: 'pdf',
+      pinned: false,
       // PDF-specific state
       pdfDoc: null,
       pdfCurrentPage: 1,
@@ -855,11 +992,38 @@ class TabManager {
                     <span class="pdf-zoom-level" id="pdf-zoom-${tab.id}">100%</span>
                     <button class="pdf-zoom-btn" data-action="zoom-in" title="Zoom In">+</button>
                     <button class="pdf-zoom-btn" data-action="fit-width" title="Fit Width">↔</button>
+                    <button class="pdf-zoom-btn" data-action="fit-page" title="Fit Page">⤢</button>
                     <button class="pdf-rotate-btn" data-action="rotate-left" title="Rotate Left">↺</button>
                     <button class="pdf-rotate-btn" data-action="rotate-right" title="Rotate Right">↻</button>
+                    <span class="pdf-controls-spacer"></span>
+                    <input type="search" class="pdf-find-input" id="pdf-find-${tab.id}" placeholder="Find in PDF…" aria-label="Find in PDF">
+                    <button class="pdf-zoom-btn" data-action="find" title="Find next match">🔍</button>
+                    <button class="pdf-annotate-btn" data-action="annotate" title="Annotate, sign or redact this PDF">Annotate</button>
+                    <select class="pdf-tools-select" id="pdf-tools-${tab.id}" aria-label="PDF tools">
+                        <option value="">PDF Tools…</option>
+                        <option value="watermark">Watermark</option>
+                        <option value="pageNumbers">Page Numbers</option>
+                        <option value="crop">Crop</option>
+                        <option value="rotate">Rotate Pages</option>
+                        <option value="delete">Delete Pages</option>
+                        <option value="reorder">Reorder Pages</option>
+                        <option value="split">Split</option>
+                        <option value="merge">Merge</option>
+                        <option value="compress">Compress</option>
+                        <option value="encrypt">Password Protect</option>
+                        <option value="decrypt">Remove Password</option>
+                        <option value="extractText">Extract Text</option>
+                        <option value="extractImages">Extract Images</option>
+                        <option value="removeWatermark">Remove Watermark Annotations</option>
+                        <option value="cover">Cover Area</option>
+                        <option value="fillForm">Fill Form</option>
+                    </select>
                 </div>
                 <div class="pdf-canvas-container">
-                    <canvas id="pdf-canvas-${tab.id}"></canvas>
+                    <div class="pdf-canvas-wrap" id="pdf-canvas-wrap-${tab.id}">
+                        <canvas id="pdf-canvas-${tab.id}"></canvas>
+                        <div class="pdf-text-layer" id="pdf-text-layer-${tab.id}" aria-hidden="true"></div>
+                    </div>
                 </div>
             </div>
         `;
@@ -919,8 +1083,59 @@ class TabManager {
           tab.pdfRotation = (tab.pdfRotation + 90) % 360;
           await this.renderPdfPageInTab(tabId);
           break;
+        case 'fit-page': {
+          const page = await tab.pdfDoc.getPage(tab.pdfCurrentPage);
+          const viewport = page.getViewport({ scale: 1, rotation: tab.pdfRotation });
+          const host = container.querySelector('.pdf-canvas-container');
+          const availWidth = Math.max(100, host.clientWidth - 48);
+          const availHeight = Math.max(100, host.clientHeight - 48);
+          tab.pdfZoomLevel = Math.max(
+            0.25,
+            Math.min(availWidth / viewport.width, availHeight / viewport.height)
+          );
+          await this.renderPdfPageInTab(tabId);
+          break;
+        }
+        case 'find': {
+          const input = document.getElementById(`pdf-find-${tabId}`);
+          await this.findInPdfTab(tabId, input ? input.value.trim() : '');
+          break;
+        }
+        case 'annotate':
+          openPdfAnnotationsDialog({ initialPath: tab.filePath || '' });
+          break;
       }
     });
+    // Enter inside the PDF search box searches; Escape clears it.
+    const findInput = document.getElementById(`pdf-find-${tabId}`);
+    if (findInput) {
+      findInput.addEventListener('keydown', async (e) => {
+        if (e.key === 'Enter') {
+          e.preventDefault();
+          await this.findInPdfTab(tabId, findInput.value.trim());
+        } else if (e.key === 'Escape') {
+          findInput.value = '';
+          const tab = this.tabs.get(tabId);
+          if (tab) {
+            tab.pdfFindQuery = '';
+            await this.renderPdfPageInTab(tabId);
+          }
+        }
+      });
+    }
+    const toolsSelect = document.getElementById(`pdf-tools-${tabId}`);
+    if (toolsSelect) {
+      toolsSelect.addEventListener('change', () => {
+        const operation = toolsSelect.value;
+        toolsSelect.value = '';
+        if (!operation) return;
+        const tab = this.tabs.get(tabId);
+        ipcRenderer.send('show-pdf-editor-from-toolbar', {
+          operation,
+          filePath: tab && tab.filePath ? tab.filePath : null,
+        });
+      });
+    }
 
     // Page input handler
     const pageInput = document.getElementById(`pdf-page-${tabId}`);
@@ -979,6 +1194,7 @@ class TabManager {
         viewport: viewport,
       }).promise;
 
+      await this.renderPdfTextLayer(tabId, page, viewport);
       // Update UI
       document.getElementById(`pdf-page-${tabId}`).value = tab.pdfCurrentPage;
       document.getElementById(`pdf-zoom-${tabId}`).textContent =
@@ -986,6 +1202,85 @@ class TabManager {
     } catch (error) {
       console.error('Error rendering PDF page:', error);
     }
+  }
+  /**
+   * Render a selectable/transparent pdf.js text layer over the canvas.
+   * Text search highlights matching spans when tab.pdfFindQuery is set.
+   */
+  async renderPdfTextLayer(tabId, page, viewport) {
+    const layer = document.getElementById(`pdf-text-layer-${tabId}`);
+    if (!layer) return;
+    layer.innerHTML = '';
+    layer.style.width = `${viewport.width}px`;
+    layer.style.height = `${viewport.height}px`;
+    let textContent;
+    try {
+      textContent = await page.getTextContent();
+    } catch {
+      return;
+    }
+    const tab = this.tabs.get(tabId);
+    const query = tab && typeof tab.pdfFindQuery === 'string' ? tab.pdfFindQuery.toLowerCase() : '';
+    let Util = null;
+    try {
+      const pdfjs = getPdfjsLib();
+      Util = pdfjs.Util || (pdfjs.default && pdfjs.default.Util) || null;
+    } catch {
+      Util = null;
+    }
+    if (!Util || typeof Util.transform !== 'function') return;
+    for (const item of (textContent && textContent.items) || []) {
+      if (!item || typeof item.str !== 'string' || !item.str.trim()) continue;
+      const tx = Util.transform(viewport.transform, item.transform);
+      const fontHeight = Math.hypot(tx[2], tx[3]) || Math.abs(tx[3]) || 10;
+      const span = document.createElement('span');
+      span.textContent = item.str;
+      span.style.left = `${tx[4]}px`;
+      span.style.top = `${tx[5] - fontHeight}px`;
+      span.style.fontSize = `${fontHeight}px`;
+      span.style.fontFamily = 'sans-serif';
+      if (typeof tx[0] === 'number' && Math.abs(tx[0]) > 0.01) {
+        span.style.transform = `scaleX(${Math.max(0.2, Math.min(4, Math.abs(tx[0]) / fontHeight))})`;
+      }
+      if (query && item.str.toLowerCase().includes(query)) {
+        span.classList.add('pdf-text-hit');
+      }
+      layer.appendChild(span);
+    }
+  }
+  /** Search the open PDF for a query, starting on the current page. */
+  async findInPdfTab(tabId, query) {
+    const tab = this.tabs.get(tabId);
+    const statusEl = document.getElementById('status-text');
+    if (!tab || !tab.pdfDoc) return;
+    if (!query) {
+      tab.pdfFindQuery = '';
+      await this.renderPdfPageInTab(tabId);
+      return;
+    }
+    tab.pdfFindQuery = query;
+    const lower = query.toLowerCase();
+    const total = tab.pdfDoc.numPages;
+    const start = tab.pdfCurrentPage;
+    for (let offset = 0; offset < total; offset++) {
+      const pageNum = ((start - 1 + offset) % total) + 1;
+      try {
+        const page = await tab.pdfDoc.getPage(pageNum);
+        const content = await page.getTextContent();
+        const text = (content.items || [])
+          .map((item) => (item && typeof item.str === 'string' ? item.str : ''))
+          .join(' ');
+        if (text.toLowerCase().includes(lower)) {
+          tab.pdfCurrentPage = pageNum;
+          await this.renderPdfPageInTab(tabId);
+          if (statusEl) statusEl.textContent = `Found "${query}" on page ${pageNum}.`;
+          return;
+        }
+      } catch {
+        // skip unreadable page
+      }
+    }
+    if (statusEl) statusEl.textContent = `"${query}" was not found in this PDF.`;
   }
   createTabElements(tab) {
     // Create tab content container
@@ -1096,6 +1391,10 @@ class TabManager {
 
     const tab = this.tabs.get(tabId);
     if (!tab) return;
+    if (tab.pinned) {
+      notifyUser('This tab is pinned. Unpin it (right-click → Unpin tab) before closing.', 'info');
+      return;
+    }
     if (tab.isDirty && tab.type === 'markdown') {
       // Show confirmation dialog for unsaved changes (only for markdown)
       const { showConfirmDialog } = require('./renderer/prompt-dialog');
@@ -1151,31 +1450,155 @@ class TabManager {
     this.updateTabBar();
     this.scheduleSessionPersist(); // crash-recovery snapshot
   }
+  /** Escape text for safe innerHTML interpolation (tab titles come from paths). */
+  escapeTabText(value) {
+    return String(value ?? '')
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;')
+      .replace(/'/g, '&#39;');
+  }
   updateTabBar() {
     const tabBar = document.getElementById('tab-bar');
+    if (!tabBar) return;
     const existingTabs = tabBar.querySelectorAll('.tab');
 
     // Remove all existing tab elements except the new tab button
     existingTabs.forEach((tab) => tab.remove());
 
-    // Add tabs in order
-    const sortedTabs = Array.from(this.tabs.values()).sort((a, b) => a.id - b.id);
+    // Add tabs in Map insertion order (drag-reorder rebuilds the Map so the
+    // order survives session persistence as well).
+    const sortedTabs = Array.from(this.tabs.values());
     const newTabBtn = document.getElementById('new-tab-btn');
     sortedTabs.forEach((tab) => {
       const tabElement = document.createElement('div');
       const typeClass = tab.type === 'pdf' ? 'pdf-tab' : 'markdown-tab';
-      tabElement.className = `tab ${typeClass} ${tab.id === this.activeTabId ? 'active' : ''}`;
+      tabElement.className = `tab ${typeClass} ${tab.id === this.activeTabId ? 'active' : ''}${tab.pinned ? ' tab--pinned' : ''}`;
       tabElement.dataset.tabId = tab.id;
       tabElement.dataset.tabType = tab.type || 'markdown';
-      const title = tab.filePath ? tab.filePath.split('/').pop() : tab.title;
+      tabElement.draggable = true;
+      const rawTitle = tab.filePath ? tab.filePath.split(/[\\/]/).pop() : tab.title;
+      const title = this.escapeTabText(rawTitle || 'Untitled');
       const dirtyIndicator = tab.isDirty ? ' •' : '';
       const typeIndicator = tab.type === 'pdf' ? '📄 ' : '';
+      const pinIndicator = tab.pinned ? '📌 ' : '';
+      const closeButton = tab.pinned
+        ? ''
+        : '<button class="tab-close" title="Close tab" aria-label="Close tab">×</button>';
+      const pinBadge = tab.pinned
+        ? '<span class="tab-pin-badge" title="Pinned" aria-label="Pinned">📌</span>'
+        : '';
       tabElement.innerHTML = `
-                <span class="tab-title">${typeIndicator}${title}${dirtyIndicator}</span>
-                <button class="tab-close" title="Close tab">×</button>
+                <span class="tab-title">${pinIndicator}${typeIndicator}${title}${dirtyIndicator}</span>
+                ${pinBadge}${closeButton}
             `;
       tabBar.insertBefore(tabElement, newTabBtn);
     });
+  }
+  /** Toggle the pinned state of a tab. Pinned tabs survive Close Others. */
+  togglePinTab(tabId) {
+    const tab = this.tabs.get(tabId);
+    if (!tab) return;
+    tab.pinned = !tab.pinned;
+    this.updateTabBar();
+    this.scheduleSessionPersist();
+  }
+  /**
+   * Reorder a tab before/after another tab by rebuilding the Map in the new
+   * order. Persists immediately so session restore preserves the order.
+   */
+  reorderTab(draggedId, targetId, after = false) {
+    if (!this.tabs.has(draggedId) || !this.tabs.has(targetId)) return;
+    if (draggedId === targetId) return;
+    const entries = Array.from(this.tabs.entries());
+    const draggedIndex = entries.findIndex(([id]) => id === draggedId);
+    const [dragged] = entries.splice(draggedIndex, 1);
+    let targetIndex = entries.findIndex(([id]) => id === targetId);
+    if (targetIndex < 0) {
+      // Target vanished; restore and abort.
+      this.updateTabBar();
+      return;
+    }
+    if (after) targetIndex += 1;
+    entries.splice(targetIndex, 0, dragged);
+    this.tabs = new Map(entries);
+    this.updateTabBar();
+    this.persistSession();
+  }
+  /** Close every tab except the given one; pinned tabs are protected. */
+  async closeOtherTabs(keepTabId) {
+    const toClose = [];
+    for (const [id, tab] of this.tabs.entries()) {
+      if (id === keepTabId) continue;
+      if (tab.pinned) continue;
+      toClose.push(id);
+    }
+    for (const id of toClose) {
+      if (this.tabs.has(id)) await this.closeTab(id);
+    }
+    if (this.tabs.has(keepTabId) && this.activeTabId !== keepTabId) {
+      this.switchToTab(keepTabId);
+    }
+  }
+  /** Show a small CAMS2 context menu for a tab. */
+  openTabContextMenu(tabId, clientX, clientY) {
+    const tab = this.tabs.get(tabId);
+    if (!tab) return;
+    document.querySelectorAll('.tab-context-menu').forEach((el) => el.remove());
+    const menu = document.createElement('div');
+    menu.className = 'tab-context-menu';
+    menu.setAttribute('role', 'menu');
+    const items = [
+      {
+        label: tab.pinned ? 'Unpin tab' : 'Pin tab',
+        action: () => this.togglePinTab(tabId),
+      },
+      {
+        label: 'Close tab',
+        action: () => this.closeTab(tabId),
+        disabled: tab.pinned || this.tabs.size <= 1,
+      },
+      {
+        label: 'Close other tabs',
+        action: () => this.closeOtherTabs(tabId),
+        disabled: this.tabs.size <= 1,
+      },
+    ];
+    for (const item of items) {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'tab-context-menu-item';
+      btn.setAttribute('role', 'menuitem');
+      btn.textContent = item.label;
+      if (item.disabled) btn.disabled = true;
+      btn.addEventListener('click', (event) => {
+        event.stopPropagation();
+        menu.remove();
+        item.action();
+      });
+      menu.appendChild(btn);
+    }
+    document.body.appendChild(menu);
+    const maxX = Math.max(8, window.innerWidth - 190);
+    const maxY = Math.max(8, window.innerHeight - 130);
+    menu.style.left = `${Math.min(clientX, maxX)}px`;
+    menu.style.top = `${Math.min(clientY, maxY)}px`;
+    const dismiss = (event) => {
+      if (!menu.isConnected) {
+        document.removeEventListener('mousedown', dismiss, true);
+        document.removeEventListener('keydown', onKey, true);
+        return;
+      }
+      if (event.type === 'keydown' && event.key !== 'Escape') return;
+      if (event.type === 'mousedown' && menu.contains(event.target)) return;
+      menu.remove();
+      document.removeEventListener('mousedown', dismiss, true);
+      document.removeEventListener('keydown', onKey, true);
+    };
+    const onKey = (event) => dismiss(event);
+    document.addEventListener('mousedown', dismiss, true);
+    document.addEventListener('keydown', dismiss, true);
   }
   updateUI() {
     // Show/hide tab contents
@@ -1678,7 +2101,11 @@ class TabManager {
           // PDF tabs are view-only; reopen from the original path when it
           // still exists, otherwise skip silently.
           if (entry.filePath && fs.existsSync(entry.filePath)) {
-            this.createPdfTab(entry.filePath);
+            const pdfTabId = this.createPdfTab(entry.filePath);
+            if (entry.pinned) {
+              const pdfTab = this.tabs.get(pdfTabId);
+              if (pdfTab) pdfTab.pinned = true;
+            }
             restored++;
           }
           continue;
@@ -1689,14 +2116,15 @@ class TabManager {
           // unsaved buffer on top when the snapshot captured one.
           const onDisk = fs.readFileSync(entry.filePath, 'utf-8');
           this.openFile(entry.filePath, onDisk);
-          if (entry.isDirty && typeof entry.content === 'string') {
-            const tab = this.tabs.get(this.activeTabId);
-            if (tab) {
-              this.setEditorContent(tab.id, entry.content);
-              tab.isDirty = true;
-              this.updateTabBar();
-            }
+          const restoredTab = this.tabs.get(this.activeTabId);
+          if (entry.isDirty && typeof entry.content === 'string' && restoredTab) {
+            this.setEditorContent(restoredTab.id, entry.content);
+            restoredTab.isDirty = true;
           }
+          if (entry.pinned && restoredTab) {
+            restoredTab.pinned = true;
+          }
+          this.updateTabBar();
           restored++;
         } else if (typeof entry.content === 'string' && entry.content.length > 0) {
           // Untitled dirty buffer — the only copy is the snapshot itself.
@@ -1706,6 +2134,7 @@ class TabManager {
             this.setEditorContent(tab.id, entry.content);
             tab.title = entry.title || 'Untitled';
             tab.isDirty = true;
+            if (entry.pinned) tab.pinned = true;
             this.updatePreview(tab.id);
             this.updateTabBar();
           }
@@ -3001,6 +3430,10 @@ document.addEventListener('DOMContentLoaded', async () => {
           }),
         gitPush: () => ipcRenderer.invoke('git-push'),
         gitPull: () => ipcRenderer.invoke('git-pull'),
+        gitConflicts: () => ipcRenderer.invoke('git-conflicts'),
+        gitResolveConflict: (file, strategy) =>
+          ipcRenderer.invoke('git-resolve-conflict', { file, strategy }),
+        gitLogGraph: (maxCount) => ipcRenderer.invoke('git-log-graph', { maxCount }),
       }),
   });
   sidebarManager.registerPanel('snippets', {
@@ -3599,6 +4032,10 @@ document.addEventListener('DOMContentLoaded', async () => {
   const loader = new PluginLoader([builtInDir]);
   const discovered = loader.discoverPlugins();
   discovered.forEach((p) => pluginRegistry.register(p));
+  const aiPluginEntry = pluginRegistry.getPlugin('ai-assistant');
+  if (aiPluginEntry?.instance && typeof aiPluginEntry.instance.openSettings === 'function') {
+    window.openAISettingsModal = () => aiPluginEntry.instance.openSettings();
+  }
 
   const openPluginManagerDialog = () => {
     const { showPluginManagerDialog } = require('./renderer/plugin-manager-dialog');
@@ -4446,7 +4883,16 @@ document.addEventListener('DOMContentLoaded', async () => {
   commandPalette.register('Toggle Trash Panel', '', () => sidebarManager.togglePanel('trash'));
   commandPalette.register('Move Current File to Trash…', '', () => trashCurrentFile());
   commandPalette.register('Plugin Manager…', '', () => openPluginManagerDialog());
+  commandPalette.register('Publish…', '', () => openPublishDialog());
+  commandPalette.register('PDF Annotations, Signature & Redaction…', '', () =>
+    openPdfAnnotationsDialog()
+  );
+  commandPalette.register('Preview Office Document…', '', () => openOfficePreviewDialog());
+  commandPalette.register('Local GGUF Models…', '', () => openLocalModelsDialogStandalone());
+  commandPalette.register('Diagnostics & Error Reports…', '', () => openDiagnosticsDialog());
+  commandPalette.register('Template Manager…', '', () => openTemplateManagerDialog());
   commandPalette.register('Preferences…', 'Ctrl+,', () => openPreferencesDialog());
+  commandPalette.register('Keyboard Shortcuts…', '', () => openShortcutsDialog());
   commandPalette.register('PDF to Markdown (.md)…', '', () => runPdfToMarkdown());
   commandPalette.register('OCR PDF to Markdown…', '', () => runPdfOcrToMarkdown());
   commandPalette.register('Load Custom Preview CSS', '', triggerLoadCustomCSS);
@@ -4473,26 +4919,104 @@ document.addEventListener('DOMContentLoaded', async () => {
     overlay.show({ recent });
   });
 
-  // Keyboard shortcuts
-  document.addEventListener('keydown', (e) => {
-    // Ctrl+Shift+P — Command Palette
-    if (e.ctrlKey && e.shiftKey && e.key === 'P') {
-      e.preventDefault();
-      commandPalette.open();
+  // Keep command-palette shortcut hints in sync with user overrides.
+  function syncCommandPaletteShortcuts() {
+    if (typeof commandPalette.updateShortcut !== 'function') return;
+    const mapping = {
+      'New File': 'new-file',
+      'Open File': 'open-file',
+      Save: 'save',
+      'Toggle Preview': 'toggle-preview',
+      'New Tab': 'new-tab',
+      'Close Tab': 'close-tab',
+      'Find & Replace': 'find',
+      'Toggle Zen Mode': 'zen-mode',
+      'Markdown Lint': 'lint-markdown',
+      'AI Prompt Library…': 'prompt-library',
+      'Set Writing Goal': 'writing-goal',
+    };
+    for (const [label, id] of Object.entries(mapping)) {
+      commandPalette.updateShortcut(label, resolvedShortcut(id));
     }
-    // Cmd+K / Ctrl+K — Inline AI assist (Rewrite / Shorten / Expand) on
-    // selected text. v4.13.0. Lazy-instantiated; uses the active tab's
-    // CodeMirror view for selection bounds and dispatch.
-    if ((e.ctrlKey || e.metaKey) && (e.key === 'k' || e.key === 'K')) {
-      e.preventDefault();
-      ensureInlineAiController().handleKey(e);
-      return;
+  }
+
+  function applyShortcutSnapshot(raw) {
+    shortcutSnapshot = normalizeShortcutSnapshot(raw);
+    syncCommandPaletteShortcuts();
+  }
+  window.__applyShortcutSnapshot = applyShortcutSnapshot;
+  window.__syncCommandPaletteShortcuts = syncCommandPaletteShortcuts;
+
+  async function refreshShortcuts() {
+    try {
+      applyShortcutSnapshot(await ipcRenderer.invoke('shortcuts:get'));
+    } catch {
+      // Main unavailable — defaults remain active.
     }
-    // F11 — Zen Mode
-    if (e.key === 'F11') {
+  }
+
+  ipcRenderer.on('shortcuts-changed', (_event, snapshot) => {
+    applyShortcutSnapshot(snapshot);
+  });
+  ipcRenderer.on('show-shortcuts-dialog', () => openShortcutsDialog());
+  refreshShortcuts();
+
+  // Renderer-owned shortcuts (no menu item): New Tab, Close Tab, Zen Mode,
+  // Inline AI, Prompt Library, Markdown Lint, Writing Goal. Menu-owned
+  // commands (Command Palette, Quick Switcher, Toggle Preview, Find, Files,
+  // Preferences, Tools) are driven by the rebuilt application menu.
+  function handleRendererShortcut(e) {
+    const matches = (id) => {
+      const chord = resolvedShortcut(id);
+      return Boolean(chord) && ShortcutMap.matchesShortcut(e, chord);
+    };
+    if (matches('inline-ai')) {
+      e.preventDefault();
+      ensureInlineAiController().showForSelection();
+      return true;
+    }
+    if (matches('zen-mode')) {
       e.preventDefault();
       zenMode.toggle();
+      return true;
     }
+    if (matches('new-tab')) {
+      e.preventDefault();
+      tabManager.createNewTab();
+      return true;
+    }
+    if (matches('close-tab')) {
+      if (tabManager.tabs.size > 1) {
+        e.preventDefault();
+        tabManager.closeTab(tabManager.activeTabId);
+        return true;
+      }
+      return false;
+    }
+    if (matches('prompt-library')) {
+      e.preventDefault();
+      openPromptLibraryDialog();
+      return true;
+    }
+    if (matches('lint-markdown')) {
+      e.preventDefault();
+      openLintDialog();
+      return true;
+    }
+    if (matches('writing-goal')) {
+      e.preventDefault();
+      openWritingGoalDialog();
+      return true;
+    }
+    return false;
+  }
+
+  // Keyboard shortcuts
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && inlineAiControllerInstance) {
+      inlineAiControllerInstance.handleKey(e);
+    }
+    if (handleRendererShortcut(e)) return;
     // Escape — Exit Zen Mode
     if (e.key === 'Escape' && zenMode.active) {
       zenMode.deactivate();
@@ -6235,10 +6759,250 @@ function openPreferencesDialog() {
   showPreferencesDialog({
     getPreferences: () => ipcRenderer.invoke('preferences:get'),
     applyPreferences: (patch) => ipcRenderer.invoke('preferences:update', patch),
+    openShortcuts: () => openShortcutsDialog(),
+    openAISettings: () => {
+      if (typeof window.openAISettingsModal === 'function') {
+        window.openAISettingsModal();
+      } else {
+        notifyUser('AI Assistant settings are not available.', 'warning');
+      }
+    },
     notify: notifyUser,
   });
 }
 window.openPreferencesDialog = openPreferencesDialog;
+
+function openShortcutsDialog() {
+  const { showShortcutsDialog } = require('./renderer/shortcuts-dialog');
+  return showShortcutsDialog({
+    getOverrides: async () => {
+      try {
+        const snapshot = normalizeShortcutSnapshot(await ipcRenderer.invoke('shortcuts:get'));
+        shortcutSnapshot = snapshot;
+        return snapshot.overrides;
+      } catch {
+        return shortcutSnapshot.overrides || {};
+      }
+    },
+    saveOverrides: async (overrides) => {
+      const snapshot = await ipcRenderer.invoke('shortcuts:save', overrides);
+      shortcutSnapshot = normalizeShortcutSnapshot(snapshot);
+      if (typeof window.__syncCommandPaletteShortcuts === 'function') {
+        window.__syncCommandPaletteShortcuts();
+      }
+      return snapshot;
+    },
+    notify: notifyUser,
+  });
+}
+window.openShortcutsDialog = openShortcutsDialog;
+
+// Publish dialog (File → Publish…)
+function openPublishDialog() {
+  const { showPublishDialog } = require('./renderer/publish-dialog');
+  return showPublishDialog({
+    getDocument: () => {
+      const tab = tabManager?.tabs.get(tabManager.activeTabId);
+      if (!tab) {
+        return {
+          title: 'Untitled',
+          markdown: '',
+          html: '',
+          css: '',
+          baseDir: '',
+          filename: 'document.md',
+          description: '',
+        };
+      }
+      const pathUtil = require('path');
+      const filePath = tab.filePath || '';
+      const baseDir = filePath ? pathUtil.dirname(filePath) : '';
+      const filename = filePath ? pathUtil.basename(filePath) : 'document.md';
+      const title = filePath
+        ? pathUtil.basename(filePath, pathUtil.extname(filePath))
+        : tab.title || 'Untitled';
+      const preview = document.getElementById(`preview-${tab.id}`);
+      const html = preview ? preview.innerHTML : '';
+      const markdown = tab.type === 'pdf' ? '' : tab.content || '';
+      return { title, markdown, html, css: '', baseDir, filename, description: '' };
+    },
+    invoke: (channel, payload) => ipcRenderer.invoke(channel, payload),
+    copyText: (text) => {
+      try {
+        require('electron').clipboard.writeText(String(text ?? ''));
+        return Promise.resolve();
+      } catch (error) {
+        return Promise.reject(error);
+      }
+    },
+    notify: notifyUser,
+  });
+}
+window.openPublishDialog = openPublishDialog;
+ipcRenderer.on('show-publish-dialog', () => openPublishDialog());
+
+// PDF annotations, signature & redaction dialog (Tools menu / PDF tab)
+function openPdfAnnotationsDialog(options = {}) {
+  const { showPdfAnnotationsDialog } = require('./renderer/pdf-annotations-dialog');
+  const initialPath =
+    options && typeof options.initialPath === 'string' ? options.initialPath : '';
+  return showPdfAnnotationsDialog({
+    invoke: (channel, payload) => ipcRenderer.invoke(channel, payload),
+    getInitialPdfPath: () => {
+      if (initialPath) return initialPath;
+      const tab = tabManager?.tabs.get(tabManager.activeTabId);
+      return tab && tab.type === 'pdf' && tab.filePath ? tab.filePath : '';
+    },
+    notify: notifyUser,
+  });
+}
+window.openPdfAnnotationsDialog = openPdfAnnotationsDialog;
+ipcRenderer.on('show-pdf-annotations-dialog', () => openPdfAnnotationsDialog());
+
+// Office preview dialog (Tools → Preview Office Document…)
+function openOfficePreviewDialog(initialPath = '') {
+  const { showOfficePreviewDialog } = require('./renderer/office-preview-dialog');
+  return showOfficePreviewDialog({
+    invoke: (channel, payload) => ipcRenderer.invoke(channel, payload),
+    getInitialPath: () => initialPath,
+    copyText: (text) => {
+      try {
+        require('electron').clipboard.writeText(String(text ?? ''));
+        return Promise.resolve();
+      } catch (error) {
+        return Promise.reject(error);
+      }
+    },
+    insertMarkdown: (markdown) => {
+      if (!tabManager) return;
+      tabManager.createNewTab();
+      const tab = tabManager.tabs.get(tabManager.activeTabId);
+      if (tab) {
+        tabManager.setEditorContent(tab.id, markdown || '');
+        tab.title = 'Office Preview';
+        tabManager.updateTabBar();
+      }
+      notifyUser('Preview inserted as Markdown in a new tab.', 'success');
+    },
+    notify: notifyUser,
+  });
+}
+window.openOfficePreviewDialog = openOfficePreviewDialog;
+ipcRenderer.on('show-office-preview-dialog', () => openOfficePreviewDialog());
+
+// Local GGUF models dialog (Tools → Local GGUF Models…)
+function openLocalModelsDialogStandalone() {
+  const { showLocalModelsDialog } = require('./renderer/local-models-dialog');
+  return showLocalModelsDialog({
+    invoke: (channel, payload) => ipcRenderer.invoke(channel, payload),
+    notify: notifyUser,
+    onUse: async (selection) => {
+      if (!selection || typeof selection !== 'object') return;
+      try {
+        const provider =
+          typeof selection.provider === 'string' && selection.provider
+            ? selection.provider
+            : 'local-gguf';
+        await ipcRenderer.invoke('plugin-settings:set', {
+          key: 'plugins.ai-assistant.provider',
+          value: provider,
+        });
+        await ipcRenderer.invoke('plugin-settings:set', {
+          key: 'plugins.ai-assistant.model',
+          value: typeof selection.model === 'string' ? selection.model : '',
+        });
+        await ipcRenderer.invoke('plugin-settings:set', {
+          key: 'plugins.ai-assistant.baseUrl',
+          value: typeof selection.baseUrl === 'string' ? selection.baseUrl : '',
+        });
+        await ipcRenderer.invoke('plugin-settings:set', {
+          key: 'plugins.ai-assistant.apiKey',
+          value: '',
+        });
+        notifyUser('Local AI provider configured. Open AI Chat to start using it.', 'success');
+      } catch {
+        notifyUser('Could not save the local AI provider settings.', 'error');
+      }
+    },
+  });
+}
+window.openLocalModelsDialogStandalone = openLocalModelsDialogStandalone;
+ipcRenderer.on('show-local-models-dialog', () => openLocalModelsDialogStandalone());
+
+// Diagnostics & error reports dialog (Tools → Diagnostics & Error Reports…)
+function openDiagnosticsDialog() {
+  const { showDiagnosticsDialog } = require('./renderer/diagnostics-dialog');
+  return showDiagnosticsDialog({
+    invoke: (channel, payload) => ipcRenderer.invoke(channel, payload),
+    copyText: (text) => {
+      try {
+        require('electron').clipboard.writeText(String(text ?? ''));
+        return Promise.resolve();
+      } catch (error) {
+        return Promise.reject(error);
+      }
+    },
+    notify: notifyUser,
+  });
+}
+window.openDiagnosticsDialog = openDiagnosticsDialog;
+ipcRenderer.on('show-diagnostics-dialog', () => openDiagnosticsDialog());
+
+// Template manager dialog (Tools → Template Manager…)
+function openTemplateManagerDialog() {
+  const { showTemplateManagerDialog } = require('./renderer/template-manager-dialog');
+  return showTemplateManagerDialog({
+    listTemplates: () => ipcRenderer.invoke('templates:list'),
+    saveTemplate: async (template) => {
+      const result = await ipcRenderer.invoke('templates:save', template);
+      if (!result || result.success !== true) {
+        throw new Error((result && result.error) || 'Could not save template');
+      }
+      return result.template;
+    },
+    deleteTemplate: async (id) => {
+      const result = await ipcRenderer.invoke('templates:delete', id);
+      return Boolean(result && result.success === true);
+    },
+    importTemplates: async (payload) => {
+      const result = await ipcRenderer.invoke('templates:import', { payload });
+      if (!result || result.success !== true) {
+        throw new Error((result && result.error) || 'Import failed');
+      }
+      return result;
+    },
+    exportTemplates: (ids, options) =>
+      ipcRenderer.invoke('templates:export', {
+        ids: Array.isArray(ids) ? ids : null,
+        includeBuiltIn: Boolean(options && options.includeBuiltIn),
+      }),
+    saveTextFile: (payload) => ipcRenderer.invoke('save-text-file', payload),
+    openTextFile: (payload) => ipcRenderer.invoke('open-text-file-dialog', payload),
+    insertContent: (markdown) => {
+      if (!tabManager) return;
+      tabManager.createNewTab();
+      const tab = tabManager.tabs.get(tabManager.activeTabId);
+      if (tab) {
+        tabManager.setEditorContent(tab.id, markdown || '');
+        tab.title = 'New from Template';
+        tabManager.updateTabBar();
+      }
+      notifyUser('Template opened in a new tab.', 'success');
+    },
+    copyText: (text) => {
+      try {
+        require('electron').clipboard.writeText(String(text ?? ''));
+        return Promise.resolve();
+      } catch (error) {
+        return Promise.reject(error);
+      }
+    },
+    invoke: (channel, payload) => ipcRenderer.invoke(channel, payload),
+    notify: notifyUser,
+  });
+}
+window.openTemplateManagerDialog = openTemplateManagerDialog;
+ipcRenderer.on('show-template-manager-dialog', () => openTemplateManagerDialog());
 
 // Show AI Prompt Library (Tools > AI Prompt Library…)
 ipcRenderer.on('show-prompt-library-dialog', () => {

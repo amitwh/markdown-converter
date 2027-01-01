@@ -1,5 +1,6 @@
 const { simpleGit } = require('simple-git');
 const { execFile } = require('child_process');
+const { parseGitGraphLog } = require('../utils/git-graph');
 
 /** Apply a unified-diff patch via `git apply -` using stdin (no shell). */
 function applyGitPatch(dir, patch, { cached = false, reverse = false } = {}) {
@@ -34,6 +35,46 @@ function applyGitPatch(dir, patch, { cached = false, reverse = false } = {}) {
       child.stdin.end(patch, 'utf-8');
     }
   });
+}
+
+/**
+ * Run `git` with an argv array (never a shell) inside `dir`.
+ *
+ * @param {string} dir repository directory
+ * @param {string[]} args git arguments
+ * @param {number} [timeoutMs]
+ * @param {number} [maxBuffer]
+ * @returns {Promise<{ok:boolean, stdout:string, stderr:string, error:string|null}>}
+ */
+function runGit(dir, args, timeoutMs = 10000, maxBuffer = 2 * 1024 * 1024) {
+  return new Promise((resolve) => {
+    if (typeof dir !== 'string' || dir.trim().length === 0) {
+      resolve({ ok: false, stdout: '', stderr: '', error: 'Invalid directory' });
+      return;
+    }
+    if (!Array.isArray(args) || args.some((arg) => typeof arg !== 'string')) {
+      resolve({ ok: false, stdout: '', stderr: '', error: 'Invalid arguments' });
+      return;
+    }
+    execFile('git', args, { cwd: dir, timeout: timeoutMs, maxBuffer }, (err, stdout, stderr) => {
+      const out = typeof stdout === 'string' ? stdout : '';
+      const errOut = typeof stderr === 'string' ? stderr : '';
+      if (err) {
+        const message = (errOut.trim() || err.message || 'git command failed').slice(0, 500);
+        resolve({ ok: false, stdout: out, stderr: errOut, error: message });
+        return;
+      }
+      resolve({ ok: true, stdout: out, stderr: errOut, error: null });
+    });
+  });
+}
+
+function isSafeRelativePath(file) {
+  if (typeof file !== 'string' || file.length === 0) return false;
+  if (file.includes('\0')) return false;
+  if (file.startsWith('/') || file.startsWith('\\')) return false;
+  if (/^[A-Za-z]:/.test(file)) return false;
+  return !file.split(/[\\/]/).some((segment) => segment === '..');
 }
 
 function getGitInstance(dir) {
@@ -148,7 +189,60 @@ async function discardHunk(dir, patch) {
   }
 }
 
+/** List paths with unresolved merge conflicts (`git diff --name-only --diff-filter=U`). */
+async function listConflicts(dir) {
+  const result = await runGit(dir, ['diff', '--name-only', '--diff-filter=U']);
+  if (!result.ok) return { files: [], error: result.error };
+  const files = result.stdout.split(/\r?\n/).filter((line) => line.length > 0);
+  return { files };
+}
+
+/**
+ * Resolve one conflicted file by taking `ours` or `theirs`, then stage it.
+ * `file` must be a safe repo-relative path (no absolute path, `..` segment or NUL).
+ */
+async function resolveConflict(dir, file, strategy) {
+  if (strategy !== 'ours' && strategy !== 'theirs') {
+    return { error: 'Invalid strategy' };
+  }
+  if (!isSafeRelativePath(file)) {
+    return { error: 'Invalid file path' };
+  }
+  const checkout = await runGit(dir, ['checkout', `--${strategy}`, '--', file]);
+  if (!checkout.ok) return { error: checkout.error };
+  const add = await runGit(dir, ['add', '--', file]);
+  if (!add.ok) return { error: add.error };
+  return await getStatus(dir);
+}
+
+/**
+ * Return `git log --graph --decorate --all` output plus parsed commit entries.
+ * `--all` includes commits reachable from every ref, not only the current branch.
+ */
+async function logGraph(dir, maxCount = 20) {
+  if (!Number.isInteger(maxCount) || maxCount < 1 || maxCount > 200) {
+    return { entries: [], text: '', error: 'Invalid maxCount' };
+  }
+  const result = await runGit(dir, [
+    'log',
+    '--graph',
+    '--decorate',
+    '--date=short',
+    '--pretty=format:%h%x1f%ad%x1f%an%x1f%d%x1f%s',
+    '-n',
+    String(maxCount),
+    '--all',
+  ]);
+  if (!result.ok) return { entries: [], text: '', error: result.error };
+  const text = result.stdout;
+  return { text, entries: parseGitGraphLog(text) };
+}
+
 module.exports = {
+  runGit,
+  listConflicts,
+  resolveConflict,
+  logGraph,
   getStatus,
   stage,
   commit,

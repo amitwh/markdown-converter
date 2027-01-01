@@ -38,7 +38,11 @@
 
       body {
         margin: 0;
-        font-family: 'Inter', system-ui, -apple-system, sans-serif;
+        font-family:
+          'Inter',
+          system-ui,
+          -apple-system,
+          sans-serif;
         font-size: 14px;
         line-height: 1.45;
         color: var(--gray-800);
@@ -218,6 +222,10 @@
         gap: 10px;
       }
 
+      .field > .btn {
+        align-self: flex-start;
+      }
+
       input[type='text'],
       input[type='number'],
       select,
@@ -349,6 +357,136 @@
         white-space: pre;
         overflow: hidden;
         max-height: 72px;
+      }
+
+      .template-filters {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 6px;
+      }
+
+      .template-filter {
+        padding: 5px 11px;
+        border: 1px solid var(--gray-200);
+        border-radius: 999px;
+        background: var(--gray-50);
+        color: var(--gray-600);
+        font: inherit;
+        font-size: 11.5px;
+        font-weight: 600;
+        cursor: pointer;
+        transition:
+          border-color 0.15s ease,
+          background 0.15s ease,
+          color 0.15s ease;
+      }
+
+      .template-filter:hover {
+        border-color: var(--brand);
+        color: var(--brand-dark);
+      }
+
+      .template-filter.active {
+        background: var(--brand);
+        border-color: var(--brand);
+        color: #fff;
+      }
+
+      .template-hidden {
+        display: none !important;
+      }
+
+      /* ---------------- history ---------------- */
+      .history-block {
+        display: flex;
+        flex-direction: column;
+        gap: 10px;
+      }
+
+      .history-head {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+      }
+
+      .history-head h3 {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        margin: 0;
+        font-size: 12px;
+        font-weight: 650;
+        letter-spacing: 0.04em;
+        text-transform: uppercase;
+        color: var(--gray-500);
+      }
+
+      .history-head h3 svg {
+        width: 14px;
+        height: 14px;
+      }
+
+      .history-head span {
+        font-size: 12px;
+        color: var(--gray-500);
+        font-variant-numeric: tabular-nums;
+      }
+
+      .history-head .btn {
+        margin-left: auto;
+        padding: 5px 10px;
+        font-size: 12px;
+      }
+
+      .history-list {
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+        max-height: 260px;
+        overflow: auto;
+      }
+
+      .history-empty {
+        padding: 8px 2px;
+        font-size: 12px;
+        color: var(--gray-500);
+      }
+
+      .history-item {
+        display: flex;
+        flex-direction: column;
+        gap: 6px;
+        padding: 10px;
+        border: 1px solid var(--gray-200);
+        border-radius: 10px;
+        background: var(--gray-50);
+      }
+
+      .history-preview {
+        margin: 0;
+        font-family: 'JetBrains Mono', 'Fira Code', monospace;
+        font-size: 10.5px;
+        line-height: 1.2;
+        color: var(--gray-800);
+        white-space: pre;
+        overflow: hidden;
+        max-height: 64px;
+      }
+
+      .history-meta {
+        font-size: 11px;
+        color: var(--gray-500);
+      }
+
+      .history-actions {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 6px;
+      }
+
+      .history-actions .btn {
+        padding: 5px 10px;
+        font-size: 11.5px;
       }
 
       /* ---------------- preview ---------------- */
@@ -711,7 +849,12 @@
         </div>
       </div>
       <div class="app-bar-actions">
-        <button class="icon-btn" id="btn-theme" title="Toggle preview theme" aria-label="Toggle preview theme">
+        <button
+          class="icon-btn"
+          id="btn-theme"
+          title="Toggle preview theme"
+          aria-label="Toggle preview theme"
+        >
           <i data-lucide="palette"></i>
         </button>
       </div>
@@ -758,6 +901,9 @@
               />
             </div>
             <select id="font-picker" class="font-select" size="6" aria-label="Font"></select>
+            <button class="btn btn-ghost" id="btn-import-font" type="button">
+              <i data-lucide="file-up"></i> Import FIGlet font…
+            </button>
           </div>
 
           <div class="field-row">
@@ -790,8 +936,8 @@
             </label>
           </div>
           <p class="hint" id="text-hint">
-            Wrap width, align and smushing apply to FIGlet fonts. Letter spacing applies to
-            built-in fonts.
+            Wrap width, align and smushing apply to FIGlet fonts. Letter spacing applies to built-in
+            fonts.
           </p>
         </div>
 
@@ -838,71 +984,106 @@
 
         <!-- Templates Mode -->
         <div id="templates-mode" class="mode-section">
-          <div class="template-category">
-            <div class="template-category-title">Arrows &amp; flow</div>
+          <div class="template-filters" role="group" aria-label="Filter templates by category">
+            <button class="template-filter active" type="button" data-category="all">All</button>
+            <button class="template-filter" type="button" data-category="arrows">Arrows</button>
+            <button class="template-filter" type="button" data-category="shapes">Shapes</button>
+            <button class="template-filter" type="button" data-category="frames">Frames</button>
+            <button class="template-filter" type="button" data-category="tables">Tables</button>
+          </div>
+          <div class="template-category" data-category-group="arrows">
+            <div class="template-category-title">Arrows</div>
             <div class="template-grid">
-              <button class="template-btn" data-template="arrow-right">
-                <span>Arrow right</span><pre></pre>
+              <button class="template-btn" data-template="arrow-right" data-category="arrows">
+                <span>Arrow right</span>
+                <pre></pre>
               </button>
-              <button class="template-btn" data-template="arrow-down">
-                <span>Arrow down</span><pre></pre>
+              <button class="template-btn" data-template="arrow-down" data-category="arrows">
+                <span>Arrow down</span>
+                <pre></pre>
               </button>
-              <button class="template-btn" data-template="decision">
-                <span>Decision</span><pre></pre>
-              </button>
-              <button class="template-btn" data-template="process">
-                <span>Process flow</span><pre></pre>
+              <button class="template-btn" data-template="arrow-up" data-category="arrows">
+                <span>Arrow up</span>
+                <pre></pre>
               </button>
             </div>
           </div>
-          <div class="template-category">
-            <div class="template-category-title">Diagrams</div>
+          <div class="template-category" data-category-group="shapes">
+            <div class="template-category-title">Shapes &amp; diagrams</div>
             <div class="template-grid">
-              <button class="template-btn" data-template="flowchart">
-                <span>Flowchart</span><pre></pre>
+              <button class="template-btn" data-template="decision" data-category="shapes">
+                <span>Decision</span>
+                <pre></pre>
               </button>
-              <button class="template-btn" data-template="sequence">
-                <span>Sequence</span><pre></pre>
+              <button class="template-btn" data-template="process" data-category="shapes">
+                <span>Process flow</span>
+                <pre></pre>
               </button>
-              <button class="template-btn" data-template="network">
-                <span>Network</span><pre></pre>
+              <button class="template-btn" data-template="flowchart" data-category="shapes">
+                <span>Flowchart</span>
+                <pre></pre>
               </button>
-              <button class="template-btn" data-template="hierarchy">
-                <span>Hierarchy</span><pre></pre>
+              <button class="template-btn" data-template="sequence" data-category="shapes">
+                <span>Sequence</span>
+                <pre></pre>
+              </button>
+              <button class="template-btn" data-template="network" data-category="shapes">
+                <span>Network</span>
+                <pre></pre>
+              </button>
+              <button class="template-btn" data-template="hierarchy" data-category="shapes">
+                <span>Hierarchy</span>
+                <pre></pre>
               </button>
             </div>
           </div>
-          <div class="template-category">
-            <div class="template-category-title">Boxes &amp; containers</div>
+          <div class="template-category" data-category-group="frames">
+            <div class="template-category-title">Frames &amp; dividers</div>
             <div class="template-grid">
-              <button class="template-btn" data-template="header">
-                <span>Header</span><pre></pre>
+              <button class="template-btn" data-template="header" data-category="frames">
+                <span>Header</span>
+                <pre></pre>
               </button>
-              <button class="template-btn" data-template="note">
-                <span>Note box</span><pre></pre>
+              <button class="template-btn" data-template="note" data-category="frames">
+                <span>Note box</span>
+                <pre></pre>
               </button>
-              <button class="template-btn" data-template="warning">
-                <span>Warning</span><pre></pre>
+              <button class="template-btn" data-template="warning" data-category="frames">
+                <span>Warning</span>
+                <pre></pre>
               </button>
-              <button class="template-btn" data-template="info">
-                <span>Info box</span><pre></pre>
+              <button class="template-btn" data-template="info" data-category="frames">
+                <span>Info box</span>
+                <pre></pre>
+              </button>
+              <button class="template-btn" data-template="divider" data-category="frames">
+                <span>Divider</span>
+                <pre></pre>
+              </button>
+              <button class="template-btn" data-template="separator" data-category="frames">
+                <span>Separator</span>
+                <pre></pre>
+              </button>
+              <button class="template-btn" data-template="banner" data-category="frames">
+                <span>Banner</span>
+                <pre></pre>
+              </button>
+              <button class="template-btn" data-template="checklist" data-category="frames">
+                <span>Checklist</span>
+                <pre></pre>
               </button>
             </div>
           </div>
-          <div class="template-category">
-            <div class="template-category-title">Decorative</div>
+          <div class="template-category" data-category-group="tables">
+            <div class="template-category-title">Bars &amp; tables</div>
             <div class="template-grid">
-              <button class="template-btn" data-template="divider">
-                <span>Divider</span><pre></pre>
+              <button class="template-btn" data-template="progress-bar" data-category="tables">
+                <span>Progress bar</span>
+                <pre></pre>
               </button>
-              <button class="template-btn" data-template="separator">
-                <span>Separator</span><pre></pre>
-              </button>
-              <button class="template-btn" data-template="banner">
-                <span>Banner</span><pre></pre>
-              </button>
-              <button class="template-btn" data-template="checklist">
-                <span>Checklist</span><pre></pre>
+              <button class="template-btn" data-template="table-simple" data-category="tables">
+                <span>Simple table</span>
+                <pre></pre>
               </button>
             </div>
           </div>
@@ -939,6 +1120,15 @@
           <pre id="preview" class="preview-content"></pre>
         </div>
 
+        <div class="history-block" id="history-block">
+          <div class="history-head">
+            <h3><i data-lucide="history"></i> History</h3>
+            <span id="history-count">0 items</span>
+            <button class="btn btn-ghost" id="btn-clear-history" type="button">Clear</button>
+          </div>
+          <div id="history-list" class="history-list"></div>
+        </div>
+
         <div class="gallery-block" id="gallery-block">
           <div class="gallery-head">
             <h3>Font gallery</h3>
@@ -965,6 +1155,7 @@
     </div>
 
     <script src="renderer/lucide-icons.bundle.js"></script>
+    <script src="renderer/ascii-history.js"></script>
     <script src="renderer/ascii-controller.js"></script>
   </body>
 </html>
