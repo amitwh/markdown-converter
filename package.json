@@ -1,6 +1,6 @@
 {
   "name": "markdown-converter",
-  "version": "4.19.6",
+  "version": "4.19.7",
   "description": "Professional Markdown editor and universal file converter with PDF editing, batch processing, and syntax highlighting",
   "main": "src/main.js",
   "desktopName": "MarkdownConverter",
@@ -139,7 +139,7 @@
   },
   "buildInfo": {
     "date": "2027-01-01",
-    "commit": "c13fb2a",
+    "commit": "1510259",
     "electron": "45.8.3"
   }
 }
