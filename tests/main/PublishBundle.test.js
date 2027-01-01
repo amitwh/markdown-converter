@@ -50,9 +50,7 @@ describe('buildPublishBundle — standalone document', () => {
     expect(result.html).toContain('name="viewport"');
     expect(result.html).toContain('<title>Release Notes</title>');
     expect(result.html).toContain('<meta name="description" content="Quarterly summary">');
-    expect(result.html).toContain(
-      '<meta name="generator" content="ConcreteInfo PageWeaver">'
-    );
+    expect(result.html).toContain('<meta name="generator" content="ConcreteInfo PageWeaver">');
     expect(result.html).toContain('<h1>Hello</h1><p>World</p>');
     expect(result.html).toMatch(/<style>[\s\S]*\.custom \{ color: #e5461f; \}[\s\S]*<\/style>/);
     expect(result.html).toContain('ConcreteInfo · PageWeaver');
@@ -391,7 +389,7 @@ describe('buildPublishBundle — asset inlining', () => {
       html: '<img src="assets/logo.png">',
       baseDir: '/virtual/workspace',
       fsImpl,
-      pathImpl: path,
+      pathImpl: path.posix,
     });
     expect(fsImpl.readFileSync).toHaveBeenCalledWith('/virtual/workspace/assets/logo.png');
     expect(result.html).toContain(

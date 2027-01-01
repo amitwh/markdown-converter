@@ -6,6 +6,7 @@
  * canonical path resolution for not-yet-existing files.
  */
 
+const path = require('path');
 const PathGuards = require('../../src/main/PathGuards');
 
 describe('PathGuards.isBlockedPath', () => {
@@ -72,14 +73,16 @@ describe('PathGuards.canonicalPath', () => {
         throw err;
       },
     };
-    expect(PathGuards.canonicalPath('/link/real/new/file.md', fakeFs)).toBe(
+    expect(PathGuards.canonicalPath('/link/real/new/file.md', fakeFs, path.posix)).toBe(
       '/real/dir/new/file.md'
     );
   });
 
   test('returns existing path realpath directly', () => {
     const fakeFs = { realpathSync: () => '/canonical/target.md' };
-    expect(PathGuards.canonicalPath('/some/symlink.md', fakeFs)).toBe('/canonical/target.md');
+    expect(PathGuards.canonicalPath('/some/symlink.md', fakeFs, path.posix)).toBe(
+      '/canonical/target.md'
+    );
   });
 
   test('falls back to the lexical path when realpath fails unexpectedly', () => {
@@ -90,7 +93,7 @@ describe('PathGuards.canonicalPath', () => {
         throw err;
       },
     };
-    expect(PathGuards.canonicalPath('/tmp/a.md', fakeFs)).toBe('/tmp/a.md');
+    expect(PathGuards.canonicalPath('/tmp/a.md', fakeFs, path.posix)).toBe('/tmp/a.md');
   });
 
   test('returns null for invalid input', () => {

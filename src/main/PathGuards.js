@@ -116,12 +116,12 @@ function isAllowedExternalUrl(url) {
  * @param {{ realpathSync?: Function }} [fsImpl]
  * @returns {string|null}
  */
-function canonicalPath(filePath, fsImpl = fs) {
+function canonicalPath(filePath, fsImpl = fs, pathImpl = path) {
   if (typeof filePath !== 'string' || filePath.length === 0) return null;
   if (filePath.includes('\0')) return null;
   let lexical;
   try {
-    lexical = path.resolve(filePath);
+    lexical = pathImpl.resolve(filePath);
   } catch {
     return null;
   }
@@ -131,20 +131,24 @@ function canonicalPath(filePath, fsImpl = fs) {
   for (;;) {
     try {
       const real = fsImpl.realpathSync(current);
-      return tail.length ? path.resolve(real, ...tail) : path.resolve(real);
+      return tail.length ? pathImpl.resolve(real, ...tail) : pathImpl.resolve(real);
     } catch (err) {
       const code = err && err.code;
       if (code !== 'ENOENT' && code !== 'ENOTDIR') return lexical;
-      const parent = path.dirname(current);
+      const parent = pathImpl.dirname(current);
       if (parent === current) return lexical;
-      tail.unshift(path.basename(current));
+      tail.unshift(pathImpl.basename(current));
       current = parent;
     }
   }
 }
 
 function normalizeForCompare(p, platform) {
-  const resolved = path.resolve(p);
+  // Use the path flavour for the requested platform rather than the host's so
+  // platform-specific block lists behave consistently on every OS (and tests
+  // can exercise Unix and Windows rules from either host).
+  const pathImpl = platform === 'win32' ? path.win32 : path.posix;
+  const resolved = pathImpl.resolve(String(p));
   if (platform === 'win32') {
     return resolved.replace(/\//g, '\\').replace(/\\+$/, '').toLowerCase();
   }

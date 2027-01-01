@@ -258,7 +258,7 @@ describe('GitOperations', () => {
 
       const result = await GitOperations.resolveConflict(tmpDir, 'file.txt', 'ours');
       expect(result).not.toHaveProperty('error');
-      expect(fs.readFileSync(filePath, 'utf8')).toBe('master version\n');
+      expect(fs.readFileSync(filePath, 'utf8').replace(/\r\n/g, '\n')).toBe('master version\n');
       expect((await GitOperations.listConflicts(tmpDir)).files).toEqual([]);
       const unmergedAfter = await GitOperations.runGit(tmpDir, ['ls-files', '-u']);
       expect(unmergedAfter.stdout).toBe('');
@@ -268,7 +268,7 @@ describe('GitOperations', () => {
       await createMergeConflict();
       const result = await GitOperations.resolveConflict(tmpDir, 'file.txt', 'theirs');
       expect(result).not.toHaveProperty('error');
-      expect(fs.readFileSync(filePath, 'utf8')).toBe('feature version\n');
+      expect(fs.readFileSync(filePath, 'utf8').replace(/\r\n/g, '\n')).toBe('feature version\n');
       expect((await GitOperations.listConflicts(tmpDir)).files).toEqual([]);
       const staged = await simpleGit(tmpDir).diff(['--cached', '--name-only']);
       expect(staged).toContain('file.txt');

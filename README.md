@@ -243,7 +243,12 @@ gh attestation verify PageWeaver-5.0.1-x64.exe -R amitwh/pageweaver
 sha256sum -c SHA256SUMS.txt
 ```
 
-GitHub attestations prove provenance and integrity of the release assets; Windows SmartScreen publisher trust still depends on Authenticode signing (see the release workflow's optional certificate step).
+GitHub attestations prove provenance and integrity of the release assets. When the release workflow is configured with the optional `GPG_PRIVATE_KEY`/`GPG_PASSPHRASE` (and, for Windows SmartScreen publisher trust, `CSC_LINK_BASE64`/`CSC_KEY_PASSWORD`) repository secrets, it also publishes detached GPG signatures (`*.asc` + `pageweaver-release-key.asc`) and Authenticode-signed Windows executables:
+
+```bash
+gpg --import pageweaver-release-key.asc
+gpg --verify SHA256SUMS.txt.asc SHA256SUMS.txt
+```
 
 ## Development
 

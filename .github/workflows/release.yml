@@ -255,6 +255,37 @@ jobs:
           LC_ALL=C sort -k2 SHA256SUMS.txt -o SHA256SUMS.txt
           cat SHA256SUMS.txt
 
+      - name: Sign release assets with GPG (optional)
+        shell: bash
+        env:
+          GPG_PRIVATE_KEY: ${{ secrets.GPG_PRIVATE_KEY }}
+          GPG_PASSPHRASE: ${{ secrets.GPG_PASSPHRASE }}
+        run: |
+          if [ -z "${GPG_PRIVATE_KEY:-}" ]; then
+            echo "GPG_PRIVATE_KEY secret is not configured — skipping detached GPG signatures (GitHub Artifact Attestations still apply)."
+            exit 0
+          fi
+          export GNUPGHOME="$(mktemp -d)"
+          chmod 700 "$GNUPGHOME"
+          printf '%s' "$GPG_PRIVATE_KEY" | gpg --batch --import
+          KEY_ID=$(gpg --list-secret-keys --with-colons | awk -F: '$1=="sec"{print $5; exit}')
+          cd dist
+          sign_file() {
+            if [ -n "${GPG_PASSPHRASE:-}" ]; then
+              printf '%s' "$GPG_PASSPHRASE" > "$GNUPGHOME/passphrase"
+              chmod 600 "$GNUPGHOME/passphrase"
+              gpg --batch --yes --pinentry-mode loopback --passphrase-file "$GNUPGHOME/passphrase" --armor --detach-sign --output "$1.asc" "$1"
+            else
+              gpg --batch --yes --armor --detach-sign --output "$1.asc" "$1"
+            fi
+          }
+          sign_file SHA256SUMS.txt
+          for f in *.deb *.AppImage *.exe *.zip *.dmg; do
+            if [ -f "$f" ]; then sign_file "$f"; fi
+          done
+          gpg --armor --export "$KEY_ID" > pageweaver-release-key.asc
+          ls -l *.asc pageweaver-release-key.asc
+
       - name: Create GitHub Release
         uses: softprops/action-gh-release@v2
         with:
