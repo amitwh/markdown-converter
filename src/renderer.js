@@ -1819,7 +1819,8 @@ class TabManager {
             const pre = block.parentElement;
             const mermaidDiv = document.createElement('div');
             mermaidDiv.className = 'mermaid';
-            mermaidDiv.setAttribute('data-processed', 'true');
+            // Do NOT pre-set data-processed: Mermaid.run() skips elements that
+            // already carry that attribute. data-rendered is set after run().
             mermaidDiv.textContent = code;
             pre.parentElement.replaceChild(mermaidDiv, pre);
           });

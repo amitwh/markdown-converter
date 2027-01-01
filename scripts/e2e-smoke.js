@@ -277,6 +277,33 @@ async function runChecks() {
   );
   record('preview strips <script> and onerror handlers', sanitized === true);
 
+  // 3b. Mermaid diagram rendering still works in the live preview.
+  await evaluate(`(() => {
+    const tab = tabManager.tabs.get(tabManager.activeTabId);
+    tabManager.setEditorContent(
+      tab.id,
+      '# Diagram\\n\\n~~~mermaid\\ngraph TD\\n  A[Start] --> B[Finish]\\n~~~'
+    );
+    tabManager.updatePreview(tab.id, true);
+    return true;
+  })()`);
+  let mermaidOk = false;
+  try {
+    mermaidOk = await waitFor(
+      () =>
+        evaluate(`(() => {
+          const preview = document.querySelector('.tab-content.active .preview-content');
+          if (!preview || !/Diagram/.test(preview.textContent)) return false;
+          const svg = preview.querySelector('.mermaid svg, svg[id^="mermaid"]');
+          return Boolean(svg && svg.textContent.trim().length > 0);
+        })()`),
+      { label: 'Mermaid diagram render', timeoutMs: 15000 }
+    );
+  } catch {
+    mermaidOk = false;
+  }
+  record('Mermaid diagram renders in the live preview', mermaidOk === true);
+
   // 4. Preferences dialog + tools buttons
   await evaluate(`(() => { window.openPreferencesDialog(); return true; })()`);
   let prefsOpen = false;
