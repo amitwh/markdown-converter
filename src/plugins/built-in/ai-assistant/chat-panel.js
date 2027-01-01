@@ -99,7 +99,6 @@ function renderChatPanel(container, deps) {
   panel.innerHTML = `
     <div class="ws-section ai-chat-shell">
       <div class="ai-chat-hero">
-        <span class="ai-chat-hero-mark" aria-hidden="true"><i data-lucide="sparkles"></i></span>
         <div class="ai-chat-status">
           <span class="ai-chat-badge" data-role="badge"></span>
           <button
@@ -113,34 +112,34 @@ function renderChatPanel(container, deps) {
         </div>
       </div>
       <div class="ai-chat-conversation-bar">
-        <select data-role="conversation-select" aria-label="Conversation"></select>
-        <div class="ai-chat-conversation-actions">
+        <div class="ai-chat-conversation-header">
+          <select data-role="conversation-select" aria-label="Conversation"></select>
           <button
-            class="ws-btn ws-btn-sm"
+            class="ws-btn ws-btn-sm ai-chat-mini-btn"
             data-role="new-chat"
             type="button"
             title="New chat"
             aria-label="New chat"
           >
-            <i data-lucide="plus" aria-hidden="true"></i><span>New</span>
+            <i data-lucide="plus" aria-hidden="true"></i>
           </button>
           <button
-            class="ws-btn ws-btn-sm"
+            class="ws-btn ws-btn-sm ai-chat-mini-btn"
             data-role="rename-chat"
             type="button"
             title="Rename conversation"
             aria-label="Rename conversation"
           >
-            <i data-lucide="pencil" aria-hidden="true"></i><span>Rename</span>
+            <i data-lucide="pencil" aria-hidden="true"></i>
           </button>
           <button
-            class="ws-btn ws-btn-sm ai-chat-delete-btn"
+            class="ws-btn ws-btn-sm ai-chat-mini-btn ai-chat-delete-btn"
             data-role="delete-chat"
             type="button"
             title="Delete conversation"
             aria-label="Delete conversation"
           >
-            <i data-lucide="trash-2" aria-hidden="true"></i><span>Delete</span>
+            <i data-lucide="trash-2" aria-hidden="true"></i>
           </button>
         </div>
         <div class="ai-chat-search">

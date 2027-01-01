@@ -21,13 +21,18 @@ function renderDailyTemplatesPanel(container, deps) {
   let entries = [];
 
   container.innerHTML = `
-    <div class="daily-templates-panel">
-      <div class="daily-templates-toolbar">
-        <button class="daily-templates-new-btn" id="daily-templates-new">+ New Template</button>
-        <button class="daily-templates-refresh-btn" id="daily-templates-refresh" title="Reload">↻</button>
+    <div class="daily-templates-panel side-panel">
+      <div class="side-panel-toolbar">
+        <button type="button" class="side-panel-primary-btn daily-templates-new-btn" id="daily-templates-new">
+          <i data-lucide="plus" aria-hidden="true"></i><span>New Template</span>
+        </button>
+        <button type="button" class="side-panel-icon-btn daily-templates-refresh-btn" id="daily-templates-refresh"
+          title="Reload" aria-label="Reload templates">
+          <i data-lucide="refresh-cw" aria-hidden="true"></i>
+        </button>
       </div>
-      <div class="daily-templates-status" id="daily-templates-status"></div>
-      <div class="daily-templates-list" id="daily-templates-list"></div>
+      <div class="side-panel-status daily-templates-status" id="daily-templates-status" role="status" aria-live="polite"></div>
+      <div class="side-panel-list daily-templates-list" id="daily-templates-list"></div>
     </div>
   `;
 
@@ -44,18 +49,27 @@ function renderDailyTemplatesPanel(container, deps) {
     if (!listEl) return;
     if (!entries || entries.length === 0) {
       listEl.innerHTML =
-        '<div class="daily-templates-empty">No templates yet. Press <b>+ New Template</b> to create one.</div>';
+        '<div class="side-panel-empty daily-templates-empty"><i data-lucide="layout-template" aria-hidden="true"></i><p>No templates yet. Press <b>+ New Template</b> to create one.</p></div>';
       return;
     }
     listEl.innerHTML = entries
       .map(
         (t, i) =>
-          `<div class="daily-templates-item" data-idx="${i}">
-        <div class="daily-templates-row">
-          <div class="daily-templates-label"></div>
+          `<div class="side-panel-card daily-templates-item" data-idx="${i}">
+        <div class="side-panel-card-row">
+          <span class="side-panel-card-icon" aria-hidden="true"><i data-lucide="layout-template"></i></span>
+          <div class="side-panel-card-body">
+            <div class="daily-templates-label"></div>
+          </div>
           <div class="daily-templates-actions">
-            <button class="daily-templates-apply-btn" data-action="apply" data-idx="${i}" title="Use this template for today's note">Use</button>
-            <button class="daily-templates-delete-btn" data-action="delete" data-idx="${i}" title="Delete template">×</button>
+            <button type="button" class="side-panel-mini-btn daily-templates-apply-btn" data-action="apply" data-idx="${i}"
+              title="Use this template for today's note">
+              <i data-lucide="check" aria-hidden="true"></i><span>Use</span>
+            </button>
+            <button type="button" class="side-panel-icon-btn side-panel-danger-btn daily-templates-delete-btn"
+              data-action="delete" data-idx="${i}" title="Delete template" aria-label="Delete template">
+              <i data-lucide="trash-2" aria-hidden="true"></i>
+            </button>
           </div>
         </div>
       </div>`

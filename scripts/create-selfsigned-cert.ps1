@@ -14,7 +14,7 @@
 # Open-source projects can apply for free signing at https://signpath.io/
 
 param(
-    [string]$CertPassword = "MarkdownConverter2025",
+    [string]$CertPassword = "PageWeaver2025",
     [string]$OutputFile   = "code-signing-cert.pfx",
     [string]$Subject      = "CN=ConcreteInfo, O=ConcreteInfo, L=India, C=IN"
 )

@@ -3663,7 +3663,7 @@ ${text7}
   var require_en = __commonJS({
     "src/i18n/locales/en.json"(exports, module) {
       module.exports = {
-        appName: "MarkdownConverter",
+        appName: "PageWeaver",
         menu: {
           file: "File",
           edit: "Edit",
@@ -3767,7 +3767,7 @@ ${text7}
   var require_hi = __commonJS({
     "src/i18n/locales/hi.json"(exports, module) {
       module.exports = {
-        appName: "MarkdownConverter",
+        appName: "PageWeaver",
         menu: {
           file: "\u092B\u093C\u093E\u0907\u0932",
           edit: "\u0938\u0902\u092A\u093E\u0926\u0928",
@@ -109981,7 +109981,7 @@ Please report this to https://github.com/markedjs/marked.`;
         try {
           const result = await ipcRenderer2.invoke("save-text-file", {
             content: JSON.stringify(payload, null, 2),
-            defaultName: "markdown-converter-export-presets.json",
+            defaultName: "pageweaver-export-presets.json",
             title: "Export Export Presets",
             filters: [
               { name: "JSON", extensions: ["json"] },
@@ -112769,10 +112769,10 @@ Please report this to https://github.com/markedjs/marked.`;
         return `
     <div class="welcome-container">
         <div class="welcome-hero">
-            <img src="../assets/markdown-converter-assets/mark.svg" alt="" width="56" height="56" class="welcome-mark" />
-            <h1 class="welcome-title">MarkdownConverter</h1>
+            <img src="../assets/pageweaver-assets/mark.svg" alt="" width="56" height="56" class="welcome-mark" />
+            <h1 class="welcome-title">ConcreteInfo PageWeaver</h1>
             <p class="welcome-version">${appVersion ? `Version ${appVersion}` : ""}</p>
-            <p class="welcome-subtitle">Professional Markdown Editor & Universal Document Converter</p>
+            <p class="welcome-subtitle"><strong>Write. Shape. Transform.</strong> \u2014 A ConcreteInfo product</p>
         </div>
 
         <div class="welcome-grid">
@@ -269721,27 +269721,41 @@ ${text7}
         let mode = "search";
         let lastResults = [];
         container.innerHTML = `
-    <div class="search-panel">
-      <div class="search-toolbar">
-        <div class="search-mode-toggle" role="tablist">
-          <button class="search-mode-btn active" data-mode="search" role="tab">Search</button>
-          <button class="search-mode-btn" data-mode="ask" role="tab">Ask</button>
+    <div class="search-panel side-panel">
+      <div class="side-panel-toolbar">
+        <div class="side-panel-tabs search-mode-toggle" role="tablist" aria-label="Search mode">
+          <button type="button" class="side-panel-tab search-mode-btn active" data-mode="search" role="tab" aria-selected="true">
+            <i data-lucide="search" aria-hidden="true"></i><span>Search</span>
+          </button>
+          <button type="button" class="side-panel-tab search-mode-btn" data-mode="ask" role="tab" aria-selected="false">
+            <i data-lucide="sparkles" aria-hidden="true"></i><span>Ask</span>
+          </button>
         </div>
       </div>
-      <div class="search-input-row">
-        <input type="text" class="search-input" id="search-input"
+      <div class="side-panel-field search-input-row">
+        <i data-lucide="search" class="side-panel-field-icon" aria-hidden="true"></i>
+        <input type="text" class="side-panel-input search-input" id="search-input"
+          aria-label="Search query"
           placeholder="Search notes \u2014 try: rust #lang @project-x &quot;exact phrase&quot;"
           autocomplete="off">
-        <button class="search-run-btn" id="search-run" title="Run (Enter)">&#x1F50D;</button>
+        <button type="button" class="side-panel-icon-btn side-panel-accent-btn search-run-btn" id="search-run"
+          title="Run (Enter)" aria-label="Run search">
+          <i data-lucide="arrow-right" aria-hidden="true"></i>
+        </button>
       </div>
-      <div class="search-dir-row">
-        <input type="text" class="search-dir" id="search-dir"
+      <div class="side-panel-field search-dir-row">
+        <i data-lucide="folder-open" class="side-panel-field-icon" aria-hidden="true"></i>
+        <input type="text" class="side-panel-input search-dir" id="search-dir"
+          aria-label="Search folder"
           placeholder="Folder (defaults to current)"
           value="" readonly>
-        <button class="search-clear-btn" id="search-clear" title="Clear results">Clear</button>
+        <button type="button" class="side-panel-icon-btn search-clear-btn" id="search-clear"
+          title="Clear results" aria-label="Clear results">
+          <i data-lucide="eraser" aria-hidden="true"></i>
+        </button>
       </div>
-      <div class="search-status" id="search-status"></div>
-      <div class="search-results" id="search-results"></div>
+      <div class="side-panel-status search-status" id="search-status" role="status" aria-live="polite"></div>
+      <div class="side-panel-list search-results" id="search-results"></div>
     </div>
   `;
         const inputEl = container.querySelector("#search-input");
@@ -269756,7 +269770,11 @@ ${text7}
         else dirEl.placeholder = "Folder (none \u2014 open one in Explorer first)";
         function setMode(next) {
           mode = next;
-          modeBtns.forEach((b) => b.classList.toggle("active", b.dataset.mode === next));
+          modeBtns.forEach((b) => {
+            const selected = b.dataset.mode === next;
+            b.classList.toggle("active", selected);
+            b.setAttribute("aria-selected", selected ? "true" : "false");
+          });
           inputEl.placeholder = next === "search" ? 'Search notes \u2014 try: rust #lang @project-x "exact phrase"' : "Ask a question \u2014 try: what did I write about rust async";
         }
         modeBtns.forEach((b) => {
@@ -269783,23 +269801,28 @@ ${text7}
         function renderResults(items) {
           if (!resultsEl) return;
           if (!items || items.length === 0) {
-            resultsEl.innerHTML = '<div class="search-empty">No matches.</div>';
+            resultsEl.innerHTML = '<div class="side-panel-empty search-empty"><i data-lucide="search" aria-hidden="true"></i><span>No matches.</span></div>';
             return;
           }
           resultsEl.innerHTML = items.map((r2, i2) => {
             const tagList = (r2.matchedTags || []).map((t) => `#${t}`).join(" ");
             const linkList = (r2.matchedLinks || []).map((l) => `[[${l}]]`).join(" ");
-            const tagsHtml = tagList ? `<div class="search-result-tags">${escapeHtml(tagList)}</div>` : "";
-            const linksHtml = linkList ? `<div class="search-result-links">${escapeHtml(linkList)}</div>` : "";
+            const tagsHtml = tagList ? `<div class="search-result-tags side-panel-chips">${escapeHtml(tagList)}</div>` : "";
+            const linksHtml = linkList ? `<div class="search-result-links side-panel-chips">${escapeHtml(linkList)}</div>` : "";
             const meta = [
               r2.score !== void 0 ? `score ${Number(r2.score).toFixed(1)}` : "",
               r2.offset ? `+${r2.offset}` : "",
               r2.matchedTerms && r2.matchedTerms.length ? r2.matchedTerms.join(", ") : ""
             ].filter(Boolean).join(" \xB7 ");
             return `
-          <div class="search-result" data-idx="${i2}" role="button" tabindex="0">
-            <div class="search-result-name">${escapeHtml(basename(r2.filePath))}</div>
-            <div class="search-result-path">${escapeHtml(r2.filePath)}</div>
+          <div class="side-panel-card search-result" data-idx="${i2}" role="button" tabindex="0">
+            <div class="side-panel-card-row">
+              <span class="side-panel-card-icon" aria-hidden="true"><i data-lucide="file-text"></i></span>
+              <div class="side-panel-card-body">
+                <div class="search-result-name">${escapeHtml(basename(r2.filePath))}</div>
+                <div class="search-result-path">${escapeHtml(r2.filePath)}</div>
+              </div>
+            </div>
             <div class="search-result-snippet">${escapeHtml(r2.snippet || "")}</div>
             ${tagsHtml}${linksHtml}
             <div class="search-result-meta">${escapeHtml(meta)}</div>
@@ -269901,13 +269924,18 @@ ${text7}
         const { openToday, listExisting, onOpenFile } = deps;
         let entries = [];
         container.innerHTML = `
-    <div class="daily-notes-panel">
-      <div class="daily-notes-toolbar">
-        <button class="daily-notes-today-btn" id="daily-notes-today">Today</button>
-        <button class="daily-notes-refresh-btn" id="daily-notes-refresh" title="Reload list">\u21BB</button>
+    <div class="daily-notes-panel side-panel">
+      <div class="side-panel-toolbar">
+        <button type="button" class="side-panel-primary-btn daily-notes-today-btn" id="daily-notes-today">
+          <i data-lucide="calendar" aria-hidden="true"></i><span>Today</span>
+        </button>
+        <button type="button" class="side-panel-icon-btn daily-notes-refresh-btn" id="daily-notes-refresh"
+          title="Reload list" aria-label="Reload daily notes">
+          <i data-lucide="refresh-cw" aria-hidden="true"></i>
+        </button>
       </div>
-      <div class="daily-notes-status" id="daily-notes-status"></div>
-      <div class="daily-notes-list" id="daily-notes-list"></div>
+      <div class="side-panel-status daily-notes-status" id="daily-notes-status" role="status" aria-live="polite"></div>
+      <div class="side-panel-list daily-notes-list" id="daily-notes-list"></div>
     </div>
   `;
         const todayBtn = container.querySelector("#daily-notes-today");
@@ -269935,13 +269963,17 @@ ${text7}
         function renderList() {
           if (!listEl) return;
           if (!entries || entries.length === 0) {
-            listEl.innerHTML = '<div class="daily-notes-empty">No daily notes yet. Press <b>Today</b> to start.</div>';
+            listEl.innerHTML = '<div class="side-panel-empty daily-notes-empty"><i data-lucide="calendar" aria-hidden="true"></i><p>No daily notes yet. Press <b>Today</b> to start.</p></div>';
             return;
           }
           listEl.innerHTML = entries.map((entry, i2) => {
-            return `<div class="daily-notes-item" role="button" tabindex="0" data-idx="${i2}">
-          <div class="daily-notes-name"></div>
-          <div class="daily-notes-sub"></div>
+            return `<div class="side-panel-card daily-notes-item" role="button" tabindex="0" data-idx="${i2}">
+          <span class="side-panel-card-icon" aria-hidden="true"><i data-lucide="file-text"></i></span>
+          <div class="side-panel-card-body">
+            <div class="daily-notes-name"></div>
+            <div class="daily-notes-sub"></div>
+          </div>
+          <span class="side-panel-card-arrow" aria-hidden="true"><i data-lucide="chevron-right"></i></span>
         </div>`;
           }).join("");
           listEl.querySelectorAll(".daily-notes-item").forEach((el2) => {
@@ -270015,13 +270047,18 @@ ${text7}
         const { listTemplates, saveTemplate, deleteTemplate, applyTemplate, onOpenFile } = deps;
         let entries = [];
         container.innerHTML = `
-    <div class="daily-templates-panel">
-      <div class="daily-templates-toolbar">
-        <button class="daily-templates-new-btn" id="daily-templates-new">+ New Template</button>
-        <button class="daily-templates-refresh-btn" id="daily-templates-refresh" title="Reload">\u21BB</button>
+    <div class="daily-templates-panel side-panel">
+      <div class="side-panel-toolbar">
+        <button type="button" class="side-panel-primary-btn daily-templates-new-btn" id="daily-templates-new">
+          <i data-lucide="plus" aria-hidden="true"></i><span>New Template</span>
+        </button>
+        <button type="button" class="side-panel-icon-btn daily-templates-refresh-btn" id="daily-templates-refresh"
+          title="Reload" aria-label="Reload templates">
+          <i data-lucide="refresh-cw" aria-hidden="true"></i>
+        </button>
       </div>
-      <div class="daily-templates-status" id="daily-templates-status"></div>
-      <div class="daily-templates-list" id="daily-templates-list"></div>
+      <div class="side-panel-status daily-templates-status" id="daily-templates-status" role="status" aria-live="polite"></div>
+      <div class="side-panel-list daily-templates-list" id="daily-templates-list"></div>
     </div>
   `;
         const newBtn = container.querySelector("#daily-templates-new");
@@ -270034,16 +270071,25 @@ ${text7}
         function renderList() {
           if (!listEl) return;
           if (!entries || entries.length === 0) {
-            listEl.innerHTML = '<div class="daily-templates-empty">No templates yet. Press <b>+ New Template</b> to create one.</div>';
+            listEl.innerHTML = '<div class="side-panel-empty daily-templates-empty"><i data-lucide="layout-template" aria-hidden="true"></i><p>No templates yet. Press <b>+ New Template</b> to create one.</p></div>';
             return;
           }
           listEl.innerHTML = entries.map(
-            (t, i2) => `<div class="daily-templates-item" data-idx="${i2}">
-        <div class="daily-templates-row">
-          <div class="daily-templates-label"></div>
+            (t, i2) => `<div class="side-panel-card daily-templates-item" data-idx="${i2}">
+        <div class="side-panel-card-row">
+          <span class="side-panel-card-icon" aria-hidden="true"><i data-lucide="layout-template"></i></span>
+          <div class="side-panel-card-body">
+            <div class="daily-templates-label"></div>
+          </div>
           <div class="daily-templates-actions">
-            <button class="daily-templates-apply-btn" data-action="apply" data-idx="${i2}" title="Use this template for today's note">Use</button>
-            <button class="daily-templates-delete-btn" data-action="delete" data-idx="${i2}" title="Delete template">\xD7</button>
+            <button type="button" class="side-panel-mini-btn daily-templates-apply-btn" data-action="apply" data-idx="${i2}"
+              title="Use this template for today's note">
+              <i data-lucide="check" aria-hidden="true"></i><span>Use</span>
+            </button>
+            <button type="button" class="side-panel-icon-btn side-panel-danger-btn daily-templates-delete-btn"
+              data-action="delete" data-idx="${i2}" title="Delete template" aria-label="Delete template">
+              <i data-lucide="trash-2" aria-hidden="true"></i>
+            </button>
           </div>
         </div>
       </div>`
@@ -273853,7 +273899,6 @@ ${text7}
         panel.innerHTML = `
     <div class="ws-section ai-chat-shell">
       <div class="ai-chat-hero">
-        <span class="ai-chat-hero-mark" aria-hidden="true"><i data-lucide="sparkles"></i></span>
         <div class="ai-chat-status">
           <span class="ai-chat-badge" data-role="badge"></span>
           <button
@@ -273867,34 +273912,34 @@ ${text7}
         </div>
       </div>
       <div class="ai-chat-conversation-bar">
-        <select data-role="conversation-select" aria-label="Conversation"></select>
-        <div class="ai-chat-conversation-actions">
+        <div class="ai-chat-conversation-header">
+          <select data-role="conversation-select" aria-label="Conversation"></select>
           <button
-            class="ws-btn ws-btn-sm"
+            class="ws-btn ws-btn-sm ai-chat-mini-btn"
             data-role="new-chat"
             type="button"
             title="New chat"
             aria-label="New chat"
           >
-            <i data-lucide="plus" aria-hidden="true"></i><span>New</span>
+            <i data-lucide="plus" aria-hidden="true"></i>
           </button>
           <button
-            class="ws-btn ws-btn-sm"
+            class="ws-btn ws-btn-sm ai-chat-mini-btn"
             data-role="rename-chat"
             type="button"
             title="Rename conversation"
             aria-label="Rename conversation"
           >
-            <i data-lucide="pencil" aria-hidden="true"></i><span>Rename</span>
+            <i data-lucide="pencil" aria-hidden="true"></i>
           </button>
           <button
-            class="ws-btn ws-btn-sm ai-chat-delete-btn"
+            class="ws-btn ws-btn-sm ai-chat-mini-btn ai-chat-delete-btn"
             data-role="delete-chat"
             type="button"
             title="Delete conversation"
             aria-label="Delete conversation"
           >
-            <i data-lucide="trash-2" aria-hidden="true"></i><span>Delete</span>
+            <i data-lucide="trash-2" aria-hidden="true"></i>
           </button>
         </div>
         <div class="ai-chat-search">
@@ -339107,6 +339152,31 @@ fn fs_main(in : VertexOutput) -> @location(0) vec4<f32> {
             `;
         tabBar.insertBefore(tabElement, newTabBtn);
       });
+      this.updateDocStatus();
+      this.updateTabCount();
+    }
+    /** Update the status-bar Saved/Unsaved indicator from the active tab. */
+    updateDocStatus() {
+      const el2 = document.getElementById("doc-status");
+      if (!el2) return;
+      const tab = this.tabs.get(this.activeTabId);
+      if (!tab) {
+        el2.textContent = "Saved";
+        el2.dataset.state = "saved";
+        return;
+      }
+      const dirty = Boolean(tab.isDirty);
+      el2.textContent = dirty ? "Unsaved" : "Saved";
+      el2.dataset.state = dirty ? "dirty" : "saved";
+      el2.title = dirty ? "Unsaved changes \u2014 press Ctrl+S to save" : "All changes saved";
+    }
+    /** Update the open-tab counter in the status bar. */
+    updateTabCount() {
+      const el2 = document.getElementById("tab-count");
+      if (!el2) return;
+      const count2 = this.tabs.size;
+      el2.textContent = `Tabs: ${count2}`;
+      el2.title = `${count2} open tab${count2 === 1 ? "" : "s"}`;
     }
     /** Toggle the pinned state of a tab. Pinned tabs survive Close Others. */
     togglePinTab(tabId) {
@@ -339508,13 +339578,27 @@ Code from the document will execute as a child process with your user permission
           goalEl.title = "Writing goal \u2014 click to set a word target";
         }
       }
+      this.updateDocStatus();
     }
     updateCursorPosition(view) {
       if (!view) return;
-      const pos = view.state.selection.main.head;
+      const selection = view.state.selection.main;
+      const pos = selection.head;
       const line5 = view.state.doc.lineAt(pos);
       const lineCol = document.getElementById("line-col");
       if (lineCol) lineCol.textContent = `Ln ${line5.number}, Col ${pos - line5.from + 1}`;
+      const selected = Math.abs(selection.to - selection.from);
+      const wrap3 = document.getElementById("selection-wrap");
+      const selEl = document.getElementById("selection-count");
+      if (wrap3 && selEl) {
+        if (selected > 0) {
+          selEl.textContent = `Sel: ${selected}`;
+          wrap3.hidden = false;
+        } else {
+          wrap3.hidden = true;
+          selEl.textContent = "";
+        }
+      }
     }
     updateFilePath() {
       const tab = this.tabs.get(this.activeTabId);
@@ -340560,6 +340644,16 @@ Code from the document will execute as a child process with your user permission
   }
   document.addEventListener("DOMContentLoaded", async () => {
     initLucide();
+    document.querySelectorAll(".status-bar .status-link").forEach((link2) => {
+      link2.addEventListener("click", (event) => {
+        event.preventDefault();
+        const url = link2.getAttribute("href");
+        if (url) {
+          Promise.resolve(ipcRenderer.invoke("open-external", url)).catch(() => {
+          });
+        }
+      });
+    });
     ipcRenderer.send("get-app-theme");
     const ModalManager = _ModalManager;
     tabManager = new TabManager();
@@ -343681,7 +343775,10 @@ ${markdown}
     });
   }
   window.openOfficePreviewDialog = openOfficePreviewDialog;
-  ipcRenderer.on("show-office-preview-dialog", () => openOfficePreviewDialog());
+  ipcRenderer.on(
+    "show-office-preview-dialog",
+    (_event, filePath) => openOfficePreviewDialog(typeof filePath === "string" ? filePath : "")
+  );
   function openLocalModelsDialogStandalone() {
     const { showLocalModelsDialog } = require_local_models_dialog();
     return showLocalModelsDialog({

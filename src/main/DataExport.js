@@ -39,7 +39,7 @@ function tomlString(value) {
  */
 function toYamlDocument({ title = '', content = '' } = {}) {
   const source = String(content ?? '');
-  const header = `# Exported by MarkdownConverter\ntitle: ${yamlString(title)}`;
+  const header = `# Exported by PageWeaver\ntitle: ${yamlString(title)}`;
   if (!source.length) return `${header}\ncontent: ""\n`;
   const body = source
     .replace(/\r\n?/g, '\n')
@@ -62,7 +62,7 @@ function toTomlDocument({ title = '', content = '' } = {}) {
     // content parseable without altering it.
     .replace(/\\/g, '\\\\')
     .replace(/"/g, '\\"');
-  return `# Exported by MarkdownConverter\ntitle = ${tomlString(title)}\ncontent = """\n${source}${
+  return `# Exported by PageWeaver\ntitle = ${tomlString(title)}\ncontent = """\n${source}${
     source.endsWith('\n') || !source.length ? '' : '\n'
   }"""\n`;
 }

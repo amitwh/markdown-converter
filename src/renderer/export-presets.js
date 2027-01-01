@@ -459,7 +459,7 @@ async function exportPresetsToFile() {
   try {
     const result = await ipcRenderer.invoke('save-text-file', {
       content: JSON.stringify(payload, null, 2),
-      defaultName: 'markdown-converter-export-presets.json',
+      defaultName: 'pageweaver-export-presets.json',
       title: 'Export Export Presets',
       filters: [
         { name: 'JSON', extensions: ['json'] },

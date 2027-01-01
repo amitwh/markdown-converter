@@ -1,8 +1,8 @@
 /**
- * Icon Generator for MarkdownConverter
+ * Icon Generator for PageWeaver
  *
  * Rasterizes the brand kit's vector app icon (the "M↓" mark,
- * assets/markdown-converter-assets/app-icon.svg) into every size the app and
+ * assets/pageweaver-assets/app-icon.svg) into every size the app and
  * its packaging need:
  *
  *   assets/icon.png      512×512   — app icon (electron-builder converts to
@@ -21,7 +21,7 @@ const fs = require('fs');
 const path = require('path');
 
 // Brand kit sources (vector, primary)
-const brandDir = path.join(__dirname, '..', 'assets', 'markdown-converter-assets');
+const brandDir = path.join(__dirname, '..', 'assets', 'pageweaver-assets');
 const sourceSvg = path.join(brandDir, 'app-icon.svg');
 const assetsDir = path.join(__dirname, '..', 'assets');
 

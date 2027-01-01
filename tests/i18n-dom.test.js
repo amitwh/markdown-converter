@@ -159,7 +159,7 @@ describe('phrases-hi.json', () => {
       'JPEG',
       'WebP',
       'Markdown',
-      'MarkdownConverter',
+      'PageWeaver',
     ]) {
       expect(Object.prototype.hasOwnProperty.call(phrases, token)).toBe(false);
     }

@@ -1,5 +1,5 @@
 /**
- * TypeScript declarations for `@markdown-converter/core`.
+ * TypeScript declarations for `@pageweaver/core`.
  *
  * Mirrors `index.js`: every source module is exported both as a namespace
  * object (`aiSlop`, `lint`, `frontmatter`, …) and as flat named exports for

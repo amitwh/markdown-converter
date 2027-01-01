@@ -347,7 +347,7 @@ describe('XlsxExporter', () => {
           '<c r="A2" s="11" t="inlineStr"><is><t xml:space="preserve">2026-12-31T23:59:00+05:30</t></is></c>'
         );
         expect(readmeXml).toContain(
-          '<c r="A3" s="11" t="inlineStr"><is><t xml:space="preserve">Source: MarkdownConverter</t></is></c>'
+          '<c r="A3" s="11" t="inlineStr"><is><t xml:space="preserve">Source: PageWeaver</t></is></c>'
         );
         expect(readmeXml).toContain(
           '<c r="A4" s="11" t="inlineStr"><is><t xml:space="preserve">Tables: 2 · Rows: 6</t></is></c>'

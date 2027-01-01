@@ -13,19 +13,19 @@
       content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'; worker-src 'self' blob:; media-src 'self' blob: data:; object-src 'none'; base-uri 'self'; form-action 'none';"
     />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>MarkdownConverter</title>
+    <title>ConcreteInfo PageWeaver</title>
     <!-- Brand favicons (M↓ mark) -->
     <link rel="icon" type="image/png" sizes="32x32" href="../assets/favicon.png" />
     <link
       rel="icon"
       type="image/png"
       sizes="16x16"
-      href="../assets/markdown-converter-assets/favicons/favicon-16x16.png"
+      href="../assets/pageweaver-assets/favicons/favicon-16x16.png"
     />
     <link
       rel="apple-touch-icon"
       sizes="180x180"
-      href="../assets/markdown-converter-assets/favicons/apple-touch-icon.png"
+      href="../assets/pageweaver-assets/favicons/apple-touch-icon.png"
     />
     <!-- Design tokens - loaded first for CSS variable availability -->
     <link rel="stylesheet" href="styles/tokens.css" />
@@ -159,8 +159,11 @@
       <!-- App Header with ConcreteInfo Logo -->
       <div class="app-header" id="app-header">
         <div class="app-header-left">
-          <img src="../assets/logo.png" alt="MarkdownConverter" class="app-logo" id="app-logo" />
-          <span class="app-title">MarkdownConverter</span>
+          <img src="../assets/logo.png" alt="ConcreteInfo PageWeaver" class="app-logo" id="app-logo" />
+          <div class="app-brand">
+            <span class="app-title">PageWeaver</span>
+            <span class="app-brand-tagline">A ConcreteInfo product · Write. Shape. Transform.</span>
+          </div>
         </div>
         <div class="app-header-right">
           <span class="app-version" id="app-version-display"></span>
@@ -2725,9 +2728,11 @@
 
       <div class="status-bar" id="status-bar">
         <div class="status-bar-left">
-          <span class="status-item" id="status-text">Ready</span>
+          <span class="status-item status-message" id="status-text" role="status" aria-live="polite"
+            >Ready</span
+          >
           <span class="status-separator">|</span>
-          <span class="status-item" id="status-file-path" title=""></span>
+          <span class="status-item status-file-path" id="status-file-path" title=""></span>
         </div>
         <div class="status-bar-right">
           <span class="status-item" id="word-count">Words: 0</span>
@@ -2757,11 +2762,58 @@
             >Goal: —</span
           >
           <span class="status-separator">|</span>
+          <span class="status-item status-save-state" id="doc-status" data-state="saved"
+            >Saved</span
+          >
+          <span class="status-separator">|</span>
+          <span class="status-item" id="tab-count" title="Open tabs">Tabs: 1</span>
+          <span class="status-separator">|</span>
           <span class="status-item" id="line-col">Ln 1, Col 1</span>
+          <span class="status-selection-wrap" id="selection-wrap" hidden>
+            <span class="status-separator">|</span>
+            <span class="status-item" id="selection-count" title="Selected characters"></span>
+          </span>
           <span class="status-separator">|</span>
           <span class="status-item" id="encoding">UTF-8</span>
           <span class="status-separator">|</span>
           <span class="status-item" id="language-mode">Markdown</span>
+          <span class="status-separator">|</span>
+          <span
+            class="status-item status-badge"
+            id="offline-ready"
+            title="Local-first: documents stay on this device. Network access is used only for configured AI providers, update checks and opt-in publishing."
+          >
+            <i data-lucide="shield-check" aria-hidden="true"></i>
+            <span>Offline-ready</span>
+          </span>
+          <span class="status-separator">|</span>
+          <span class="status-links" aria-label="ConcreteInfo links">
+            <a
+              class="status-link"
+              href="https://www.concreteinfo.in"
+              title="ConcreteInfo website — opens in your browser"
+              aria-label="ConcreteInfo website"
+            >
+              <i data-lucide="globe" aria-hidden="true"></i>
+            </a>
+            <a
+              class="status-link"
+              href="https://in.linkedin.com/company/concreteinfo"
+              title="ConcreteInfo on LinkedIn — opens in your browser"
+              aria-label="ConcreteInfo on LinkedIn"
+            >
+              <i data-lucide="share-2" aria-hidden="true"></i>
+            </a>
+            <a
+              class="status-link"
+              href="https://github.com/amitwh/pageweaver"
+              title="PageWeaver source on GitHub — opens in your browser"
+              aria-label="PageWeaver source on GitHub"
+            >
+              <i data-lucide="code-2" aria-hidden="true"></i>
+            </a>
+          </span>
+          <span class="status-item status-copyright">© ConcreteInfo</span>
         </div>
       </div>
     </div>

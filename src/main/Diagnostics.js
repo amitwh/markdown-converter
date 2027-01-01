@@ -725,7 +725,7 @@ function createDiagnostics(options = {}) {
     const generatedAt = formatTimestamp(resolveNow());
     const listed = listEvents();
     const lines = [
-      'MarkdownConverter Diagnostics Report',
+      'PageWeaver Diagnostics Report',
       `Generated: ${generatedAt}`,
       `App Version: ${appVersionValue || 'unknown'}`,
       `Platform: ${platformValue || 'unknown'}`,

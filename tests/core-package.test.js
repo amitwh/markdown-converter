@@ -181,9 +181,9 @@ function makeStore() {
   };
 }
 
-describe('@markdown-converter/core package', () => {
+describe('@pageweaver/core package', () => {
   test('package.json metadata is complete', () => {
-    expect(pkg.name).toBe('@markdown-converter/core');
+    expect(pkg.name).toBe('@pageweaver/core');
     expect(pkg.version).toBe('1.0.0');
     expect(pkg.private).toBe(true);
     expect(pkg.main).toBe('index.js');

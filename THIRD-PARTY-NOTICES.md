@@ -1,6 +1,6 @@
 # Third-Party Notices & Licenses
 
-MarkdownConverter (this app) is MIT-licensed. This document lists the
+PageWeaver (this app) is MIT-licensed. This document lists the
 third-party components that are **distributed with** the application, their
 licenses, and where to obtain source code. Full license texts for the
 copyleft and font licenses referenced here are in the `third-party-licenses/`
@@ -14,7 +14,7 @@ per each license's terms.
 
 ## 1. This application
 
-**MarkdownConverter** — Copyright (C) 2024-2025 ConcreteInfo (Amit Haridas) —
+**PageWeaver** — Copyright (C) 2024-2025 ConcreteInfo (Amit Haridas) —
 MIT License. See the repository `LICENSE` file.
 
 ---

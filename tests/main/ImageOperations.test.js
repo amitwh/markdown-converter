@@ -117,8 +117,8 @@ describe('ImageOperations when sharp fails to load (boot resilience)', () => {
   const dlopenErrorMessage =
     'Could not load the "sharp" module using the linux-x64 runtime. ' +
     'ERR_DLOPEN_FAILED: libvips-cpp.so.8.17.3: cannot open shared object file ' +
-    '(searched /opt/MarkdownConverter/resources/app.asar.unpacked/node_modules/@img/' +
-    'sharp-linux-x64/lib, /opt/MarkdownConverter/resources/app.asar/node_modules/@img/' +
+    '(searched /opt/PageWeaver/resources/app.asar.unpacked/node_modules/@img/' +
+    'sharp-linux-x64/lib, /opt/PageWeaver/resources/app.asar/node_modules/@img/' +
     'sharp-linux-x64/lib, ...)';
 
   let isolatedModule;

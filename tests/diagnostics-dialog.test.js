@@ -79,7 +79,7 @@ function makeInvoke(handlers = {}) {
           stats: sampleStats({ enabled: payload === true }),
         });
       case 'diagnostics:report':
-        return Promise.resolve('MarkdownConverter Diagnostics Report');
+        return Promise.resolve('PageWeaver Diagnostics Report');
       case 'diagnostics:export':
         return Promise.resolve('{"enabled":false,"events":[]}');
       case 'diagnostics:clear':

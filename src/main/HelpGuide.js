@@ -19,7 +19,7 @@ const MONO_STACK = "'JetBrains Mono', 'Fira Code', 'SF Mono', Consolas, monospac
 const GUIDE_IMAGES = {
   editor: {
     file: 'editor-light.webp',
-    alt: 'MarkdownConverter editor with live preview, rich-text toolbar and colour-coded Lucide sidebar icons',
+    alt: 'PageWeaver editor with live preview, rich-text toolbar and colour-coded Lucide sidebar icons',
     caption: 'Editor — live preview, rich-text toolbar and colour-coded sidebar icons.',
   },
   'ai-chat-light': {
@@ -74,7 +74,7 @@ const GUIDE_SECTIONS = [
       { href: '#export', label: 'Export, conversion & publishing' },
     ],
     intro:
-      'MarkdownConverter is a local-first Markdown studio, document converter and PDF toolkit. Everything below is reachable from the menus, the toolbar, the Command Palette (Ctrl+Shift+P) or the Quick Switcher (Ctrl+P).',
+      'ConcreteInfo PageWeaver (Write. Shape. Transform. — A ConcreteInfo product) is a local-first Markdown studio, document converter and PDF toolkit. Everything below is reachable from the menus, the toolbar, the Command Palette (Ctrl+Shift+P) or the Quick Switcher (Ctrl+P).',
     items: [
       {
         label: 'Multi-tab editor',
@@ -95,6 +95,10 @@ const GUIDE_SECTIONS = [
       {
         label: 'Preferences',
         text: 'Ctrl+, opens Preferences: app appearance, editor theme, monospace font and ligatures, interface language, Vim keybindings, scroll sync, spell check, writing goal, AI metadata cleaning on export, and shortcut/AI settings buttons.',
+      },
+      {
+        label: 'Status bar',
+        text: 'The status bar shows the working message and file path, plus word/char counts, reading time, readability grade, writing goal, Saved/Unsaved state, open-tab count, cursor line/column and selection count, encoding and language mode, an Offline-ready badge, ConcreteInfo website/LinkedIn/GitHub links, and © ConcreteInfo.',
       },
       {
         label: 'Per-tab accent colours',
@@ -323,7 +327,7 @@ const GUIDE_SECTIONS = [
       },
       {
         label: 'Office preview without LibreOffice',
-        text: 'Tools → Preview Office Document… renders DOCX, PPTX, XLSX, ODT, ODP and ODS locally with structured previews and Markdown/HTML export (mammoth for DOCX). Native ODP 1.3 export works via JSZip; DOCX→PDF can fall back to the built-in Office renderer plus Chromium printToPDF. LibreOffice remains optional for best-fidelity conversions.',
+        text: 'File → Open Office Document…, File → Open (Office filter) and the Explorer open DOCX, PPTX, XLSX, ODT, ODP and ODS directly in the built-in preview. From there, export Markdown or HTML, copy Markdown or insert it into the editor; use File → Import Document… or Universal Converter (Ctrl+Shift+C) to convert Office files to Markdown and other formats. Native ODP 1.3 export works via JSZip; DOCX→PDF can fall back to the built-in Office renderer plus Chromium printToPDF. LibreOffice remains optional for best-fidelity conversions.',
       },
     ],
   },
@@ -589,7 +593,7 @@ function buildHelpGuideHtml({ version = '', images = {} } = {}) {
 <html lang="en">
 <head>
   <meta charset="UTF-8">
-  <title>User Guide &amp; Features — MarkdownConverter</title>
+  <title>ConcreteInfo PageWeaver — User Guide &amp; Features</title>
   <style>
     * { margin: 0; padding: 0; box-sizing: border-box; }
     html { scroll-behavior: smooth; }
@@ -765,8 +769,8 @@ function buildHelpGuideHtml({ version = '', images = {} } = {}) {
   <div class="wrap" id="top">
     <header>
       <div class="brand-bar"></div>
-      <h1>MarkdownConverter — User Guide &amp; Features</h1>${versionPill}
-      <p class="lede">A complete map of the editor, AI assistant, converters, PDF and office tools, publishing, accessibility, security and customization. Use the clickable contents below to jump to any section or category; screenshots illustrate the main surfaces. See the README in the repository for the latest release notes.</p>
+      <h1>ConcreteInfo PageWeaver — User Guide &amp; Features</h1>${versionPill}
+      <p class="lede"><strong>Write. Shape. Transform.</strong> — A ConcreteInfo product. A complete map of the editor, AI assistant, converters, PDF and office tools, publishing, accessibility, security and customization. Use the clickable contents below to jump to any section or category; screenshots illustrate the main surfaces. See the README in the repository for the latest release notes.</p>
     </header>
 
     <nav class="toc" aria-label="Guide sections">
@@ -806,7 +810,7 @@ ${shortcutRows}
     </main>
 
     <div class="footer">
-      <p>License: MIT · © 2024-2026 ConcreteInfo · <a href="https://concreteinfo.in" target="_blank" rel="noopener">concreteinfo.in</a> · <a href="https://github.com/amitwh/markdown-converter" target="_blank" rel="noopener">GitHub repository</a> · <a href="https://github.com/amitwh/markdown-converter/issues" target="_blank" rel="noopener">Report an issue</a></p>
+      <p>License: MIT · © 2024-2026 ConcreteInfo · <a href="https://concreteinfo.in" target="_blank" rel="noopener">concreteinfo.in</a> · <a href="https://github.com/amitwh/pageweaver" target="_blank" rel="noopener">GitHub repository</a> · <a href="https://github.com/amitwh/pageweaver/issues" target="_blank" rel="noopener">Report an issue</a></p>
     </div>
   </div>
 </body>

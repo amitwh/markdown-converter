@@ -97,7 +97,7 @@ function buildNoticesHtml({ notices = '', sources = '' } = {}) {
 </head>
 <body>
   <header>
-    <h1>MarkdownConverter — Third-Party Notices</h1>
+    <h1>ConcreteInfo PageWeaver — Third-Party Notices</h1>
     <button id="tab-notices" class="active" type="button">Notices</button>
     <button id="tab-sources" type="button">Source Offers</button>
   </header>

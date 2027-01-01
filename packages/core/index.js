@@ -1,5 +1,5 @@
 /**
- * @markdown-converter/core — shared pure modules for the desktop and web builds.
+ * @pageweaver/core — shared pure modules for the desktop and web builds.
  *
  * This package is a thin CommonJS barrel around the existing pure modules in
  * `src/`. It never duplicates implementations; every function and constant is
@@ -20,11 +20,11 @@
  * other module in this package is free of Node built-ins and Electron APIs.
  *
  * @example
- * const core = require('@markdown-converter/core');
+ * const core = require('@pageweaver/core');
  * const { issues, summary } = core.lintMarkdown('# Title\n\nBody\n');
  * const analysis = core.aiSlop.analyzeText('A seamless, robust solution.');
  *
- * @module @markdown-converter/core
+ * @module @pageweaver/core
  */
 
 'use strict';

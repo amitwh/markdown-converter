@@ -19,7 +19,7 @@ describe('buildAboutHtml', () => {
     const html = buildAboutHtml(base);
     expect(html.startsWith('<!DOCTYPE html>')).toBe(true);
     expect(html).toContain('</html>');
-    expect(html).toContain('<title>About MarkdownConverter</title>');
+    expect(html).toContain('<title>About ConcreteInfo PageWeaver</title>');
   });
 
   test('uses the light CAMS2 dialog surface, never the old dark gradient', () => {
@@ -74,9 +74,9 @@ describe('buildAboutHtml', () => {
     expect(html).toContain('>concreteinfo.in<');
     expect(html).toContain('href="https://concreteinfo.online"');
     expect(html).toContain('>concreteinfo.online<');
-    expect(html).toContain('href="https://github.com/amitwh/markdown-converter"');
-    expect(html).toContain('href="https://github.com/amitwh/markdown-converter#readme"');
-    expect(html).toContain('href="https://github.com/amitwh/markdown-converter/issues"');
+    expect(html).toContain('href="https://github.com/amitwh/pageweaver"');
+    expect(html).toContain('href="https://github.com/amitwh/pageweaver#readme"');
+    expect(html).toContain('href="https://github.com/amitwh/pageweaver/issues"');
     expect(html).toContain('href="mailto:amit.wh@gmail.com"');
   });
 
@@ -119,6 +119,8 @@ describe('buildAboutHtml', () => {
   test('states the description, license and copyright in the footer', () => {
     const html = buildAboutHtml(base);
     expect(html).toContain('100% open source (MIT)');
+    expect(html).toContain('A ConcreteInfo product');
+    expect(html).toContain('Write. Shape. Transform.');
     expect(html).toContain('License: MIT');
     expect(html).toContain('© 2024-2026 ConcreteInfo. All rights reserved.');
   });

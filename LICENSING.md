@@ -1,4 +1,4 @@
-# Licensing — Markdown Converter (`markdown-converter`)
+# Licensing — PageWeaver (`pageweaver`)
 
 This product is licensed through the ConcreteInfo licensing service.
 The schema-1 manifest is `licensing.json` at the repository root.
@@ -18,14 +18,14 @@ The schema-1 manifest is `licensing.json` at the repository root.
 ## Environment
 
 - `LICENSING_SERVER_URL` — licence server URL; default `https://lic.concreteinfo.online`.
-- `LICENSING_APP_SLUG` — product slug; emit `markdown-converter`.
+- `LICENSING_APP_SLUG` — product slug; emit `pageweaver`.
 - `LICENSING_PUBLIC_KEY` — RSA-256 public key used to verify license JWTs.
 - `LICENSING_KEY` — serial key (on-prem runtime, user-entered).
 - `LICENSING_API_KEY` — API key (server-side only, never bundled in client code).
 
 ## Public integration endpoint
 
-`GET /api/public/apps/markdown-converter/integration`
+`GET /api/public/apps/pageweaver/integration`
 
 ## Plans
 
@@ -39,7 +39,7 @@ The schema-1 manifest is `licensing.json` at the repository root.
 2. Refresh the public configuration with:
 
    ```bash
-   curl -fsS "$LICENSING_SERVER_URL/api/public/apps/markdown-converter/integration"
+   curl -fsS "$LICENSING_SERVER_URL/api/public/apps/pageweaver/integration"
    ```
 
    Use the response to obtain `public_key`, `call_home`, and `endpoints` (no secret is returned).

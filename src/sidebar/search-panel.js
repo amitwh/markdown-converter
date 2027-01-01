@@ -27,27 +27,41 @@ function renderSearchPanel(container, { search, ask, getCurrentDir, onOpenFile }
   let lastResults = [];
 
   container.innerHTML = `
-    <div class="search-panel">
-      <div class="search-toolbar">
-        <div class="search-mode-toggle" role="tablist">
-          <button class="search-mode-btn active" data-mode="search" role="tab">Search</button>
-          <button class="search-mode-btn" data-mode="ask" role="tab">Ask</button>
+    <div class="search-panel side-panel">
+      <div class="side-panel-toolbar">
+        <div class="side-panel-tabs search-mode-toggle" role="tablist" aria-label="Search mode">
+          <button type="button" class="side-panel-tab search-mode-btn active" data-mode="search" role="tab" aria-selected="true">
+            <i data-lucide="search" aria-hidden="true"></i><span>Search</span>
+          </button>
+          <button type="button" class="side-panel-tab search-mode-btn" data-mode="ask" role="tab" aria-selected="false">
+            <i data-lucide="sparkles" aria-hidden="true"></i><span>Ask</span>
+          </button>
         </div>
       </div>
-      <div class="search-input-row">
-        <input type="text" class="search-input" id="search-input"
+      <div class="side-panel-field search-input-row">
+        <i data-lucide="search" class="side-panel-field-icon" aria-hidden="true"></i>
+        <input type="text" class="side-panel-input search-input" id="search-input"
+          aria-label="Search query"
           placeholder="Search notes — try: rust #lang @project-x &quot;exact phrase&quot;"
           autocomplete="off">
-        <button class="search-run-btn" id="search-run" title="Run (Enter)">&#x1F50D;</button>
+        <button type="button" class="side-panel-icon-btn side-panel-accent-btn search-run-btn" id="search-run"
+          title="Run (Enter)" aria-label="Run search">
+          <i data-lucide="arrow-right" aria-hidden="true"></i>
+        </button>
       </div>
-      <div class="search-dir-row">
-        <input type="text" class="search-dir" id="search-dir"
+      <div class="side-panel-field search-dir-row">
+        <i data-lucide="folder-open" class="side-panel-field-icon" aria-hidden="true"></i>
+        <input type="text" class="side-panel-input search-dir" id="search-dir"
+          aria-label="Search folder"
           placeholder="Folder (defaults to current)"
           value="" readonly>
-        <button class="search-clear-btn" id="search-clear" title="Clear results">Clear</button>
+        <button type="button" class="side-panel-icon-btn search-clear-btn" id="search-clear"
+          title="Clear results" aria-label="Clear results">
+          <i data-lucide="eraser" aria-hidden="true"></i>
+        </button>
       </div>
-      <div class="search-status" id="search-status"></div>
-      <div class="search-results" id="search-results"></div>
+      <div class="side-panel-status search-status" id="search-status" role="status" aria-live="polite"></div>
+      <div class="side-panel-list search-results" id="search-results"></div>
     </div>
   `;
 
@@ -66,7 +80,11 @@ function renderSearchPanel(container, { search, ask, getCurrentDir, onOpenFile }
 
   function setMode(next) {
     mode = next;
-    modeBtns.forEach((b) => b.classList.toggle('active', b.dataset.mode === next));
+    modeBtns.forEach((b) => {
+      const selected = b.dataset.mode === next;
+      b.classList.toggle('active', selected);
+      b.setAttribute('aria-selected', selected ? 'true' : 'false');
+    });
     inputEl.placeholder =
       next === 'search'
         ? 'Search notes — try: rust #lang @project-x "exact phrase"'
@@ -101,7 +119,8 @@ function renderSearchPanel(container, { search, ask, getCurrentDir, onOpenFile }
   function renderResults(items) {
     if (!resultsEl) return;
     if (!items || items.length === 0) {
-      resultsEl.innerHTML = '<div class="search-empty">No matches.</div>';
+      resultsEl.innerHTML =
+        '<div class="side-panel-empty search-empty"><i data-lucide="search" aria-hidden="true"></i><span>No matches.</span></div>';
       return;
     }
     resultsEl.innerHTML = items
@@ -109,10 +128,10 @@ function renderSearchPanel(container, { search, ask, getCurrentDir, onOpenFile }
         const tagList = (r.matchedTags || []).map((t) => `#${t}`).join(' ');
         const linkList = (r.matchedLinks || []).map((l) => `[[${l}]]`).join(' ');
         const tagsHtml = tagList
-          ? `<div class="search-result-tags">${escapeHtml(tagList)}</div>`
+          ? `<div class="search-result-tags side-panel-chips">${escapeHtml(tagList)}</div>`
           : '';
         const linksHtml = linkList
-          ? `<div class="search-result-links">${escapeHtml(linkList)}</div>`
+          ? `<div class="search-result-links side-panel-chips">${escapeHtml(linkList)}</div>`
           : '';
         const meta = [
           r.score !== undefined ? `score ${Number(r.score).toFixed(1)}` : '',
@@ -122,9 +141,14 @@ function renderSearchPanel(container, { search, ask, getCurrentDir, onOpenFile }
           .filter(Boolean)
           .join(' · ');
         return `
-          <div class="search-result" data-idx="${i}" role="button" tabindex="0">
-            <div class="search-result-name">${escapeHtml(basename(r.filePath))}</div>
-            <div class="search-result-path">${escapeHtml(r.filePath)}</div>
+          <div class="side-panel-card search-result" data-idx="${i}" role="button" tabindex="0">
+            <div class="side-panel-card-row">
+              <span class="side-panel-card-icon" aria-hidden="true"><i data-lucide="file-text"></i></span>
+              <div class="side-panel-card-body">
+                <div class="search-result-name">${escapeHtml(basename(r.filePath))}</div>
+                <div class="search-result-path">${escapeHtml(r.filePath)}</div>
+              </div>
+            </div>
             <div class="search-result-snippet">${escapeHtml(r.snippet || '')}</div>
             ${tagsHtml}${linksHtml}
             <div class="search-result-meta">${escapeHtml(meta)}</div>

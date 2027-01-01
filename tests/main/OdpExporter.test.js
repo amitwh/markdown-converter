@@ -471,11 +471,11 @@ describe('OdpExporter — XML helpers', () => {
     expect(meta).toContain('<dc:date>2027-01-01T10:00:00+05:30</dc:date>');
   });
 
-  it('uses ConcreteInfo/MarkdownConverter defaults for metadata', () => {
+  it('uses ConcreteInfo/PageWeaver defaults for metadata', () => {
     const meta = buildMetaXml({ date: new Date('2027-01-01T04:30:00Z') });
     expect(assertWellFormedXml(meta)).toBe('office:document-meta');
     expect(meta).toContain('<dc:creator>ConcreteInfo</dc:creator>');
-    expect(meta).toContain('<meta:generator>MarkdownConverter</meta:generator>');
+    expect(meta).toContain('<meta:generator>PageWeaver</meta:generator>');
     expect(meta).toContain('<dc:title></dc:title>');
     expect(meta).toContain('<dc:subject></dc:subject>');
     expect(() => buildMetaXml({ title: 5 })).toThrow(/title must be a string/);

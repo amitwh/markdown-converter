@@ -923,7 +923,7 @@ describe('createDiagnostics — report, exportJson and clear', () => {
       diagnostics.captureMessage('second event', { level: 'warn', context: { step: 'save' } });
 
       const report = diagnostics.getReport();
-      expect(report).toContain('MarkdownConverter Diagnostics Report');
+      expect(report).toContain('PageWeaver Diagnostics Report');
       expect(report).toContain(`Generated: ${FIXED_IST}`);
       expect(report).toContain('App Version: 4.19.2');
       expect(report).toContain('Platform: linux');

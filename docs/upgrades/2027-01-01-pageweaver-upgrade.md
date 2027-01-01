@@ -1,4 +1,4 @@
-# Stack Upgrade — MarkdownConverter
+# Stack Upgrade — PageWeaver
 
 **Date:** 01/01/2027 10:50 IST · **Runner:** opencode-go/deepseek-v4.1-flash · **Mode:** live · **Policy:** full-auto (with feature work already on `master`)
 **Branch:** `master` · **Session base commit:** `c22c8fa` · **Feature commit:** `c6c7b71` · **Wave 1:** `bfa1b09` · **Wave 2:** `64a8c98` · **Bundle rebuild:** `f0871b7`

@@ -11,7 +11,7 @@ describe('buildHelpGuideHtml', () => {
   test('renders a complete, script-free HTML document', () => {
     expect(html.startsWith('<!DOCTYPE html>')).toBe(true);
     expect(html).toContain('</html>');
-    expect(html).toContain('<title>User Guide &amp; Features — MarkdownConverter</title>');
+    expect(html).toContain('<title>ConcreteInfo PageWeaver — User Guide &amp; Features</title>');
     expect(html).toContain('lang="en"');
     expect(html).not.toMatch(/<script\b/i);
     expect(html).not.toMatch(/on\w+\s*=/i);
@@ -59,7 +59,7 @@ describe('buildHelpGuideHtml', () => {
     expect(withImages).toContain('src="data:image/webp;base64,AAA"');
     expect(withImages).toContain('src="data:image/webp;base64,BBB"');
     expect(withImages).toContain('src="data:image/webp;base64,CCC"');
-    expect(withImages).toContain('alt="MarkdownConverter editor with live preview');
+    expect(withImages).toContain('alt="PageWeaver editor with live preview');
     expect(withImages).toContain('figcaption');
     expect(withImages).toContain('guide-figures-grid');
 

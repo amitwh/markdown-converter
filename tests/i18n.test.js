@@ -137,7 +137,7 @@ describe('createI18n basics', () => {
 
   test('defaults to en and resolves nested keys', () => {
     expect(instance.getLocale()).toBe('en');
-    expect(instance.t('appName')).toBe('MarkdownConverter');
+    expect(instance.t('appName')).toBe('PageWeaver');
     expect(instance.t('menu.file')).toBe('File');
     expect(instance.t('file.new')).toBe('New');
     expect(instance.t('dialogs.preferences.title')).toBe('Preferences');
@@ -170,7 +170,7 @@ describe('createI18n basics', () => {
     expect(custom.t('file.new')).toBe('Fresh document');
     expect(custom.t('file.open')).toBe('Open');
     expect(custom.t('custom.onlyEnglish')).toBe('English only');
-    expect(custom.t('appName')).toBe('MarkdownConverter');
+    expect(custom.t('appName')).toBe('PageWeaver');
   });
 
   test('resolves flat dotted keys and prefers an exact flat key over nesting', () => {

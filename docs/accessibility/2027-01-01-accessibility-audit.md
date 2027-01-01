@@ -1,13 +1,13 @@
-# Accessibility Audit — MarkdownConverter
+# Accessibility Audit — PageWeaver
 
 |                |                                                               |
 | -------------- | ------------------------------------------------------------- |
 | **Doc type**   | Report                                                        |
 | **Status**     | Active                                                        |
-| **Version**    | v1.2                                                          |
+| **Version**    | v1.3                                                          |
 | **Date**       | 01/01/2027 (IST)                                              |
 | **Owner**      | ConcreteInfo                                                  |
-| **Applies to** | MarkdownConverter 4.19.3 (Electron 45, main window, dialogs + AI chat panel) |
+| **Applies to** | ConcreteInfo PageWeaver 4.19.9 (Electron 45, main window, dialogs + AI chat panel) |
 
 > Automated WCAG 2.2 A/AA audit of the hardened sandboxed main window run with axe-core inside a real Electron process, plus a Chromium accessibility-tree and keyboard-only traversal pass. The main workspace and all audited v5 dialogs report **zero violations** (including moderate best-practice rules), and the keyboard/AX-tree checks pass.
 
@@ -54,6 +54,8 @@ No axe violations remain across the main workspace or any audited dialog (critic
 | AI chat panel renders with no critical/serious axe violations                   | PASS   | Scoped axe run on `.ai-chat-panel`: 0 violations; attachment/folder controls present                                        |
 | Resizable sidebar separator is keyboard operable and labelled                   | PASS   | E2E drag/keyboard/Home-End/reset check; `role="separator"` with aria-valuenow/min/max and visible focus                         |
 | Toolbar icons are borderless/pill-free Lucide SVGs with distinct colours         | PASS   | E2E: 26/26 toolbar icons are `svg.lucide`, 23 distinct accent colours, transparent backgrounds                                |
+| Status bar exposes save state, tabs, Offline badge and ConcreteInfo links        | PASS   | E2E: all 13 status ids present, 3 labelled external links, © ConcreteInfo                                                      |
+| Search and Daily Notes panels render modern CAMS2 card/toolbar UI                | PASS   | E2E: `.side-panel` markup, Lucide icons rendered, buttons present                                                              |
 
 ## 3. Fixes applied
 
@@ -74,7 +76,7 @@ No axe violations remain across the main workspace or any audited dialog (critic
 
 ## 4. Regression coverage
 
-- `npm run test:e2e` runs the axe-core audit, accessibility-tree snapshot, keyboard-only skip-link/modal-focus checks and locale/dynamic-Hindi checks in a real Electron session; it currently passes 35/35 checks.
+- `npm run test:e2e` runs the axe-core audit, accessibility-tree snapshot, keyboard-only skip-link/modal-focus checks and locale/dynamic-Hindi checks in a real Electron session; it currently passes 37/37 checks.
 - CI (`.github/workflows/ci.yml`) installs the headless Electron libraries and executes `xvfb-run -a npm run test:e2e` on every push/PR.
 - Unit tests cover the Template Manager tab keyboard interactions (`tests/template-manager-snippets.test.js`), Hindi phrase/pattern schema and dynamic translation (`tests/i18n-dom.test.js`, `tests/i18n-dom-dynamic.test.js`), Quick Note hardening (`tests/quick-note.test.js`) and VSDX page chooser keyboard behavior (`tests/vsdx-page-chooser.test.js`). E2E also switches the UI to Hindi and back to verify static and dynamic translation/restore without affecting user content.
 

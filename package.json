@@ -1,9 +1,9 @@
 {
-  "name": "markdown-converter",
+  "name": "pageweaver",
   "version": "4.19.8",
-  "description": "Professional Markdown editor and universal file converter with PDF editing, batch processing, and syntax highlighting",
+  "description": "ConcreteInfo PageWeaver — Write. Shape. Transform. Markdown, rich text, AI, PDF tools, diagrams and universal document conversion",
   "main": "src/main.js",
-  "desktopName": "MarkdownConverter",
+  "desktopName": "PageWeaver",
   "engines": {
     "node": ">=24.0.0"
   },
@@ -52,7 +52,7 @@
   "license": "MIT",
   "repository": {
     "type": "git",
-    "url": "https://github.com/amitwh/markdown-converter"
+    "url": "https://github.com/amitwh/pageweaver"
   },
   "devDependencies": {
     "@maxgraph/core": "^0.25.2",

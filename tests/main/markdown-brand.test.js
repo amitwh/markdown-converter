@@ -50,7 +50,7 @@ describe('MarkdownBrand — buildFrontBlock', () => {
       version: 'v2.3',
       date: FIXED_DATE,
       owner: 'QA Team',
-      appliesTo: 'markdown-converter',
+      appliesTo: 'pageweaver',
       purpose: 'Records the conversion QA findings.',
     });
     expect(block).toContain('| **Doc type** | Report |');
@@ -58,7 +58,7 @@ describe('MarkdownBrand — buildFrontBlock', () => {
     expect(block).toContain('| **Version** | v2.3 |');
     expect(block).toContain('| **Date** | 31/12/2026 (IST) |');
     expect(block).toContain('| **Owner** | QA Team |');
-    expect(block).toContain('| **Applies to** | markdown-converter |');
+    expect(block).toContain('| **Applies to** | pageweaver |');
     expect(block.endsWith('> Records the conversion QA findings.')).toBe(true);
     expect(block).not.toContain('Ignored Heading');
   });

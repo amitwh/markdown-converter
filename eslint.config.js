@@ -1,5 +1,5 @@
 /**
- * ESLint Configuration for MarkdownConverter
+ * ESLint Configuration for PageWeaver
  * Uses flat config format (ESLint 10+); the codebase is CommonJS.
  */
 

@@ -195,14 +195,14 @@ function visioBoilerplate() {
       `xmlns:dcterms="http://purl.org/dc/terms/" ` +
       `xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">\n` +
       `  <dc:title>Flowchart</dc:title>\n` +
-      `  <dc:creator>MarkdownConverter</dc:creator>\n` +
-      `  <cp:lastModifiedBy>MarkdownConverter</cp:lastModifiedBy>\n` +
+      `  <dc:creator>PageWeaver</dc:creator>\n` +
+      `  <cp:lastModifiedBy>PageWeaver</cp:lastModifiedBy>\n` +
       `</cp:coreProperties>\n`,
     'docProps/app.xml':
       `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n` +
       `<Properties xmlns="http://schemas.openxmlformats.org/officeDocument/2006/extended-properties" ` +
       `xmlns:vt="http://schemas.openxmlformats.org/officeDocument/2006/docPropsVTypes">\n` +
-      `  <Application>MarkdownConverter</Application>\n` +
+      `  <Application>PageWeaver</Application>\n` +
       `  <Template>Flowchart</Template>\n` +
       `</Properties>\n`,
     'visio/_rels/document.xml.rels':

@@ -1,6 +1,6 @@
 # Build & Tooling Scripts
 
-Scripts in this directory support packaging, tool acquisition, and asset generation for **MarkdownConverter**. They are invoked from `package.json` scripts or CI; none are required at runtime.
+Scripts in this directory support packaging, tool acquisition, and asset generation for **PageWeaver**. They are invoked from `package.json` scripts or CI; none are required at runtime.
 
 ## Build / tooling
 
@@ -10,7 +10,7 @@ Scripts in this directory support packaging, tool acquisition, and asset generat
 | `bundle-markitdown.js` | `npm run bundle:markitdown` | Builds an optional ~75 MB PyInstaller one-file `markitdown` binary into `bin/<platform>/`. Requires Python on the build host; excludes ML extras (audio/OCR). Failure is non-fatal — the app falls back to a system MarkItDown. |
 | `build-flowchart-editor.js` | `npm run build:flowchart-editor` | Bundles the maxGraph flowchart editor (`src/flowchart-editor/`) into `src/renderer/flowchart-editor.bundle.js` for the sandboxed standalone window. |
 | `build-icons.js` | `npm run build:icons` | Tree-shakes the selected Lucide icons from `src/icons/lucide-entry.js` into `src/renderer/lucide-icons.bundle.js` (exposes `window.Lucide`). |
-| `generate-icons.js` | `npm run generate-icons` | Rasterizes `assets/markdown-converter-assets/app-icon.svg` into the platform icon set via `sharp`. |
+| `generate-icons.js` | `npm run generate-icons` | Rasterizes `assets/pageweaver-assets/app-icon.svg` into the platform icon set via `sharp`. |
 | `create-selfsigned-cert.ps1` | `npm run create-cert` (Windows) | Creates a self-signed code-signing certificate for local Windows builds. |
 | `build-help-images.js` | `npm run build:help-images` | Compresses `docs/screenshots/*.png` into `assets/help/*.webp` embedded by the in-app User Guide. |
 
@@ -26,8 +26,8 @@ The legacy PanConverter-branded context-menu scripts (`install-context-menu.*`, 
 CLI conversion is still supported:
 
 ```bat
-MarkdownConverter.exe --convert "document.md"
-MarkdownConverter.exe --convert-to pdf "document.md"
+PageWeaver.exe --convert "document.md"
+PageWeaver.exe --convert-to pdf "document.md"
 ```
 
 ## Requirements

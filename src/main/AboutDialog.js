@@ -27,17 +27,17 @@ const LINKS = [
   {
     label: 'User guide',
     text: 'README & feature guide',
-    href: 'https://github.com/amitwh/markdown-converter#readme',
+    href: 'https://github.com/amitwh/pageweaver#readme',
   },
   {
     label: 'GitHub repository',
-    text: 'amitwh/markdown-converter',
-    href: 'https://github.com/amitwh/markdown-converter',
+    text: 'amitwh/pageweaver',
+    href: 'https://github.com/amitwh/pageweaver',
   },
   {
     label: 'Report an issue',
     text: 'GitHub Issues',
-    href: 'https://github.com/amitwh/markdown-converter/issues',
+    href: 'https://github.com/amitwh/pageweaver/issues',
   },
   {
     label: 'Email',
@@ -130,7 +130,7 @@ function buildAboutHtml({
   if (buildCommit) build += ` (${String(buildCommit).slice(0, 7)})`;
 
   const iconImg = iconSrc
-    ? `<img src="${escapeHtml(iconSrc)}" class="logo" alt="MarkdownConverter">`
+    ? `<img src="${escapeHtml(iconSrc)}" class="logo" alt="PageWeaver">`
     : '';
   const companyImg = logoSrc
     ? `<img src="${escapeHtml(logoSrc)}" class="company-logo" alt="ConcreteInfo">`
@@ -153,7 +153,7 @@ function buildAboutHtml({
 <html>
 <head>
   <meta charset="UTF-8">
-  <title>About MarkdownConverter</title>
+  <title>About ConcreteInfo PageWeaver</title>
   <style>
     * { margin: 0; padding: 0; box-sizing: border-box; }
     body {
@@ -233,10 +233,10 @@ function buildAboutHtml({
 </head>
 <body>
   ${iconImg}
-  <h1>MarkdownConverter</h1>
+  <h1>ConcreteInfo PageWeaver</h1>
   <div class="version">Version ${escapeHtml(version)}</div>
   <div class="build">${escapeHtml(build)}</div>
-  <p class="tagline">Markdown editor, PDF toolkit, and universal document converter — 100% open source (MIT).</p>
+  <p class="tagline"><strong>Write. Shape. Transform.</strong><br />A ConcreteInfo product · Markdown editor, PDF toolkit, and universal document converter — 100% open source (MIT).</p>
 
   <div class="company">
     <span>by</span>

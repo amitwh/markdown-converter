@@ -19,13 +19,18 @@ function renderDailyNotesPanel(container, deps) {
   let entries = []; // [{ path, name }]
 
   container.innerHTML = `
-    <div class="daily-notes-panel">
-      <div class="daily-notes-toolbar">
-        <button class="daily-notes-today-btn" id="daily-notes-today">Today</button>
-        <button class="daily-notes-refresh-btn" id="daily-notes-refresh" title="Reload list">↻</button>
+    <div class="daily-notes-panel side-panel">
+      <div class="side-panel-toolbar">
+        <button type="button" class="side-panel-primary-btn daily-notes-today-btn" id="daily-notes-today">
+          <i data-lucide="calendar" aria-hidden="true"></i><span>Today</span>
+        </button>
+        <button type="button" class="side-panel-icon-btn daily-notes-refresh-btn" id="daily-notes-refresh"
+          title="Reload list" aria-label="Reload daily notes">
+          <i data-lucide="refresh-cw" aria-hidden="true"></i>
+        </button>
       </div>
-      <div class="daily-notes-status" id="daily-notes-status"></div>
-      <div class="daily-notes-list" id="daily-notes-list"></div>
+      <div class="side-panel-status daily-notes-status" id="daily-notes-status" role="status" aria-live="polite"></div>
+      <div class="side-panel-list daily-notes-list" id="daily-notes-list"></div>
     </div>
   `;
 
@@ -60,14 +65,18 @@ function renderDailyNotesPanel(container, deps) {
     if (!listEl) return;
     if (!entries || entries.length === 0) {
       listEl.innerHTML =
-        '<div class="daily-notes-empty">No daily notes yet. Press <b>Today</b> to start.</div>';
+        '<div class="side-panel-empty daily-notes-empty"><i data-lucide="calendar" aria-hidden="true"></i><p>No daily notes yet. Press <b>Today</b> to start.</p></div>';
       return;
     }
     listEl.innerHTML = entries
       .map((entry, i) => {
-        return `<div class="daily-notes-item" role="button" tabindex="0" data-idx="${i}">
-          <div class="daily-notes-name"></div>
-          <div class="daily-notes-sub"></div>
+        return `<div class="side-panel-card daily-notes-item" role="button" tabindex="0" data-idx="${i}">
+          <span class="side-panel-card-icon" aria-hidden="true"><i data-lucide="file-text"></i></span>
+          <div class="side-panel-card-body">
+            <div class="daily-notes-name"></div>
+            <div class="daily-notes-sub"></div>
+          </div>
+          <span class="side-panel-card-arrow" aria-hidden="true"><i data-lucide="chevron-right"></i></span>
         </div>`;
       })
       .join('');

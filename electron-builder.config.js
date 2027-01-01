@@ -31,19 +31,19 @@ function toolExtraFiles(platform) {
 }
 
 module.exports = {
-  appId: 'com.concreteinfo.markdownconverter',
-  productName: 'MarkdownConverter',
-  copyright: 'Copyright (C) 2024-2025 ConcreteInfo',
+  appId: 'com.concreteinfo.pageweaver',
+  productName: 'PageWeaver',
+  copyright: 'Copyright (C) 2024-2026 ConcreteInfo',
   directories: { output: 'dist' },
   icon: 'assets/icon',
   // v4.13.0 — auto-update wiring via electron-updater. `provider: 'github'`
   // reads releases from this repo's Releases page and matches by the tag's
   // semver against package.json. Must match package.json repository — the
-  // older concreteinfo/markdownconverter coordinates do not exist.
+  // older concreteinfo/pageweaver coordinates do not exist.
   publish: {
     provider: 'github',
     owner: 'amitwh',
-    repo: 'markdown-converter',
+    repo: 'pageweaver',
     releaseType: 'release',
   },
   files: [
@@ -108,7 +108,7 @@ module.exports = {
     ],
     artifactName: '${productName}-${version}-${arch}.${ext}',
     requestedExecutionLevel: 'asInvoker',
-    legalTrademarks: 'Copyright (C) 2024-2025 ConcreteInfo',
+    legalTrademarks: 'Copyright (C) 2024-2026 ConcreteInfo',
     verifyUpdateCodeSignature: false,
     // Keep resource editing + signing enabled so CSC_LINK builds are signed;
     // electron-builder skips signing automatically when no certificate is set.
@@ -122,7 +122,7 @@ module.exports = {
     displayLanguageSelector: true,
     createDesktopShortcut: true,
     createStartMenuShortcut: true,
-    shortcutName: 'MarkdownConverter',
+    shortcutName: 'PageWeaver',
     runAfterFinish: true,
     menuCategory: 'Productivity',
     license: 'LICENSE',
@@ -154,7 +154,7 @@ module.exports = {
   },
   deb: {
     depends: ['imagemagick', 'libreoffice-common'],
-    description: 'Professional Markdown editor and universal file converter',
+    description: 'ConcreteInfo PageWeaver — Write. Shape. Transform. Markdown, AI, PDF and universal document conversion',
     maintainer: 'ConcreteInfo <amit.wh@gmail.com>',
   },
 };

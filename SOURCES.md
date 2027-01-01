@@ -1,11 +1,11 @@
 # Source Code Availability (GPL / LGPL Written Offer)
 
-MarkdownConverter distributes the following binaries built from GPL-licensed
+PageWeaver distributes the following binaries built from GPL-licensed
 software. Per GPL §3(b), this document is the written offer: **corresponding
 source code for the exact versions listed below is available on request for
 at least three years from each release**, and permanently at the referenced
 public locations. Write to: amit.wh@gmail.com (or open a GitHub issue at
-https://github.com/amitwh/markdown-converter/issues).
+https://github.com/amitwh/pageweaver/issues).
 
 ## Pandoc — GPL-2.0-or-later
 

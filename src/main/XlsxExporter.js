@@ -262,7 +262,7 @@ function buildReadmeSheetXml(tables, options = {}) {
   const opts = options && typeof options === 'object' ? options : {};
   const exportedAt = resolveDate(opts.generatedAt ?? opts.date);
   const title = opts.title || 'ConcreteInfo — Markdown Table Export';
-  const sourceName = opts.sourceName || 'MarkdownConverter';
+  const sourceName = opts.sourceName || 'PageWeaver';
   const totalRows = tables.reduce(
     (sum, table) => sum + (Array.isArray(table) ? table.length : 0),
     0

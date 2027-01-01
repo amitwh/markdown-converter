@@ -544,7 +544,7 @@ function buildHtmlDocument({
   <meta name="description" content="${escapeHtml(descriptionText)}">
   <meta property="og:title" content="${escapeHtml(docTitle)}">
   <meta property="og:description" content="${escapeHtml(descriptionText)}">
-  <meta name="generator" content="ConcreteInfo MarkdownConverter">
+  <meta name="generator" content="ConcreteInfo PageWeaver">
   <style>
 ${buildBrandCss({ monospaceCss })}
   </style>

@@ -72,7 +72,7 @@ function bundledToolDir() {
     // resourcesPath = …/Contents/Resources → tools live in …/Contents/bin
     return path.join(path.dirname(process.resourcesPath), 'bin');
   }
-  // exePath = …/MarkdownConverter(.exe) → tools live in …/bin
+  // exePath = …/PageWeaver(.exe) → tools live in …/bin
   return path.join(path.dirname(process.execPath), 'bin');
 }
 
@@ -1041,9 +1041,9 @@ if (!gotTheLock) {
       mainWindow.focus();
     }
 
-    // Deep link: markdownconverter://open?path=<encoded absolute path>
+    // Deep link: pageweaver://open?path=<encoded absolute path>
     // (Windows/Linux deliver protocol URLs through the command line)
-    const deepLink = commandLine.find((arg) => arg.startsWith('markdownconverter://'));
+    const deepLink = commandLine.find((arg) => arg.startsWith('pageweaver://'));
     if (deepLink && handleDeepLink(deepLink)) return;
 
     // Check if a file was passed to the second instance
@@ -1275,6 +1275,10 @@ function createMenu() {
           label: 'Open PDF',
           accelerator: 'CmdOrCtrl+Shift+O',
           click: openPdfFile,
+        },
+        {
+          label: 'Open Office Document...',
+          click: openOfficeDocument,
         },
         {
           label: I18n.t('file.save'),
@@ -2182,7 +2186,7 @@ function createMenu() {
           type: 'separator',
         },
         {
-          label: 'About MarkdownConverter',
+          label: 'About ConcreteInfo PageWeaver',
           click: () => showAboutDialog(),
         },
         {
@@ -2203,11 +2207,11 @@ function createMenu() {
         },
         {
           label: 'Documentation (README)',
-          click: () => shell.openExternal('https://github.com/amitwh/markdown-converter#readme'),
+          click: () => shell.openExternal('https://github.com/amitwh/pageweaver#readme'),
         },
         {
           label: 'Report Issue',
-          click: () => shell.openExternal('https://github.com/amitwh/markdown-converter/issues'),
+          click: () => shell.openExternal('https://github.com/amitwh/pageweaver/issues'),
         },
         {
           // v4.13.0 — trigger the in-app updater (electron-updater).
@@ -2220,7 +2224,7 @@ function createMenu() {
               await ensureAutoUpdater().check();
             } catch (err) {
               console.warn('Check-for-updates failed; falling back to releases page:', err.message);
-              shell.openExternal('https://github.com/amitwh/markdown-converter/releases');
+              shell.openExternal('https://github.com/amitwh/pageweaver/releases');
             }
           },
         },
@@ -2406,6 +2410,41 @@ function openPDFFile() {
     mainWindow.webContents.send('show-pdf-editor-dialog', null, files[0]);
   }
 }
+function isOfficePreviewPath(filePath) {
+  if (typeof filePath !== 'string' || !filePath) return false;
+  const ext = path.extname(filePath).toLowerCase().replace(/^\./, '');
+  return OfficePreview.getSupportedOfficeExtensions().includes(ext);
+}
+
+function openOfficePreviewForPath(filePath) {
+  currentFile = filePath;
+  if (mainWindow && mainWindow.webContents) {
+    mainWindow.webContents.send('show-office-preview-dialog', filePath);
+  }
+}
+
+function openOfficeDocument() {
+  const files = dialog.showOpenDialogSync(mainWindow, {
+    title: 'Open Office Document',
+    properties: ['openFile'],
+    filters: [
+      {
+        name: 'Office Documents',
+        extensions: OfficePreview.getSupportedOfficeExtensions(),
+      },
+      { name: 'All Files', extensions: ['*'] },
+    ],
+  });
+  if (!files || !files[0]) return;
+  const validation = validatePath(files[0]);
+  if (!validation.valid || !isPathAccessible(validation.realPath || validation.resolved)) {
+    dialog.showErrorBox('Open Office Document', validation.error || 'File is not accessible.');
+    return;
+  }
+  const resolved = validation.realPath || validation.resolved;
+  openOfficePreviewForPath(resolved);
+}
+
 function openFile() {
   const files = dialog.showOpenDialogSync(mainWindow, {
     properties: ['openFile'],
@@ -2413,6 +2452,10 @@ function openFile() {
       {
         name: 'Markdown',
         extensions: ['md', 'markdown'],
+      },
+      {
+        name: 'Office Documents',
+        extensions: OfficePreview.getSupportedOfficeExtensions(),
       },
       {
         name: 'Developer Formats',
@@ -2428,6 +2471,10 @@ function openFile() {
     const stats = fs.statSync(files[0]);
     if (stats.size > MAX_FILE_SIZE) {
       dialog.showErrorBox('File Too Large', `File exceeds the ${MAX_FILE_SIZE_MB}MB size limit.`);
+      return;
+    }
+    if (isOfficePreviewPath(files[0])) {
+      openOfficePreviewForPath(files[0]);
       return;
     }
     currentFile = files[0];
@@ -2531,7 +2578,7 @@ function exportBrandedMarkdown() {
       date: now,
       owner: 'ConcreteInfo',
       appliesTo: path.basename(currentFile),
-      purpose: `Exported from MarkdownConverter on ${MarkdownBrand.formatIstDate(now)} (IST).`,
+      purpose: `Exported from PageWeaver on ${MarkdownBrand.formatIstDate(now)} (IST).`,
     });
     fs.writeFileSync(outputFile, branded, 'utf-8');
     showExportSuccess(outputFile);
@@ -4251,7 +4298,7 @@ function exportToHTML(outputFile) {
       title: meta.title,
       bodyHtml: htmlContent,
       monospaceCss: buildMonospaceExportCss(),
-      description: `Exported from MarkdownConverter: ${path.basename(currentFile)}`,
+      description: `Exported from PageWeaver: ${path.basename(currentFile)}`,
       date: new Date(),
     });
     fs.writeFileSync(outputFile, fullHtml, 'utf8');
@@ -6172,7 +6219,7 @@ app.on('open-file', (event, filePath) => {
 });
 
 // ============================================
-// Deep link protocol: markdownconverter://open?path=<encoded abs path>
+// Deep link protocol: pageweaver://open?path=<encoded abs path>
 // ============================================
 // Lets external tools (browsers, launchers, note-taking scripts) hand a
 // document straight to a running instance. Only the 'open' action exists;
@@ -6185,7 +6232,7 @@ function handleDeepLink(urlString) {
   } catch {
     return false;
   }
-  if (url.protocol !== 'markdownconverter:') return false;
+  if (url.protocol !== 'pageweaver:') return false;
 
   const action = url.hostname || url.pathname.replace(/^\/+/, '');
   if (action !== 'open') {
@@ -6220,7 +6267,7 @@ app.on('open-url', (event, urlString) => {
 
 // Register the custom protocol once the app is ready (idempotent)
 app.whenReady().then(() => {
-  app.setAsDefaultProtocolClient('markdownconverter');
+  app.setAsDefaultProtocolClient('pageweaver');
 });
 
 // Handle file opening from command line or file association
@@ -6237,6 +6284,14 @@ function openFileFromPath(filePath) {
         mainWindow.webContents.send('open-pdf-file', filePath);
       } else {
         app.pendingPdf = filePath;
+      }
+      return;
+    }
+    if (isOfficePreviewPath(filePath)) {
+      if (mainWindow && mainWindow.webContents && rendererReady) {
+        openOfficePreviewForPath(filePath);
+      } else {
+        app.pendingFile = filePath;
       }
       return;
     }
@@ -8282,7 +8337,7 @@ function resolveImageImportSaveDir() {
   if (currentFile) {
     return path.join(path.dirname(currentFile), 'assets');
   }
-  return path.join(app.getPath('temp'), 'markdown-converter-images');
+  return path.join(app.getPath('temp'), 'pageweaver-images');
 }
 
 // IPC Handler for saving pasted/dropped images
@@ -8841,6 +8896,12 @@ ipcMain.on('open-file-path', (event, payload) => {
     if (/\.pdf$/i.test(validation.resolved)) {
       // PDFs are opened in the rendered PDF viewer tab, never read as UTF-8.
       mainWindow.webContents.send('open-pdf-file', validation.realPath || validation.resolved);
+      return;
+    }
+    if (isOfficePreviewPath(validation.resolved)) {
+      // Office files open in the built-in structured preview instead of being
+      // misread as UTF-8 text.
+      openOfficePreviewForPath(validation.realPath || validation.resolved);
       return;
     }
     const content = fs.readFileSync(validation.resolved, 'utf-8');

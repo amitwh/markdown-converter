@@ -1,8 +1,8 @@
 {
   "schema": 1,
-  "slug": "markdown-converter",
-  "name": "Markdown Converter",
-  "path": "markdown-converter",
+  "slug": "pageweaver",
+  "name": "PageWeaver",
+  "path": "pageweaver",
   "classification": "product",
   "platform": "desktop",
   "license_mode": "onprem",

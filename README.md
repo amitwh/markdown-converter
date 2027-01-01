@@ -1,19 +1,25 @@
 <p align="center">
-  <img src="assets/markdown-converter-assets/logo-horizontal.svg" alt="Markdown Converter" width="420">
+  <img src="assets/pageweaver-assets/logo-horizontal.svg" alt="PageWeaver" width="420">
 </p>
 
-# MarkdownConverter
+# ConcreteInfo PageWeaver
+
+**Write. Shape. Transform.** — *A ConcreteInfo product.*
+
+- **Write** — Markdown, rich text and AI writing.
+- **Shape** — Formatting, diagrams, tables and document design.
+- **Transform** — Conversion, PDF tools and AI processing.
 
 A local-first Markdown studio, AI writing workspace, PDF toolkit and universal document converter powered by Pandoc, built with Electron 45 and Node 24. 100% open source (MIT) with no proprietary dependencies.
 
-**Current release: v4.19.8** — includes the hardened sandboxed renderer with strict CSP, local GGUF/GPU AI with streaming chat, folder context and vision image attachments, persistent batch jobs, multi-page Visio import, Templates & Snippets manager with JSON import/export, English/Hindi UI, automated accessibility checks, colour-coded Lucide sidebar icons and the in-app User Guide.
+**Current release: v4.19.8** — **ConcreteInfo PageWeaver** (*Write. Shape. Transform.*): renamed from MarkdownConverter across the app, packaging, docs and GitHub repository (`amitwh/pageweaver`); calmer AI chat UI focused on conversation and insert actions; modern CAMS2 Search, Daily Notes and Daily Templates panels; expanded status bar (Saved/Unsaved, tab count, selection count, Offline-ready badge, ConcreteInfo links); direct Office open/preview from File → Open Office Document…, File → Open and Explorer; plus the hardened sandboxed renderer with strict CSP, local GGUF/GPU AI with folder context and vision attachments, persistent batch jobs, multi-page Visio import, Templates & Snippets manager, English/Hindi UI, automated accessibility checks, colour-coded toolbar & sidebar icons and the in-app User Guide.
 
-![MarkdownConverter editor with rich-text toolbar, live preview and colour-coded Lucide sidebar icons, CAMS2 light appearance](docs/screenshots/editor-light.png)
+![PageWeaver editor with rich-text toolbar, live preview and colour-coded Lucide sidebar icons, CAMS2 light appearance](docs/screenshots/editor-light.png)
 
 | Surface                                                                                                     | Surface                                                                                  |
 | ----------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------- |
-| ![AI Chat light: streaming conversation, image attachment, folder chip and quick controls](docs/screenshots/ai-chat-light.png) | ![AI Chat in dark app appearance](docs/screenshots/ai-chat-dark.png)                     |
-| **AI Chat** — colourful light/dark chat with folder context, image attachments, streaming & Stop, conversations | **Dark appearance** — light/dark/follow-system shell independent of editor themes        |
+| ![AI Chat light: calm conversation view with image attachment, folder chip and insert actions](docs/screenshots/ai-chat-light.png) | ![AI Chat in dark app appearance](docs/screenshots/ai-chat-dark.png)                     |
+| **AI Chat** — calm light/dark chat focused on conversation and insert actions, with folder context, image attachments, streaming & Stop | **Dark appearance** — light/dark/follow-system shell independent of editor themes        |
 | ![Preferences dialog](docs/screenshots/preferences.png)                                                     | ![Batch Jobs dialog](docs/screenshots/batch-jobs.png)                                    |
 | **Preferences** — appearance, themes, monospace, language, editor, privacy, shortcuts & AI settings        | **Batch Jobs** — persistent background conversion queue with progress and retry          |
 | ![Template Manager Snippets tab](docs/screenshots/template-manager.png)                                     | ![AI Slop Checker dialog](docs/screenshots/ai-slop.png)                                  |
@@ -40,6 +46,8 @@ A local-first Markdown studio, AI writing workspace, PDF toolkit and universal d
 - **37 editor themes** — light, dark and high-contrast themes; the app shell (header, toolbar, tabs, sidebar, dialogs, status bar) independently follows **View → Appearance → Light / Dark / Follow System** and persists the choice.
 - **Colour-coded Lucide toolbar & sidebar icons** — Markdown toolbar buttons use per-function colour strokes (formatting, structure, insert, rich text and view groups), and every rail function (Explorer, Git, Snippets, Templates, Outline, Backlinks, History, Search & Ask, Daily Notes, AI Chat, Comments, Writing Studio and more) uses a colour-stroked Lucide icon with no border or pill background, a heavier stroke with a soft glow when active, an accessible name and a tooltip in both light and dark shells.
 - **Per-tab accent colours** — each new tab gets a distinct faint background accent colour so open tabs are easy to tell apart, with readable contrast in light and dark appearances.
+- **Status bar** — shows the working message and file path on the left; on the right: words, chars, reading time, readability grade, writing goal, **Saved / Unsaved** state, open-tab count, cursor line/column, selection count, encoding, Markdown mode, an **Offline-ready** badge, ConcreteInfo links (website, LinkedIn, GitHub) and © ConcreteInfo.
+- **Office files open directly** — File → **Open Office Document…**, File → Open or the Explorer route DOCX/PPTX/XLSX/ODT/ODP/ODS into the built-in structured preview; export to Markdown/HTML, insert Markdown into the editor, copy it, or use Import Document / Universal Converter for further formats.
 - **Resizable sidebar** — drag the sidebar panel's right edge (or focus the handle and use Left/Right/Home/End) to widen or narrow it; especially useful for the AI chat. Double-click resets to 280 px; width persists across restarts and stays clamped so the editor keeps usable space.
 - **Preferences (Ctrl+,)** — app appearance, editor theme, monospace font (JetBrains Mono / Fira Code) and ligatures, interface language, Vim keybindings, scroll sync, spell check, writing goal, AI metadata cleaning on export, plus shortcuts and AI settings shortcuts.
 - **Autosave & crash recovery** — 30-second autosave; after an unexpected exit the app offers to restore open tabs and unsaved buffers.
@@ -110,7 +118,7 @@ All AI network calls are proxied by the main process — API keys never enter th
 - **Tabbed PDF viewer** — selectable text layer, in-document search with match highlights, page navigation, zoom in/out, fit width/page, rotation, page thumbnails.
 - **PDF Editor toolkit** — merge, split by page range, compress, rotate, delete, reorder, add watermarks, remove separate `/Watermark` annotations, cover an area, add page numbers, crop, encrypt/decrypt with real passwords, set permissions, extract text and images, fill forms, OCR and PDF→Markdown.
 - **Annotations, signatures & redaction** — Tools → PDF Annotations, Signature & Redaction… adds sticky notes, highlights, underlines, visible signature images and opaque cover redaction (with true rasterized removal when poppler + `sharp` are available).
-- **Office preview without LibreOffice** — Tools → Preview Office Document… renders DOCX, PPTX, XLSX, ODT, ODP and ODS locally with structured previews and Markdown/HTML export (mammoth for DOCX→HTML). Native ODP 1.3 export works through JSZip; DOCX→PDF can fall back to the built-in Office renderer plus Chromium `printToPDF`. LibreOffice remains optional for best-fidelity conversions.
+- **Office preview without LibreOffice** — Tools → Preview Office Document… (or File → Open Office Document…) renders DOCX, PPTX, XLSX, ODT, ODP and ODS locally with structured previews, Markdown/HTML export, copy/insert Markdown (mammoth for DOCX→HTML). Native ODP 1.3 export works through JSZip; DOCX→PDF can fall back to the built-in Office renderer plus Chromium `printToPDF`. Import Document (Pandoc) and the Universal Converter convert Office files to Markdown and other formats; LibreOffice remains optional for best-fidelity conversions.
 - **Visible-mark tools** — remove separate PDF watermark annotations, cover a PDF region, or crop/cover an image region. Burned-in marks require content editing; pixel-perfect automatic removal is not possible.
 
 ### Flowchart editor & ASCII Art Studio
@@ -223,7 +231,7 @@ Build output goes to `dist/`. Linux produces deb + AppImage + snap; Windows prod
 
 ```bash
 npm test                        # Jest — 195 suites, 4,051 tests (2 skipped)
-npm run test:e2e                # Electron E2E under Xvfb — 35 checks incl. axe-core, AX-tree, keyboard, Hindi, chat, sidebar resize & toolbar icons
+npm run test:e2e                # Electron E2E under Xvfb — 37 checks incl. axe-core, AX-tree, keyboard, Hindi, chat, sidebar panels/status bar, resize & toolbar icons
 npm run test:watch | test:coverage
 npm run lint                    # ESLint (flat config)
 npm run format                  # Prettier
@@ -324,7 +332,7 @@ The selected theme persists in `<userData>/settings.json` (key `theme`, default 
 
 ## Bundled Dependencies, Legal Notices & Credits
 
-MarkdownConverter ships as a self-contained package. Everything needed for the core workflows is **bundled**; a few large optional tools are detected from the system when present.
+PageWeaver ships as a self-contained package. Everything needed for the core workflows is **bundled**; a few large optional tools are detected from the system when present.
 
 ### Bundled with the app
 
@@ -367,7 +375,7 @@ Built on open source: [Electron], [CodeMirror], [marked], [KaTeX], [highlight.js
 
 ## Open Source
 
-MarkdownConverter's application code is MIT-licensed. Third-party components keep their own licenses; the GPL-licensed tools (Pandoc, FFmpeg) run as separate processes and their sources are offered in [SOURCES.md](SOURCES.md). Main components:
+PageWeaver's application code is MIT-licensed. Third-party components keep their own licenses; the GPL-licensed tools (Pandoc, FFmpeg) run as separate processes and their sources are offered in [SOURCES.md](SOURCES.md). Main components:
 
 - **Electron** — MIT License
 - **pdf-lib** (`@cantoo` fork) — MIT License

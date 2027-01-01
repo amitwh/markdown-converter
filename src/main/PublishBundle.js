@@ -212,11 +212,11 @@ function buildStandaloneDocument({ title, description, cssText, bodyHtml }) {
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>${escapeHtml(title)}</title>
-${descriptionMeta}  <meta name="generator" content="ConcreteInfo MarkdownConverter">
+${descriptionMeta}  <meta name="generator" content="ConcreteInfo PageWeaver">
 ${styleBlock}</head>
 <body>
 ${bodyHtml}
-  <footer class="ci-publish-footer">ConcreteInfo · MarkdownConverter</footer>
+  <footer class="ci-publish-footer">ConcreteInfo · PageWeaver</footer>
 </body>
 </html>
 `;
@@ -248,7 +248,7 @@ function enhanceCompleteDocument({ html: doc, title, description, css }) {
     additions.push(`  <meta name="description" content="${escapeHtml(description)}">`);
   }
   if (!/<meta\b[^>]*\bname\s*=\s*["']?generator\b/i.test(output)) {
-    additions.push('  <meta name="generator" content="ConcreteInfo MarkdownConverter">');
+    additions.push('  <meta name="generator" content="ConcreteInfo PageWeaver">');
   }
 
   const hasExistingStyles =
@@ -491,7 +491,7 @@ async function publishToGitHubGist({
         Authorization: `Bearer ${secret}`,
         Accept: 'application/vnd.github+json',
         'X-GitHub-Api-Version': '2022-11-28',
-        'User-Agent': 'MarkdownConverter',
+        'User-Agent': 'PageWeaver',
         'Content-Type': 'application/json',
       },
       body: JSON.stringify(payload),

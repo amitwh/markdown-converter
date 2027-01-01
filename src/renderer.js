@@ -1,5 +1,5 @@
 /**
- * MarkdownConverter Renderer Process
+ * PageWeaver Renderer Process
  * @version 4.5.0
  */
 
@@ -1507,6 +1507,31 @@ class TabManager {
             `;
       tabBar.insertBefore(tabElement, newTabBtn);
     });
+    this.updateDocStatus();
+    this.updateTabCount();
+  }
+  /** Update the status-bar Saved/Unsaved indicator from the active tab. */
+  updateDocStatus() {
+    const el = document.getElementById('doc-status');
+    if (!el) return;
+    const tab = this.tabs.get(this.activeTabId);
+    if (!tab) {
+      el.textContent = 'Saved';
+      el.dataset.state = 'saved';
+      return;
+    }
+    const dirty = Boolean(tab.isDirty);
+    el.textContent = dirty ? 'Unsaved' : 'Saved';
+    el.dataset.state = dirty ? 'dirty' : 'saved';
+    el.title = dirty ? 'Unsaved changes — press Ctrl+S to save' : 'All changes saved';
+  }
+  /** Update the open-tab counter in the status bar. */
+  updateTabCount() {
+    const el = document.getElementById('tab-count');
+    if (!el) return;
+    const count = this.tabs.size;
+    el.textContent = `Tabs: ${count}`;
+    el.title = `${count} open tab${count === 1 ? '' : 's'}`;
   }
   /** Toggle the pinned state of a tab. Pinned tabs survive Close Others. */
   togglePinTab(tabId) {
@@ -1978,13 +2003,27 @@ class TabManager {
         goalEl.title = 'Writing goal — click to set a word target';
       }
     }
+    this.updateDocStatus();
   }
   updateCursorPosition(view) {
     if (!view) return;
-    const pos = view.state.selection.main.head;
+    const selection = view.state.selection.main;
+    const pos = selection.head;
     const line = view.state.doc.lineAt(pos);
     const lineCol = document.getElementById('line-col');
     if (lineCol) lineCol.textContent = `Ln ${line.number}, Col ${pos - line.from + 1}`;
+    const selected = Math.abs(selection.to - selection.from);
+    const wrap = document.getElementById('selection-wrap');
+    const selEl = document.getElementById('selection-count');
+    if (wrap && selEl) {
+      if (selected > 0) {
+        selEl.textContent = `Sel: ${selected}`;
+        wrap.hidden = false;
+      } else {
+        wrap.hidden = true;
+        selEl.textContent = '';
+      }
+    }
   }
   updateFilePath() {
     const tab = this.tabs.get(this.activeTabId);
@@ -3246,6 +3285,15 @@ function initLucide() {
 
 document.addEventListener('DOMContentLoaded', async () => {
   initLucide();
+  document.querySelectorAll('.status-bar .status-link').forEach((link) => {
+    link.addEventListener('click', (event) => {
+      event.preventDefault();
+      const url = link.getAttribute('href');
+      if (url) {
+        Promise.resolve(ipcRenderer.invoke('open-external', url)).catch(() => {});
+      }
+    });
+  });
   ipcRenderer.send('get-app-theme');
   const ModalManager = _ModalManager;
   tabManager = new TabManager();
@@ -6901,7 +6949,9 @@ function openOfficePreviewDialog(initialPath = '') {
   });
 }
 window.openOfficePreviewDialog = openOfficePreviewDialog;
-ipcRenderer.on('show-office-preview-dialog', () => openOfficePreviewDialog());
+ipcRenderer.on('show-office-preview-dialog', (_event, filePath) =>
+  openOfficePreviewDialog(typeof filePath === 'string' ? filePath : '')
+);
 
 // Local GGUF models dialog (Tools → Local GGUF Models…)
 function openLocalModelsDialogStandalone() {

@@ -1,4 +1,4 @@
-# MarkdownConverter — Web Version (Complete Parity Plan)
+# PageWeaver — Web Version (Complete Parity Plan)
 
 > **Status:** planned, **deferred** — implementation starts at a later date.
 > Written 2026-11-21, expanded to complete-parity scope on 2026-12-31 (IST) against `master` @ `39ba012` (v4.19.0).
@@ -6,7 +6,7 @@
 
 ## Goal
 
-Serve MarkdownConverter at a URL with **complete feature parity** for the desktop app:
+Serve PageWeaver at a URL with **complete feature parity** for the desktop app:
 same editor and preview, same PDF toolkit, same generators, same 20+ export formats and
 brand templates, same AI features, same version history / workspaces / Git / plugin
 surfaces — delivered as a browser SPA/PWA backed by hardened ConcreteInfo services.

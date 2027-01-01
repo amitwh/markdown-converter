@@ -51,11 +51,11 @@ describe('buildPublishBundle — standalone document', () => {
     expect(result.html).toContain('<title>Release Notes</title>');
     expect(result.html).toContain('<meta name="description" content="Quarterly summary">');
     expect(result.html).toContain(
-      '<meta name="generator" content="ConcreteInfo MarkdownConverter">'
+      '<meta name="generator" content="ConcreteInfo PageWeaver">'
     );
     expect(result.html).toContain('<h1>Hello</h1><p>World</p>');
     expect(result.html).toMatch(/<style>[\s\S]*\.custom \{ color: #e5461f; \}[\s\S]*<\/style>/);
-    expect(result.html).toContain('ConcreteInfo · MarkdownConverter');
+    expect(result.html).toContain('ConcreteInfo · PageWeaver');
     expect((result.html.match(/<body\b/g) || []).length).toBe(1);
   });
 
@@ -552,7 +552,7 @@ describe('publishToGitHubGist', () => {
       Authorization: `Bearer ${token}`,
       Accept: 'application/vnd.github+json',
       'X-GitHub-Api-Version': '2022-11-28',
-      'User-Agent': 'MarkdownConverter',
+      'User-Agent': 'PageWeaver',
       'Content-Type': 'application/json',
     });
     expect(JSON.parse(init.body)).toEqual({

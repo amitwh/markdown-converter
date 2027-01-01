@@ -1,6 +1,6 @@
-# Markdown Converter — Brand Assets
+# PageWeaver — Brand Assets
 
-Visual identity for [markdown-converter](https://github.com/amitwh/markdown-converter): a cross-platform Markdown editor & document converter powered by Pandoc.
+Visual identity for [pageweaver](https://github.com/amitwh/pageweaver): a cross-platform Markdown editor & document converter powered by Pandoc.
 
 ## Concept
 
@@ -59,7 +59,7 @@ Drop the vector icons + favicon set into the repo root or a `/brand` folder, the
 
 ```markdown
 <p align="left">
-  <img src="./brand/app-icon.svg" width="80" alt="Markdown Converter">
+  <img src="./brand/app-icon.svg" width="80" alt="PageWeaver">
 </p>
 ```
 

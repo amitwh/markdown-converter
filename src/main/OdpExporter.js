@@ -27,7 +27,7 @@ const MAX_TOTAL_TEXT_CHARS = 2 * 1024 * 1024;
 const MAX_SLIDES = 500;
 const DEFAULT_MAX_SLIDES = 200;
 const DEFAULT_AUTHOR = 'ConcreteInfo';
-const DEFAULT_GENERATOR = 'MarkdownConverter';
+const DEFAULT_GENERATOR = 'PageWeaver';
 const IST_OFFSET_MS = 330 * 60 * 1000; // +05:30
 const XML_DECLARATION = '<?xml version="1.0" encoding="UTF-8"?>';
 
@@ -821,7 +821,7 @@ async function renderOdpBuffer(presentation) {
  * @param {string} [options.author='ConcreteInfo']
  * @param {string} [options.subject='']
  * @param {Date|string|number} [options.date=new Date()] Metadata timestamp (normalized to IST +05:30 ISO).
- * @param {string} [options.generator='MarkdownConverter']
+ * @param {string} [options.generator='PageWeaver']
  * @returns {Promise<Buffer>} ODP zip bytes.
  */
 async function buildOdp(options = {}) {

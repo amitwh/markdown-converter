@@ -502,6 +502,106 @@ async function runChecks(pdfPath, batchFixture) {
     JSON.stringify(toolbarCheck)
   );
 
+  // 1a5. Status bar information + ConcreteInfo footer + modern sidebar panels.
+  let statusCheck = null;
+  try {
+    statusCheck = await evaluate(`(() => {
+      const ids = [
+        'status-text', 'status-file-path', 'word-count', 'char-count', 'reading-time',
+        'grade-level', 'writing-goal', 'doc-status', 'tab-count', 'line-col', 'encoding',
+        'language-mode', 'offline-ready',
+      ];
+      const missing = ids.filter((id) => !document.getElementById(id));
+      const links = Array.from(document.querySelectorAll('.status-bar .status-link'));
+      const linkIcons = links.filter((a) => a.querySelector('svg.lucide')).length;
+      const linkHrefs = links.map((a) => a.getAttribute('href'));
+      const copyright = document.querySelector('.status-bar .status-copyright')?.textContent || '';
+      const tabCount = document.getElementById('tab-count')?.textContent || '';
+      const offline = document.getElementById('offline-ready')?.textContent || '';
+      return {
+        missing,
+        links: links.length,
+        linkIcons,
+        linkHrefs,
+        copyright,
+        tabCount,
+        offline,
+        docStatus: document.getElementById('doc-status')?.textContent || '',
+      };
+    })()`);
+  } catch (error) {
+    statusCheck = { error: error.message };
+  }
+  record(
+    'Status bar carries save state, tab count, Offline badge and ConcreteInfo links',
+    Boolean(
+      statusCheck &&
+        !statusCheck.error &&
+        statusCheck.missing.length === 0 &&
+        statusCheck.links === 3 &&
+        statusCheck.linkIcons === 3 &&
+        statusCheck.linkHrefs.some((h) => h && h.includes('concreteinfo.in')) &&
+        statusCheck.linkHrefs.some((h) => h && h.includes('linkedin.com/company/concreteinfo')) &&
+        statusCheck.linkHrefs.some((h) => h && h.includes('github.com/amitwh/pageweaver')) &&
+        statusCheck.copyright.includes('ConcreteInfo') &&
+        /Tabs: \d+/.test(statusCheck.tabCount) &&
+        statusCheck.offline.includes('Offline-ready')
+    ),
+    JSON.stringify(statusCheck)
+  );
+
+  let panelsCheck = null;
+  try {
+    panelsCheck = await evaluate(`(async () => {
+      const raf = () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+      const searchBtn = document.querySelector('.sidebar-icon[data-panel="search"]');
+      const notesBtn = document.querySelector('.sidebar-icon[data-panel="daily-notes"]');
+      if (!searchBtn || !notesBtn) return { error: 'missing panel rail buttons' };
+      searchBtn.click();
+      await raf();
+      const searchPanel = document.querySelector('.search-panel.side-panel');
+      const search = {
+        rendered: Boolean(searchPanel),
+        modeBtns: searchPanel ? searchPanel.querySelectorAll('.search-mode-btn').length : 0,
+        icons: searchPanel ? searchPanel.querySelectorAll('svg.lucide').length : 0,
+        runBtn: Boolean(document.getElementById('search-run')),
+      };
+      searchBtn.click();
+      await raf();
+      notesBtn.click();
+      await raf();
+      const notesPanel = document.querySelector('.daily-notes-panel.side-panel');
+      const notes = {
+        rendered: Boolean(notesPanel),
+        todayBtn: Boolean(document.getElementById('daily-notes-today')),
+        icons: notesPanel ? notesPanel.querySelectorAll('svg.lucide').length : 0,
+        list: Boolean(document.getElementById('daily-notes-list')),
+      };
+      notesBtn.click();
+      await raf();
+      return { search, notes, collapsed: document.getElementById('sidebar').classList.contains('collapsed') };
+    })()`);
+  } catch (error) {
+    panelsCheck = { error: error.message };
+  }
+  record(
+    'Search and Daily Notes panels use the modern CAMS2 card/toolbar UI',
+    Boolean(
+      panelsCheck &&
+        !panelsCheck.error &&
+        panelsCheck.search.rendered &&
+        panelsCheck.search.modeBtns === 2 &&
+        panelsCheck.search.icons >= 4 &&
+        panelsCheck.search.runBtn &&
+        panelsCheck.notes.rendered &&
+        panelsCheck.notes.todayBtn &&
+        panelsCheck.notes.icons >= 3 &&
+        panelsCheck.notes.list &&
+        panelsCheck.collapsed
+    ),
+    JSON.stringify(panelsCheck)
+  );
+
   // 1b. Keyboard skip link reaches the editor (screen-reader/keyboard path).
   await evaluate(`(() => {
     if (document.activeElement && typeof document.activeElement.blur === 'function') {
