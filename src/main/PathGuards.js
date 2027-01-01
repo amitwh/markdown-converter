@@ -187,8 +187,9 @@ function isBlockedPath(resolvedPath, options = {}) {
 
   const homeDir = options.homeDir !== undefined ? options.homeDir : os.homedir();
   if (homeDir) {
+    const pathImpl = platform === 'win32' ? path.win32 : path.posix;
     for (const dir of BLOCKED_HOME_DIRS) {
-      const blocked = normalizeForCompare(path.join(homeDir, dir), platform);
+      const blocked = normalizeForCompare(pathImpl.join(homeDir, dir), platform);
       if (pathHasRoot(candidate, blocked, sep)) return true;
     }
   }

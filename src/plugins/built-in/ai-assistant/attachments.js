@@ -23,8 +23,6 @@ const DEFAULT_FALLBACK_TITLE = 'Image chat';
 
 const ALLOWED_IMAGE_MIMES = Object.freeze(['image/png', 'image/jpeg', 'image/webp', 'image/gif']);
 
-const DATA_URL_PATTERN = /^data:(image\/(?:png|jpeg|webp|gif));base64,([A-Za-z0-9+/]+={0,2})$/;
-
 let idCounter = 0;
 
 function newAttachmentId(now = Date.now()) {
@@ -43,13 +41,41 @@ function estimateDataUrlBytes(dataUrl) {
   return Math.max(0, Math.floor((base64.length * 3) / 4) - padding);
 }
 
+/** Linear base64 scan (avoids regexp stack overflow on multi-MB data URLs). */
+function isValidBase64Payload(value) {
+  if (typeof value !== 'string' || value.length === 0) return false;
+  const len = value.length;
+  let padding = 0;
+  for (let i = 0; i < len; i++) {
+    const code = value.charCodeAt(i);
+    if (code === 61) {
+      if (padding >= 2 || i < len - 2) return false;
+      padding++;
+      continue;
+    }
+    if (padding > 0) return false;
+    const isUpper = code >= 65 && code <= 90;
+    const isLower = code >= 97 && code <= 122;
+    const isDigit = code >= 48 && code <= 57;
+    const isPlus = code === 43;
+    const isSlash = code === 47;
+    if (!(isUpper || isLower || isDigit || isPlus || isSlash)) return false;
+  }
+  return true;
+}
+
 /** Parse and validate a base64 image data URL; returns null when invalid. */
 function parseImageDataUrl(dataUrl) {
   if (typeof dataUrl !== 'string' || dataUrl.length > MAX_ATTACHMENT_BYTES * 2) return null;
-  const match = DATA_URL_PATTERN.exec(dataUrl);
-  if (!match) return null;
-  const mime = match[1].toLowerCase();
+  if (!dataUrl.startsWith('data:')) return null;
+  const comma = dataUrl.indexOf(',');
+  if (comma === -1) return null;
+  const meta = dataUrl.slice(5, comma).toLowerCase();
+  if (!meta.endsWith(';base64')) return null;
+  const mime = meta.slice(0, meta.length - ';base64'.length);
   if (!ALLOWED_IMAGE_MIMES.includes(mime)) return null;
+  const base64 = dataUrl.slice(comma + 1);
+  if (!isValidBase64Payload(base64)) return null;
   const bytes = estimateDataUrlBytes(dataUrl);
   if (bytes <= 0 || bytes > MAX_ATTACHMENT_BYTES) return null;
   return { mime, bytes };
