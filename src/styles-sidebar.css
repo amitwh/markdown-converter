@@ -1823,6 +1823,32 @@ body[class*='dark']:not([data-app-theme='light']) .ai-chat-actions .ws-btn-prima
   gap: 4px;
   font-size: 12px;
 }
+.ai-settings-model-row {
+  display: flex;
+  gap: 6px;
+  align-items: stretch;
+}
+.ai-settings-model-row input {
+  flex: 1;
+  min-width: 0;
+}
+.ai-settings-model-row .ai-settings-browse {
+  flex: none;
+  white-space: nowrap;
+  padding: 5px 9px;
+  font-size: 11.5px;
+  min-height: 30px;
+}
+.ai-settings-browse.hidden,
+.ai-settings-local-hint.hidden {
+  display: none;
+}
+.ai-settings-local-hint {
+  margin-top: 2px;
+  font-size: 11px;
+  line-height: 1.4;
+  color: var(--text-muted, #6b7280);
+}
 .ai-settings-dialog input,
 .ai-settings-dialog select {
   padding: 6px 8px;

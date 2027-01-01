@@ -48,6 +48,7 @@ function mountPlugin(initialSettings = {}) {
   let folderPickResult = { canceled: true };
   let listFilesResult = [];
   let readFileResult = '';
+  let browseModelResult = { canceled: true };
   const streamListeners = new Map();
   const setSpy = jest.fn(async (key, value) => {
     settings[key] = value;
@@ -74,6 +75,7 @@ function mountPlugin(initialSettings = {}) {
     if (channel === 'batch-jobs:pick-folder') return folderPickResult;
     if (channel === 'quick-switcher:list-files') return listFilesResult;
     if (channel === 'read-file') return readFileResult;
+    if (channel === 'local-llama:browse-model') return browseModelResult;
     return null;
   });
   const ipcOn = jest.fn((channel, handler) => {
@@ -132,6 +134,9 @@ function mountPlugin(initialSettings = {}) {
     },
     setReadFileResult: (value) => {
       readFileResult = value;
+    },
+    setBrowseModelResult: (value) => {
+      browseModelResult = value;
     },
     streamListeners,
     emitStream: (channel, payload) => {
@@ -368,6 +373,68 @@ describe('AI Assistant plugin — settings modal and chat status', () => {
     expect(overlay.querySelector('[data-role="status"]').textContent).toBe('');
   });
 
+  test('local GGUF model field offers Select model… picker and saves the chosen path', async () => {
+    const harness = mountPlugin({
+      provider: 'openai',
+      model: 'gpt-4o-mini',
+      baseUrl: '',
+      apiKey: 'sk-openai',
+    });
+    harness.setBrowseModelResult({ canceled: false, path: '/home/user/models/qwen.gguf' });
+    await flush();
+    const container = renderChat(harness.getPanel());
+    const overlay = await openSettings(container);
+    await flush();
+    await flush();
+
+    const select = overlay.querySelector('[data-role="provider"]');
+    const browseBtn = overlay.querySelector('[data-role="browse-model"]');
+    const hint = overlay.querySelector('[data-role="local-hint"]');
+    const modelInput = overlay.querySelector('[data-role="model"]');
+
+    // Non-local providers keep the picker hidden.
+    expect(browseBtn.hidden).toBe(true);
+    expect(hint.hidden).toBe(true);
+
+    select.value = 'local-gguf';
+    select.dispatchEvent(new Event('change', { bubbles: true }));
+    expect(browseBtn.hidden).toBe(false);
+    expect(browseBtn.disabled).toBe(false);
+    expect(hint.hidden).toBe(false);
+    expect(modelInput.placeholder).toContain('Select model');
+
+    browseBtn.click();
+    await flush();
+    await flush();
+    expect(harness.ipcInvoke).toHaveBeenCalledWith('local-llama:browse-model');
+    expect(modelInput.value).toBe('/home/user/models/qwen.gguf');
+    expect(overlay.querySelector('[data-role="status"]').textContent).toContain('Model selected');
+    expect(overlay.querySelector('[data-role="error"]').textContent).toBe('');
+
+    overlay.querySelector('[data-role="save"]').click();
+    await flush();
+    await flush();
+    expect(harness.settings.provider).toBe('local-gguf');
+    expect(harness.settings.model).toBe('/home/user/models/qwen.gguf');
+  });
+
+  test('cancelling the model picker keeps the local GGUF path unchanged', async () => {
+    const harness = mountPlugin({ provider: 'local-gguf', model: '/models/existing.gguf' });
+    harness.setBrowseModelResult({ canceled: true });
+    await flush();
+    const container = renderChat(harness.getPanel());
+    const overlay = await openSettings(container);
+    await flush();
+    await flush();
+
+    const modelInput = overlay.querySelector('[data-role="model"]');
+    overlay.querySelector('[data-role="browse-model"]').click();
+    await flush();
+    await flush();
+    expect(modelInput.value).toBe('/models/existing.gguf');
+    expect(overlay.querySelector('[data-role="status"]').textContent).toBe('');
+  });
+
   test('provider profiles are preserved in memory and persisted on save', async () => {
     const harness = mountPlugin({
       provider: 'openai',
@@ -493,9 +560,7 @@ describe('AI Assistant plugin — folder context', () => {
   test('attaches a picked folder and sends its files as document context', async () => {
     const harness = mountPlugin({ provider: 'lmstudio', model: 'local-model' });
     harness.setFolderPickResult({ canceled: false, path: '/tmp/context-folder' });
-    harness.setListFilesResult([
-      { path: '/tmp/context-folder/curing.md', name: 'curing.md' },
-    ]);
+    harness.setListFilesResult([{ path: '/tmp/context-folder/curing.md', name: 'curing.md' }]);
     harness.setReadFileResult('Concrete curing requires water for seven days.');
     await flush();
     const container = renderChat(harness.getPanel());
@@ -507,10 +572,7 @@ describe('AI Assistant plugin — folder context', () => {
     await flush();
     await flush();
 
-    expect(harness.ipcInvoke).toHaveBeenCalledWith(
-      'batch-jobs:pick-folder',
-      expect.any(Object)
-    );
+    expect(harness.ipcInvoke).toHaveBeenCalledWith('batch-jobs:pick-folder', expect.any(Object));
     const chip = container.querySelector('[data-role="folder-chip"]');
     expect(chip.hidden).toBe(false);
     expect(chip.title).toBe('/tmp/context-folder');

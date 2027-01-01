@@ -274013,6 +274013,8 @@ ${text7}
           data-role="input"
           rows="3"
           aria-label="Message"
+          aria-keyshortcuts="Enter"
+          enterkeyhint="send"
           placeholder="Ask about your document\u2026
 (Shift+Enter for newline)"
         ></textarea>
@@ -275262,9 +275264,11 @@ ${contextText}${truncationNote}`;
           }
         });
         inputEl.addEventListener("keydown", (event) => {
-          if (event.key === "Enter" && !event.shiftKey) {
+          const composing = Boolean(event.isComposing) || event.keyCode === 229;
+          const isEnter = event.key === "Enter" || event.key === "NumpadEnter" || event.keyCode === 13;
+          if (isEnter && !event.shiftKey && !composing) {
             event.preventDefault();
-            send();
+            void send();
           }
         });
         useSelectionBtn.addEventListener("click", () => {
@@ -276787,8 +276791,18 @@ ${content2}`);
         <label>Provider
           <select data-role="provider">${optionsHtml}</select>
         </label>
-        <label>Model <input data-role="model" type="text" list="ai-settings-models" placeholder="e.g. llama3.1, gpt-4o-mini" />
+        <label>Model
+          <div class="ai-settings-model-row">
+            <input data-role="model" type="text" list="ai-settings-models" placeholder="e.g. llama3.1, gpt-4o-mini" />
+            <button data-role="browse-model" type="button" class="btn btn-secondary ai-settings-browse hidden" hidden
+              title="Choose a local .gguf model file">
+              Select model\u2026
+            </button>
+          </div>
           <datalist id="ai-settings-models" data-role="modelList"></datalist>
+          <span class="ai-settings-local-hint hidden" data-role="local-hint" hidden>
+            Local GGUF runs in-process with GPU acceleration. Pick a .gguf file, then click Save.
+          </span>
         </label>
         <label>Base URL
           <input data-role="baseUrl" type="text" placeholder="Optional provider override" />
@@ -276826,6 +276840,8 @@ ${content2}`);
           const $2 = (role) => overlay2.querySelector(`[data-role="${role}"]`);
           const providerSelect = $2("provider");
           const modelInput = $2("model");
+          const browseModelBtn = $2("browse-model");
+          const localHintEl = $2("local-hint");
           const baseUrlInput = $2("baseUrl");
           const apiKeyInput = $2("apiKey");
           const temperatureInput = $2("temperature");
@@ -276865,10 +276881,14 @@ ${content2}`);
               apiKeyInput.placeholder = "Not required for local providers";
               baseUrlInput.disabled = false;
               apiKeyInput.disabled = false;
+              browseModelBtn.hidden = true;
+              browseModelBtn.classList.add("hidden");
+              localHintEl.hidden = true;
+              localHintEl.classList.add("hidden");
               return;
             }
             const isLocalBuiltin = meta.localBuiltin === true;
-            modelInput.placeholder = isLocalBuiltin ? "Path to a .gguf model (use Local GGUF & local servers\u2026)" : meta.defaultModel ? `Default: ${meta.defaultModel}` : "Required, e.g. llama3.1";
+            modelInput.placeholder = isLocalBuiltin ? "Path to a .gguf model \u2014 use Select model\u2026" : meta.defaultModel ? `Default: ${meta.defaultModel}` : "Required, e.g. llama3.1";
             baseUrlInput.placeholder = isLocalBuiltin ? "Not used by the built-in local engine" : meta.requiresBaseUrl ? `Required, e.g. ${meta.defaultBaseUrl}` : `Optional override (default: ${meta.defaultBaseUrl})`;
             apiKeyInput.placeholder = isLocalBuiltin ? "Not required for local models" : meta.requiresKey ? "Required for this provider" : "Not required for this provider";
             baseUrlInput.disabled = isLocalBuiltin || !loaded2;
@@ -276876,6 +276896,11 @@ ${content2}`);
             modelInput.disabled = !loaded2;
             providerSelect.disabled = !loaded2;
             temperatureInput.disabled = !loaded2;
+            browseModelBtn.hidden = !isLocalBuiltin;
+            browseModelBtn.classList.toggle("hidden", !isLocalBuiltin);
+            browseModelBtn.disabled = !loaded2 || !isLocalBuiltin;
+            localHintEl.hidden = !isLocalBuiltin;
+            localHintEl.classList.toggle("hidden", !isLocalBuiltin);
           };
           providerSelect.addEventListener("change", () => {
             clearError();
@@ -277093,6 +277118,47 @@ ${content2}`);
               showError2(
                 `Local models dialog failed: ${error && error.message ? error.message : "unknown error"}`
               );
+            }
+          });
+          browseModelBtn.addEventListener("click", async () => {
+            if (!loaded2 || saving || discovering) return;
+            clearError();
+            setStatus("Opening model picker\u2026");
+            browseModelBtn.disabled = true;
+            try {
+              const result = await this.context.ipc.invoke("local-llama:browse-model");
+              if (!overlay2.isConnected) return;
+              if (!result || result.canceled) {
+                setStatus("");
+                return;
+              }
+              const chosen = typeof result.path === "string" ? result.path.trim() : "";
+              if (!chosen) {
+                setStatus("");
+                return;
+              }
+              if (providerSelect.value !== "local-gguf") {
+                captureCurrentProfile();
+                providerSelect.value = "local-gguf";
+                activeProvider = "local-gguf";
+                baseUrlInput.value = "";
+                apiKeyInput.value = "";
+              }
+              modelInput.value = chosen;
+              updateProviderFields();
+              setStatus("Model selected \u2014 click Save to use it.");
+              modelInput.focus();
+            } catch (error) {
+              if (overlay2.isConnected) {
+                setStatus("");
+                showError2(
+                  `Could not open the model picker: ${error && error.message ? error.message : "unknown error"}`
+                );
+              }
+            } finally {
+              if (overlay2.isConnected) {
+                browseModelBtn.disabled = !loaded2 || providerSelect.value !== "local-gguf";
+              }
             }
           });
           testBtn.addEventListener("click", () => discoverModels({ testOnly: true }));

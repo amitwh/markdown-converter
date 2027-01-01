@@ -109,6 +109,81 @@ describe('AI chat panel — visual affordances', () => {
     expect(welcome.classList.contains('hidden')).toBe(true);
   });
 
+  test('Enter sends the message, Shift+Enter inserts a newline, and IME/dialog keys are ignored', async () => {
+    const deps = makeDeps();
+    const { container } = mount(deps);
+    const input = container.querySelector('[data-role="input"]');
+
+    // Shift+Enter must not send (newline stays in composer).
+    input.value = 'Line one';
+    input.dispatchEvent(
+      new KeyboardEvent('keydown', { key: 'Enter', shiftKey: true, bubbles: true })
+    );
+    expect(deps.complete).not.toHaveBeenCalled();
+    expect(input.value).toBe('Line one');
+
+    // IME composition Enter must not send.
+    input.dispatchEvent(
+      new KeyboardEvent('keydown', { key: 'Enter', isComposing: true, bubbles: true })
+    );
+    expect(deps.complete).not.toHaveBeenCalled();
+
+    // Numpad Enter sends and clears the composer.
+    input.value = 'Send via numpad';
+    const numpadEvent = new KeyboardEvent('keydown', {
+      key: 'NumpadEnter',
+      keyCode: 13,
+      bubbles: true,
+      cancelable: true,
+    });
+    input.dispatchEvent(numpadEvent);
+    expect(numpadEvent.defaultPrevented).toBe(true);
+    expect(deps.complete).toHaveBeenCalledWith(
+      expect.objectContaining({
+        messages: expect.arrayContaining([
+          expect.objectContaining({ role: 'user', content: 'Send via numpad' }),
+        ]),
+      })
+    );
+    expect(input.value).toBe('');
+    await flush();
+    await flush();
+
+    // Plain Enter sends on subsequent messages too.
+    deps.complete.mockClear();
+    input.value = 'Second message';
+    input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+    await flush();
+    await flush();
+    expect(deps.complete).toHaveBeenCalledTimes(1);
+  });
+
+  test('Enter on an empty or busy composer does not send', async () => {
+    const deps = makeDeps();
+    const { container } = mount(deps);
+    const input = container.querySelector('[data-role="input"]');
+
+    input.value = '   ';
+    input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+    expect(deps.complete).not.toHaveBeenCalled();
+
+    let release;
+    deps.complete.mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          release = resolve;
+        })
+    );
+    input.value = 'First';
+    input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+    input.value = 'Second while busy';
+    input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+    expect(deps.complete).toHaveBeenCalledTimes(1);
+    release({ content: 'Done' });
+    await flush();
+    await flush();
+  });
+
   test('message bubbles carry role avatars and icon-prefixed action buttons', async () => {
     const conversation = {
       id: 'c1',

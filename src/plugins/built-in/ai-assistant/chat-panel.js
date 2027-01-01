@@ -213,6 +213,8 @@ function renderChatPanel(container, deps) {
           data-role="input"
           rows="3"
           aria-label="Message"
+          aria-keyshortcuts="Enter"
+          enterkeyhint="send"
           placeholder="Ask about your document…
 (Shift+Enter for newline)"
         ></textarea>
@@ -1647,9 +1649,12 @@ function renderChatPanel(container, deps) {
     }
   });
   inputEl.addEventListener('keydown', (event) => {
-    if (event.key === 'Enter' && !event.shiftKey) {
+    // Respect IME composition (Enter commits the candidate, then sends next).
+    const composing = Boolean(event.isComposing) || event.keyCode === 229;
+    const isEnter = event.key === 'Enter' || event.key === 'NumpadEnter' || event.keyCode === 13;
+    if (isEnter && !event.shiftKey && !composing) {
       event.preventDefault();
-      send();
+      void send();
     }
   });
   useSelectionBtn.addEventListener('click', () => {

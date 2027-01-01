@@ -176,7 +176,7 @@ const GUIDE_SECTIONS = [
           },
           {
             label: 'Connection helpers',
-            text: 'The setup modal can discover models from a server, test the connection, save per-provider profiles and scan local ports for llama.cpp, Ollama, LM Studio, Jan, KoboldCpp and vLLM.',
+            text: 'The setup modal can discover models from a server, test the connection, save per-provider profiles and scan local ports for llama.cpp, Ollama, LM Studio, Jan, KoboldCpp and vLLM. When the provider is Local GGUF (built-in), the Model field shows a Select model… button that opens a .gguf file picker and fills the path for you.',
           },
           {
             label: 'API keys',
@@ -214,7 +214,7 @@ const GUIDE_SECTIONS = [
           },
           {
             label: 'Quick prompts & composer',
-            text: 'An empty configured chat shows quick prompt chips (summarize, improve writing, explain selection, brainstorm). “Use selection” inserts the editor selection; “Insert last reply” inserts the latest answer at the cursor.',
+            text: 'An empty configured chat shows quick prompt chips (summarize, improve writing, explain selection, brainstorm). “Use selection” inserts the editor selection; “Insert last reply” inserts the latest answer at the cursor. Press Enter (or Numpad Enter) to send a message; Shift+Enter inserts a newline.',
           },
           {
             label: 'Folder context',
