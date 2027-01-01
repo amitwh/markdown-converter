@@ -12,7 +12,7 @@
 
 A local-first Markdown studio, AI writing workspace, PDF toolkit and universal document converter powered by Pandoc, built with Electron 45 and Node 24. 100% open source (MIT) with no proprietary dependencies.
 
-**Current release: v4.19.12** — **ConcreteInfo PageWeaver** (*Write. Shape. Transform.*): renamed from MarkdownConverter across the app, packaging, docs and GitHub repository (`amitwh/pageweaver`); new PageWeaver app icon and ConcreteInfo® PageWeaver wordmark logo across header, welcome, About, favicons, packaging and brand assets; calmer AI chat UI focused on conversation and insert actions; modern CAMS2 Search, Daily Notes and Daily Templates panels; expanded status bar (Saved/Unsaved, tab count, selection count, Offline-ready badge, ConcreteInfo links); direct Office open/preview from File → Open Office Document…, File → Open and Explorer; plus the hardened sandboxed renderer with strict CSP, local GGUF/GPU AI with folder context and vision attachments, persistent batch jobs, multi-page Visio import, Templates & Snippets manager, English/Hindi UI, automated accessibility checks, colour-coded toolbar & sidebar icons and the in-app User Guide.
+**Current release: v5.0.0** — **ConcreteInfo PageWeaver** (*Write. Shape. Transform.*): v5 local RAG upgrade — persistent incremental folder index (`<userData>/rag-index.json`) with structure-aware chunking (front matter tags, headings, fenced code), hybrid lexical + local-hash embedding retrieval, Office/PDF text indexing, AI Chat folder/active-buffer context through the index, and grounded **Answer with AI** in Search & Ask with `[path:line]` citations and a no-context refusal path; Markdown export and Save As now guarantee the `.md` extension for bare filenames. Carries forward the PageWeaver rename, new icon and logo, calmer AI chat, modern sidebar panels, expanded status bar, direct Office open/preview, hardened sandboxed renderer with strict CSP, local GGUF/GPU AI with vision attachments, persistent batch jobs, multi-page Visio import, Templates & Snippets manager, English/Hindi UI, accessibility checks, colour-coded icons and the in-app User Guide.
 
 ![PageWeaver editor with rich-text toolbar, live preview and colour-coded Lucide sidebar icons, CAMS2 light appearance](docs/screenshots/editor-light.png)
 
@@ -81,13 +81,13 @@ All AI network calls are proxied by the main process — API keys never enter th
 - **Local GGUF & GPU acceleration** — Tools → **Local GGUF Models…** selects a `.gguf` file, GPU backend (Auto/Metal/CUDA/Vulkan/CPU), GPU layers, context size, max tokens and temperature. Metal (macOS), Vulkan (Windows/Linux) and CPU fallback are automatic; NVIDIA/AMD/Intel GPUs accelerate locally with no external server. OpenCL is not a first-class llama.cpp backend. The built-in GGUF engine is **text-only**.
 - **Streaming chat panel** — token-by-token replies into a live bubble with a typing caret; **Stop** cancels an in-flight request and keeps partial text; automatic non-streaming fallback when streaming is unavailable.
 - **Persistent conversations** — switch conversations, new chat, search by title/message/attachment name, rename, delete, clear; stored locally in `settings.json`. Copy, Regenerate and Edit actions on every message (Edit restores text and attachments to the composer).
-- **Folder context** — **Add folder** attaches any folder (independent of the active file) to the current conversation. Its Markdown/text files are indexed alongside the active document when **Use document context** is on (TF-IDF/keyword context builder with source citations), with a removable folder chip that persists per conversation.
+- **Folder context & persistent RAG** — **Add folder** attaches any folder (independent of the active file) to the current conversation. When **Use document context** is on, the persistent folder index (`<userData>/rag-index.json`, incremental and Office/PDF aware) ranks structure-aware chunks (front matter tags, headings, fenced code preserved) with hybrid lexical + local-hash embeddings; the unsaved active buffer is queried alongside indexed files and context blocks carry `[path:line]` citations. A removable folder chip persists per conversation.
 - **Image attachments (vision)** — attach images with the **Image** button, paste from the clipboard or drag/drop onto the composer. Accepts PNG/JPEG/WebP/GIF, up to 4 images per message, 5 MB each and 12 MB per message; large photos are downscaled/recompressed in the browser. Thumbnails appear in the composer and sent bubble. Images are shaped into `image_url` parts for OpenAI-style providers or base64 `image` blocks for Anthropic-style providers and sent to vision-capable models (OpenAI, Anthropic, LM Studio, Ollama, compatible servers). The built-in Local GGUF engine is text-only and shows a clear hint instead of accepting images.
 - **Chat extras** — document context toggle, quick prompt chips for empty chats (summarize, improve writing, explain selection, brainstorm), **Use selection**, **Insert last reply**, and a moment-in-time context status line.
 - **Inline AI (Ctrl+K)** — rewrite, shorten or expand selected text with streaming and cancel in a popover; commands cover Summarize, Improve, Explain, Translate and Paraphrase Selection.
 - **AI Prompt Library** — Tools → AI Prompt Library… stores reusable prompts.
 - **Grammar proofreading** — the Writing Studio Proofread panel uses the configured AI provider.
-- **Local search & DocQA** — workspace search with TF-IDF ranking, hashing local embeddings and hybrid ranking; DocQA returns relevant passages with sources (retrieval-only — it does not invent generative answers).
+- **Local search & DocQA** — workspace search with TF-IDF ranking; Search & Ask Ask mode uses the persistent hybrid RAG index (including Office/PDF text where extraction succeeds) to return ranked passages with headings, tags and source offsets. **Answer with AI** sends the retrieved passages to the configured provider (or Local GGUF) for a grounded answer with `[path:line]` citations and refuses when no relevant passages exist. Passages alone remain retrieval-only.
 - **AI Slop Checker** — Tools → AI Slop Checker… runs the ConcreteInfo `ci-ai-slop-remover` rules completely offline: vocabulary/phrase blocklist, em-dash density, paragraph rhythm, rule-of-three triads, bullet/bold inflation, sycophantic openers/closers, hedging stacks and `[VERIFY]` precision flags, with line/column jumps. **Rewrite with AI** sends the document to your configured provider with the practitioner-voice rewrite prompt and previews the result before replacing/inserting.
 - **AI metadata stripping** — Tools → Strip AI Metadata… removes AI/provenance containers losslessly with content verification (PNG `caBX`/text chunks, JPEG APP1/APP3–15/COM, WebP EXIF/XMP, SVG metadata, PDF Info + XMP, DOCX `docProps`, EPUB meta, MP3 ID3, WAV, MP4/MOV ffmpeg remux, Markdown/HTML frontmatter keys and comments). **Clean AI Metadata on Export** is on by default.
 - **Paraphrase caveat** — AI paraphrase is a watermark *mitigation* only; statistical text watermarks cannot be reliably removed and meaning may change (the app confirms first).
@@ -232,8 +232,8 @@ Build output goes to `dist/`. Linux produces deb + AppImage + snap; Windows prod
 ## Development
 
 ```bash
-npm test                        # Jest — 195 suites, 4,051 tests (2 skipped)
-npm run test:e2e                # Electron E2E under Xvfb — 37 checks incl. axe-core, AX-tree, keyboard, Hindi, chat, sidebar panels/status bar, resize & toolbar icons
+npm test                        # Jest — 196 suites, 4,083 tests (2 skipped)
+npm run test:e2e                # Electron E2E under Xvfb — 38 checks incl. axe-core, AX-tree, keyboard, Hindi, chat, RAG IPC, sidebar panels/status bar, resize & toolbar icons
 npm run test:watch | test:coverage
 npm run lint                    # ESLint (flat config)
 npm run format                  # Prettier
@@ -436,4 +436,4 @@ Other open-source projects by ConcreteInfo:
 
 ## Version
 
-v4.19.12
+v5.0.0

@@ -2441,6 +2441,53 @@ body[class*='dark']:not([data-app-theme='light']) .side-panel-status[data-kind='
   font-size: 10px;
   color: var(--side-muted);
 }
+.search-answer-row {
+  display: flex;
+  padding: 0 10px 8px;
+}
+.search-answer-row.hidden {
+  display: none;
+}
+.search-answer-btn {
+  width: 100%;
+  justify-content: center;
+  gap: 6px;
+}
+.search-answer-slot:empty {
+  display: none;
+}
+.search-answer-slot {
+  padding: 0 10px 8px;
+}
+.search-answer-card {
+  border-color: color-mix(in srgb, var(--cams-brand, #e5461f) 22%, var(--side-border));
+}
+.search-answer-text {
+  margin-top: 8px;
+  padding: 8px 9px;
+  border-radius: 6px;
+  background: var(--side-surface-2);
+  color: var(--side-text);
+  font-size: 12px;
+  line-height: 1.5;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.search-answer-citations {
+  margin-top: 8px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.search-citation {
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: var(--side-surface-2);
+  border: 1px solid var(--side-border);
+  color: var(--side-muted);
+  font-size: 10px;
+  overflow-wrap: anywhere;
+}
 .daily-notes-sub {
   margin-top: 1px;
   font-size: 11px;

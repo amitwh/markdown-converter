@@ -173,6 +173,21 @@ class AiAssistantPlugin extends PluginAPI {
               return '';
             }
           },
+          ragQuery: (payload) => this.context.ipc.invoke('rag:query', payload),
+          getActiveDocument: () => {
+            const pathUtil = require('path');
+            const text = this.context.editor.getContent() || '';
+            const filePath =
+              typeof this.context.editor.getCurrentFilePath === 'function'
+                ? this.context.editor.getCurrentFilePath() || ''
+                : '';
+            return {
+              path: filePath,
+              dir: filePath ? pathUtil.dirname(filePath) : '',
+              title: filePath ? pathUtil.basename(filePath) : 'Current Document',
+              text,
+            };
+          },
           getDocuments: async (options = {}) => {
             const documents = [];
             const seenPaths = new Set();

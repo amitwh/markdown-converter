@@ -1481,6 +1481,58 @@ async function runChecks(pdfPath, batchFixture) {
     batchJobDetail
   );
 
+  // 7b. v5 persistent hybrid RAG IPC: index a temp folder and retrieve passages.
+  let ragE2eOk = false;
+  let ragE2eDetail = '';
+  try {
+    const ragDir = fs.mkdtempSync(path.join(os.tmpdir(), 'pw-e2e-rag-'));
+    fs.writeFileSync(
+      path.join(ragDir, 'guide.md'),
+      ['---', 'tags: [e2e]', '---', '', '# Curing', '', 'Concrete curing needs moisture and time.'].join('\n')
+    );
+    const ragReport = await evaluate(`(async () => {
+      const dir = ${JSON.stringify(ragDir)};
+      try {
+        const queryResult = await window.electronAPI.invoke('rag:query', {
+          query: 'concrete curing moisture',
+          dir,
+          topK: 3,
+        });
+        const askResult = await window.electronAPI.invoke('doc-qa:ask', {
+          question: 'what does concrete curing need?',
+          dir,
+          topK: 3,
+        });
+        const top = queryResult && Array.isArray(queryResult.chunks) ? queryResult.chunks[0] : null;
+        const asked = askResult && Array.isArray(askResult.chunks) ? askResult.chunks[0] : null;
+        await window.electronAPI.invoke('rag:clear', { dir });
+        return {
+          ok: Boolean(
+            top &&
+              top.heading === 'Curing' &&
+              /moisture/.test(top.text || '') &&
+              queryResult.stats &&
+              queryResult.stats.engine === 'hybrid' &&
+              asked &&
+              /moisture/.test(asked.text || '')
+          ),
+          engine: queryResult && queryResult.stats ? queryResult.stats.engine : null,
+          files: queryResult && queryResult.stats ? queryResult.stats.files : null,
+          chunks: queryResult && queryResult.chunks ? queryResult.chunks.length : 0,
+        };
+      } catch (error) {
+        return { ok: false, error: error && error.message ? error.message : String(error) };
+      }
+    })()`);
+    ragE2eOk = Boolean(ragReport && ragReport.ok);
+    ragE2eDetail = ragReport ? JSON.stringify(ragReport) : '';
+    fs.rmSync(ragDir, { recursive: true, force: true });
+  } catch (error) {
+    ragE2eOk = false;
+    ragE2eDetail = error.message;
+  }
+  record('v5 persistent hybrid RAG IPC returns cited passages', ragE2eOk, ragE2eDetail);
+
   // 7c. AI streaming IPC validates requests through the bridge.
   const streamValidation = await evaluate(`(async () => {
     try {

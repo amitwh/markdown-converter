@@ -3428,6 +3428,8 @@ document.addEventListener('DOMContentLoaded', async () => {
         search: ({ query, dir, limit }) =>
           ipcRenderer.invoke('workspace-search:query', { query, dir, limit }),
         ask: ({ question, dir, topK }) => ipcRenderer.invoke('doc-qa:ask', { question, dir, topK }),
+        answer: ({ question, dir, topK }) =>
+          ipcRenderer.invoke('doc-qa:answer', { question, dir, topK }),
         getCurrentDir: () => {
           // Re-read the explorer's path input each time the user opens the
           // search panel; survives the explorer being remounted.

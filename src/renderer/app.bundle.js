@@ -269717,7 +269717,7 @@ ${text7}
   // src/sidebar/search-panel.js
   var require_search_panel = __commonJS({
     "src/sidebar/search-panel.js"(exports, module) {
-      function renderSearchPanel(container, { search: search4, ask, getCurrentDir, onOpenFile }) {
+      function renderSearchPanel(container, { search: search4, ask, answer, getCurrentDir, onOpenFile }) {
         let mode = "search";
         let lastResults = [];
         container.innerHTML = `
@@ -269754,7 +269754,14 @@ ${text7}
           <i data-lucide="eraser" aria-hidden="true"></i>
         </button>
       </div>
+      <div class="search-answer-row hidden" id="search-answer-row" hidden>
+        <button type="button" class="side-panel-primary-btn search-answer-btn" id="search-answer"
+          title="Answer using the configured AI provider and cited workspace passages">
+          <i data-lucide="sparkles" aria-hidden="true"></i><span>Answer with AI</span>
+        </button>
+      </div>
       <div class="side-panel-status search-status" id="search-status" role="status" aria-live="polite"></div>
+      <div class="search-answer-slot" id="search-answer-slot"></div>
       <div class="side-panel-list search-results" id="search-results"></div>
     </div>
   `;
@@ -269763,6 +269770,9 @@ ${text7}
         const dirEl = container.querySelector("#search-dir");
         const clearBtn = container.querySelector("#search-clear");
         const statusEl = container.querySelector("#search-status");
+        const answerRow = container.querySelector("#search-answer-row");
+        const answerBtn = container.querySelector("#search-answer");
+        const answerSlot = container.querySelector("#search-answer-slot");
         const resultsEl = container.querySelector("#search-results");
         const modeBtns = container.querySelectorAll(".search-mode-btn");
         const initialDir = getCurrentDir && getCurrentDir();
@@ -269776,6 +269786,80 @@ ${text7}
             b.setAttribute("aria-selected", selected ? "true" : "false");
           });
           inputEl.placeholder = next === "search" ? 'Search notes \u2014 try: rust #lang @project-x "exact phrase"' : "Ask a question \u2014 try: what did I write about rust async";
+          const showAnswer = next === "ask" && typeof answer === "function";
+          if (answerRow) {
+            answerRow.hidden = !showAnswer;
+            answerRow.classList.toggle("hidden", !showAnswer);
+          }
+          if (next !== "ask") clearAnswer();
+        }
+        function clearAnswer() {
+          if (!answerSlot) return;
+          answerSlot.innerHTML = "";
+        }
+        function renderAnswerCard(result) {
+          if (!answerSlot) return;
+          const citations = Array.isArray(result.citations) ? result.citations : [];
+          const citationHtml = citations.length ? `<div class="side-panel-chips search-answer-citations">${citations.map((c) => `<span class="search-citation">${escapeHtml(c)}</span>`).join("")}</div>` : "";
+          answerSlot.innerHTML = `
+      <div class="side-panel-card search-answer-card">
+        <div class="side-panel-card-row">
+          <span class="side-panel-card-icon" aria-hidden="true"><i data-lucide="sparkles"></i></span>
+          <div class="side-panel-card-body">
+            <div class="search-result-name">AI answer</div>
+            <div class="search-result-path">Grounded in indexed workspace passages</div>
+          </div>
+        </div>
+        <div class="search-answer-text">${escapeHtml(result.answer || "")}</div>
+        ${citationHtml}
+      </div>
+    `;
+        }
+        async function runAnswer() {
+          if (typeof answer !== "function") return;
+          const q2 = inputEl.value.trim();
+          if (!q2) {
+            setStatus("Enter a question to answer.", "info");
+            return;
+          }
+          const dir = dirEl.value.trim() || getCurrentDir && getCurrentDir() || "";
+          if (!dir) {
+            setStatus("No folder selected \u2014 open one in the Explorer first.", "error");
+            return;
+          }
+          clearAnswer();
+          setStatus("Answering with AI\u2026", "working");
+          runBtn.disabled = true;
+          if (answerBtn) answerBtn.disabled = true;
+          try {
+            const r2 = await answer({ question: q2, dir, topK: 6 });
+            if (!r2 || r2.error) {
+              setStatus(`Answer failed: ${r2 && r2.error || "unknown error"}`, "error");
+              if (r2 && Array.isArray(r2.chunks) && r2.chunks.length) {
+                lastResults = r2.chunks;
+                renderResults(lastResults);
+              }
+              return;
+            }
+            if (r2.empty || !r2.answer) {
+              lastResults = [];
+              renderResults([]);
+              setStatus("No relevant passages found to answer that question.", "info");
+              return;
+            }
+            lastResults = Array.isArray(r2.chunks) ? r2.chunks : [];
+            renderAnswerCard(r2);
+            renderResults(lastResults);
+            const citationCount = Array.isArray(r2.citations) ? r2.citations.length : 0;
+            setStatus(
+              `Answered with ${citationCount} source citation${citationCount === 1 ? "" : "s"} \u2014 ${lastResults.length} passage${lastResults.length === 1 ? "" : "s"}`
+            );
+          } catch (err) {
+            setStatus(`Error: ${err && err.message ? err.message : "unknown"}`, "error");
+          } finally {
+            runBtn.disabled = false;
+            if (answerBtn) answerBtn.disabled = false;
+          }
         }
         modeBtns.forEach((b) => {
           b.addEventListener("click", () => {
@@ -269856,15 +269940,23 @@ ${text7}
             setStatus("No folder selected \u2014 open one in the Explorer first.", "error");
             return;
           }
+          clearAnswer();
           setStatus("Searching\u2026", "working");
           runBtn.disabled = true;
           try {
             if (mode === "ask") {
               const r2 = await ask({ question: q2, dir, topK: 5 });
               lastResults = r2 && r2.chunks || [];
-              setStatus(
-                `Asked: "${q2}" \u2014 ${lastResults.length} passage${lastResults.length === 1 ? "" : "s"}`
-              );
+              const stats = r2 && r2.stats;
+              const engineLabel = stats && stats.engine ? ` \xB7 ${stats.engine}` : "";
+              const indexLabel = stats && Number.isFinite(stats.files) ? ` \xB7 ${stats.files} file${stats.files === 1 ? "" : "s"} indexed` : "";
+              if (r2 && r2.error) {
+                setStatus(`Error: ${r2.error}`, "error");
+              } else {
+                setStatus(
+                  `Asked: "${q2}" \u2014 ${lastResults.length} passage${lastResults.length === 1 ? "" : "s"}${engineLabel}${indexLabel}`
+                );
+              }
             } else {
               const r2 = await search4({ query: q2, dir, limit: 50 });
               lastResults = Array.isArray(r2) ? r2 : [];
@@ -269880,6 +269972,7 @@ ${text7}
           }
         }
         runBtn.addEventListener("click", runQuery);
+        if (answerBtn) answerBtn.addEventListener("click", runAnswer);
         inputEl.addEventListener("keydown", (ev) => {
           if (ev.key === "Enter") {
             ev.preventDefault();
@@ -269887,6 +269980,7 @@ ${text7}
           } else if (ev.key === "Escape") {
             inputEl.value = "";
             lastResults = [];
+            clearAnswer();
             renderResults([]);
             setStatus("");
           }
@@ -269894,6 +269988,7 @@ ${text7}
         clearBtn.addEventListener("click", () => {
           inputEl.value = "";
           lastResults = [];
+          clearAnswer();
           renderResults([]);
           setStatus("");
           inputEl.focus();
@@ -269908,6 +270003,7 @@ ${text7}
           clear() {
             inputEl.value = "";
             lastResults = [];
+            clearAnswer();
             renderResults([]);
             setStatus("");
           }
@@ -273508,6 +273604,9 @@ ${text7}
       var PHRASE_BONUS = 3;
       var TITLE_BONUS = 2;
       var PATH_BONUS = 1;
+      var HEADING_BONUS = 2;
+      var TAG_BONUS = 3;
+      var FENCE_RE = /^\s{0,3}(`{3,}|~{3,})/;
       var STOPWORDS = /* @__PURE__ */ new Set([
         "about",
         "after",
@@ -273606,6 +273705,71 @@ ${text7}
         }
         return terms;
       }
+      function extractQueryTags(query) {
+        if (typeof query !== "string") return [];
+        const tags = [];
+        const seen = /* @__PURE__ */ new Set();
+        const re = /#([A-Za-z0-9_-]+)/g;
+        let match;
+        while ((match = re.exec(query)) !== null) {
+          const tag = match[1].toLowerCase();
+          if (!seen.has(tag)) {
+            seen.add(tag);
+            tags.push(tag);
+          }
+        }
+        return tags;
+      }
+      function parseFrontMatter(text7) {
+        const raw = String(text7 === null || text7 === void 0 ? "" : text7);
+        const lines2 = raw.split(/\r\n|\r|\n/);
+        if (!lines2.length || lines2[0].trim() !== "---") {
+          return { lines: lines2, offsetLines: 0, title: "", tags: [] };
+        }
+        let end2 = -1;
+        for (let i2 = 1; i2 < lines2.length; i2 += 1) {
+          if (lines2[i2].trim() === "---" || lines2[i2].trim() === "...") {
+            end2 = i2;
+            break;
+          }
+        }
+        if (end2 < 0) return { lines: lines2, offsetLines: 0, title: "", tags: [] };
+        let title = "";
+        const tags = [];
+        let inTagList = false;
+        for (let i2 = 1; i2 < end2; i2 += 1) {
+          const line5 = lines2[i2];
+          const titleMatch = /^\s*title\s*:\s*(.+?)\s*$/.exec(line5);
+          if (titleMatch) {
+            title = titleMatch[1].replace(/^['"]|['"]$/g, "").trim();
+            continue;
+          }
+          const tagsInline = /^\s*tags\s*:\s*\[(.*)\]\s*$/.exec(line5);
+          if (tagsInline) {
+            for (const part2 of tagsInline[1].split(",")) {
+              const tag = part2.trim().replace(/^['"]|['"]$/g, "").toLowerCase();
+              if (tag && !tags.includes(tag)) tags.push(tag);
+            }
+            inTagList = false;
+            continue;
+          }
+          const tagsStart = /^\s*tags\s*:\s*$/.exec(line5);
+          if (tagsStart) {
+            inTagList = true;
+            continue;
+          }
+          if (inTagList) {
+            const item = /^\s*-\s*(.+?)\s*$/.exec(line5);
+            if (item) {
+              const tag = item[1].replace(/^['"]|['"]$/g, "").toLowerCase();
+              if (tag && !tags.includes(tag)) tags.push(tag);
+            } else if (line5.trim()) {
+              inTagList = false;
+            }
+          }
+        }
+        return { lines: lines2.slice(end2 + 1), offsetLines: end2 + 1, title, tags };
+      }
       function basename(filePath) {
         if (!filePath) return "";
         const parts2 = String(filePath).split(/[\\/]/);
@@ -273629,16 +273793,25 @@ ${text7}
         return /^\s{0,3}#{1,6}(\s|$)/.test(line5);
       }
       function chunkDocument(doc2) {
-        const lines2 = doc2.text.split(/\r\n|\r|\n/);
+        const parsed2 = parseFrontMatter(doc2.text);
+        const lines2 = parsed2.lines;
+        const lineBase = parsed2.offsetLines;
+        const docTags = parsed2.tags;
         const chunks = [];
         let buffer = [];
         let bufferLength = 0;
         let startLine = 1;
+        let currentHeading = "";
+        let inFence = false;
+        let fenceMarker = "";
         function flush() {
           if (!buffer.length) return;
           const text7 = buffer.join("\n").replace(/\s+$/, "");
           if (text7.trim()) {
-            chunks.push({ path: doc2.path, title: doc2.title, startLine, text: text7 });
+            const chunk = { path: doc2.path, title: doc2.title, startLine, text: text7 };
+            if (currentHeading) chunk.heading = currentHeading;
+            if (docTags.length) chunk.tags = docTags.slice();
+            chunks.push(chunk);
           }
           buffer = [];
           bufferLength = 0;
@@ -273663,13 +273836,30 @@ ${text7}
           }
         }
         lines2.forEach((line5, index) => {
-          const lineNumber = index + 1;
+          const lineNumber = index + 1 + lineBase;
+          const fence = FENCE_RE.exec(line5);
+          if (fence) {
+            const marker5 = fence[1][0];
+            if (!inFence) {
+              inFence = true;
+              fenceMarker = marker5;
+            } else if (marker5 === fenceMarker && /^\s{0,3}(`{3,}|~{3,})\s*$/.test(line5)) {
+              inFence = false;
+            }
+            pushLine(line5, lineNumber);
+            return;
+          }
+          if (inFence) {
+            pushLine(line5, lineNumber);
+            return;
+          }
           if (!line5.trim()) {
             flush();
             return;
           }
           if (isHeadingLine(line5)) {
             flush();
+            currentHeading = line5.replace(/^\s{0,3}#{1,6}\s*/, "").trim();
             pushLine(line5, lineNumber);
             return;
           }
@@ -273678,11 +273868,18 @@ ${text7}
         flush();
         return chunks;
       }
-      function scoreChunk(chunk, queryTerms, phrase) {
+      function scoreChunk(chunk, queryTerms, phrase, queryTags = []) {
         const queryTermSet = new Set(queryTerms);
         const counts = /* @__PURE__ */ new Map();
         for (const token of tokenize(chunk.text)) {
           if (queryTermSet.has(token)) counts.set(token, (counts.get(token) || 0) + 1);
+        }
+        if (Array.isArray(chunk.tags) && chunk.tags.length) {
+          for (const tag of chunk.tags) {
+            for (const token of tokenize(tag)) {
+              if (queryTermSet.has(token)) counts.set(token, (counts.get(token) || 0) + 1);
+            }
+          }
         }
         let score = 0;
         for (const term of queryTerms) {
@@ -273696,9 +273893,17 @@ ${text7}
         if (queryTerms.length) {
           const titleTokens = new Set(tokenize(chunk.title));
           const pathTokens = new Set(tokenize(chunk.path));
+          const headingTokens = new Set(tokenize(chunk.heading || ""));
           for (const term of queryTerms) {
             if (titleTokens.has(term)) score += TITLE_BONUS;
+            else if (headingTokens.has(term)) score += HEADING_BONUS;
             else if (pathTokens.has(term)) score += PATH_BONUS;
+          }
+        }
+        if (queryTags.length && Array.isArray(chunk.tags) && chunk.tags.length) {
+          const chunkTags = new Set(chunk.tags.map((t) => String(t).toLowerCase()));
+          for (const tag of queryTags) {
+            if (chunkTags.has(tag)) score += TAG_BONUS;
           }
         }
         return score;
@@ -273729,13 +273934,14 @@ ${text7}
         if (maxChunks === 0) return [];
         const queryTerms = extractQueryTerms(query);
         if (!queryTerms.length) return [];
+        const queryTags = extractQueryTags(query);
         const normalizedQuery = String(query === null || query === void 0 ? "" : query).toLowerCase().replace(/\s+/g, " ").trim();
         const phraseTokens = normalizedQuery.split(" ").filter(Boolean);
         const phrase = phraseTokens.length >= 2 ? normalizedQuery : "";
         const scored = [];
         for (const doc2 of normalizeDocuments(documents)) {
           for (const chunk of chunkDocument(doc2)) {
-            const score = scoreChunk(chunk, queryTerms, phrase);
+            const score = scoreChunk(chunk, queryTerms, phrase, queryTags);
             if (score > 0) scored.push({ ...chunk, score });
           }
         }
@@ -273745,7 +273951,8 @@ ${text7}
       function blockHeader(block2) {
         const path4 = typeof block2.path === "string" ? block2.path : "";
         const line5 = Number.isFinite(block2.startLine) ? block2.startLine : 1;
-        return `[Source: ${path4} (line ${line5})]
+        const heading = typeof block2.heading === "string" && block2.heading.trim() ? ` \u2014 ${block2.heading.trim()}` : "";
+        return `[Source: ${path4} (line ${line5})${heading}]
 `;
       }
       function formatContextBlocks(blocks2) {
@@ -273835,7 +274042,14 @@ ${text7}
         buildContext,
         selectRelevantChunks,
         formatContextBlocks,
-        truncateToBudget
+        truncateToBudget,
+        chunkDocument,
+        parseFrontMatter,
+        extractQueryTerms,
+        extractQueryTags,
+        scoreChunk,
+        tokenize,
+        MAX_CHUNK_CHARS
       };
     }
   });
@@ -273856,7 +274070,8 @@ ${text7}
       } = require_conversations();
       var {
         buildContext: defaultBuildContext,
-        formatContextBlocks
+        formatContextBlocks,
+        truncateToBudget
       } = require_context_builder();
       var {
         MAX_ATTACHMENTS_PER_MESSAGE,
@@ -274960,11 +275175,62 @@ ${text7}
           try {
             const conversation = activeConversation();
             const folder2 = conversation && typeof conversation.folder === "string" ? conversation.folder.trim() : "";
-            const documents = folder2 ? await deps.getDocuments({ folder: folder2 }) : await deps.getDocuments();
-            const builder = typeof deps.buildContext === "function" ? deps.buildContext : defaultBuildContext;
-            let contextResult = builder(query, documents);
-            if (contextResult && typeof contextResult.then === "function") {
-              contextResult = await contextResult;
+            let contextResult = null;
+            let ragHandled = false;
+            if (typeof deps.ragQuery === "function") {
+              const active = typeof deps.getActiveDocument === "function" ? deps.getActiveDocument() : null;
+              const targetDir = folder2 || (active && typeof active.dir === "string" ? active.dir : "");
+              if (targetDir) {
+                const extraDocuments = active && typeof active.text === "string" && active.text.trim() ? [
+                  {
+                    path: active.path || "current-document.md",
+                    title: active.title || "Current Document",
+                    text: active.text
+                  }
+                ] : [];
+                try {
+                  const ragResult = await deps.ragQuery({
+                    query,
+                    dir: targetDir,
+                    topK: 8,
+                    engine: "hybrid",
+                    extraDocuments
+                  });
+                  if (ragResult && !ragResult.error && Array.isArray(ragResult.chunks)) {
+                    ragHandled = true;
+                    if (ragResult.chunks.length) {
+                      const blocks3 = ragResult.chunks.filter((chunk) => chunk && typeof chunk.text === "string" && chunk.text).map((chunk) => ({
+                        path: chunk.path || chunk.filePath || "",
+                        title: chunk.title || "",
+                        startLine: Number.isFinite(chunk.startLine) ? chunk.startLine : 1,
+                        heading: chunk.heading || "",
+                        text: chunk.text
+                      }));
+                      const budget = truncateToBudget(blocks3, 8e3);
+                      if (budget.text.trim()) {
+                        contextResult = {
+                          blocks: budget.blocks,
+                          text: budget.text,
+                          truncated: budget.truncated
+                        };
+                      }
+                    }
+                    if (!contextResult) {
+                      if (activeId === convId) setContextStatus("No relevant document context found.");
+                      return "";
+                    }
+                  }
+                } catch {
+                }
+              }
+            }
+            if (!ragHandled) {
+              const documents = folder2 ? await deps.getDocuments({ folder: folder2 }) : await deps.getDocuments();
+              const builder = typeof deps.buildContext === "function" ? deps.buildContext : defaultBuildContext;
+              contextResult = builder(query, documents);
+              if (contextResult && typeof contextResult.then === "function") {
+                contextResult = await contextResult;
+              }
             }
             const blocks2 = contextResult && Array.isArray(contextResult.blocks) ? contextResult.blocks : [];
             let contextText = contextResult && typeof contextResult.text === "string" ? contextResult.text.trim() : "";
@@ -276511,6 +276777,18 @@ ${text7}`
                   } catch {
                     return "";
                   }
+                },
+                ragQuery: (payload) => this.context.ipc.invoke("rag:query", payload),
+                getActiveDocument: () => {
+                  const pathUtil = require_path();
+                  const text7 = this.context.editor.getContent() || "";
+                  const filePath = typeof this.context.editor.getCurrentFilePath === "function" ? this.context.editor.getCurrentFilePath() || "" : "";
+                  return {
+                    path: filePath,
+                    dir: filePath ? pathUtil.dirname(filePath) : "",
+                    title: filePath ? pathUtil.basename(filePath) : "Current Document",
+                    text: text7
+                  };
                 },
                 getDocuments: async (options = {}) => {
                   const documents = [];
@@ -340807,6 +341085,7 @@ Code from the document will execute as a child process with your user permission
       render: (container) => require_search_panel().renderSearchPanel(container, {
         search: ({ query, dir, limit }) => ipcRenderer.invoke("workspace-search:query", { query, dir, limit }),
         ask: ({ question, dir, topK }) => ipcRenderer.invoke("doc-qa:ask", { question, dir, topK }),
+        answer: ({ question, dir, topK }) => ipcRenderer.invoke("doc-qa:answer", { question, dir, topK }),
         getCurrentDir: () => {
           const el2 = document.getElementById("explorer-path");
           return el2 ? el2.value.trim() || null : null;

@@ -5,7 +5,7 @@
 | | |
 |---|---|
 | **Product** | ConcreteInfo PageWeaver (short name **PageWeaver**) |
-| **Version** | 4.19.12 |
+| **Version** | 5.0.0 |
 | **Updated** | 01/01/2027 (IST) |
 | **Platform** | Electron 45 desktop app for Windows, macOS and Linux |
 | **Licence** | MIT for app code; bundled third-party components keep their own licences |
@@ -94,7 +94,7 @@ All AI HTTP calls are proxied by the main process. API keys never enter the rend
 - **Persistent conversations** — stored locally in `settings.json`: switch conversations, new chat, search by title/message/attachment name, rename, delete, clear; Copy, Regenerate and Edit on every message (Edit restores text and attachments to the composer).
 - **Keyboard** — Enter or Numpad Enter sends; Shift+Enter inserts a newline; IME-composition Enter is ignored; empty and busy sends are no-ops; composer exposes `aria-keyshortcuts="Enter"` and `enterkeyhint="send"`.
 - **Document context toggle** — attaches selected workspace/document passages with source citations and shows a context-block status line.
-- **Folder context** — **Add folder** attaches any folder to the current conversation (independent of the active file) using the validated folder picker; its Markdown/text files are indexed alongside the active document when context is on; folder chip is removable and persists per conversation.
+- **Folder context & persistent RAG (v5)** — **Add folder** attaches any folder to the current conversation (independent of the active file) using the validated folder picker. When context is on, a persistent incremental index (`<userData>/rag-index.json`) stores structure-aware chunks (front matter tags, heading path, fenced code kept intact) and compact base64 Float32 local-hash embeddings. Hybrid ranking combines normalized lexical scores (weight 0.55) with local embedding cosine similarity (0.45); the unsaved active buffer is passed as an extra document and replaces its indexed path. Folder chip is removable and persists per conversation.
 - **Image attachments (vision)**:
   - Attach via **Image** button, clipboard paste or drag/drop onto the composer.
   - Accepted types: PNG, JPEG, WebP, GIF; maximum 4 images per message, 5 MB each, 12 MB per message and 16 MB per request.
@@ -110,7 +110,7 @@ All AI HTTP calls are proxied by the main process. API keys never enter the rend
 - **Inline AI Assist (Ctrl+K)** — popover on the current selection: rewrite, shorten, expand, with streaming and cancel; commands cover Summarize, Improve, Explain, Translate and Paraphrase Selection.
 - **AI Prompt Library** — Tools → AI Prompt Library…: stores reusable prompts and inserts them into chat or assist.
 - **Grammar proofreading** — Writing Studio Proofread panel uses the configured AI provider.
-- **Local search and DocQA** — workspace search with TF-IDF ranking, hashing local embeddings and hybrid ranking; DocQA returns relevant passages with sources and is retrieval-only (no generative answer).
+- **Local search and DocQA** — workspace search with tag/wikilink-aware TF-IDF ranking. Search & Ask Ask mode uses the persistent hybrid RAG index (Markdown, text, HTML, JSON/YAML/XML, CSV, Office via OfficePreview/mammoth, PDF via pdfjs; front-matter tags; heading-aware chunks; source offsets), returns ranked passages with engine/index stats, and offers **Answer with AI**: a grounded answer from the configured provider or Local GGUF using only the retrieved passages with `[path:line]` citations, source chips, and an explicit refusal when no relevant passages exist. Background filters for tags, extensions and mtime range exist on the IPC/API; `rag:status` and `rag:clear` manage the local index.
 - **AI Slop Checker** — Tools → AI Slop Checker…: fully offline ConcreteInfo `ci-ai-slop-remover` rules — vocabulary/phrase blocklist, em-dash density, paragraph rhythm, rule-of-three triads, bullet/bold inflation, sycophantic openers/closers, hedging stacks and `[VERIFY]` precision flags — with score, severities and line/column jumps. **Rewrite with AI** sends the document to the configured provider with the practitioner-voice prompt and previews the result before replacing or inserting.
 - **AI metadata stripping** — Tools → Strip AI Metadata… removes AI/provenance containers losslessly with content verification:
   - PNG: `caBX`, `tEXt`, `iTXt`, `zTXt`, `eXIf`
@@ -163,6 +163,10 @@ Every Export-menu entry resolves to a real writer.
 - **Legacy batch converters** — Batch PDF, Image, Audio and Video Conversion menu entries plus **Convert Markdown Folder…**.
 - **Document Compare** — line diff of two documents.
 - **Publish** — File → Publish…: self-contained HTML bundle (local images inlined, CSS embedded, no CDN) or Markdown/HTML to a GitHub Gist with an ephemeral token or `GITHUB_TOKEN`.
+
+### Export path handling
+
+Save and export dialogs run through `PathGuards.ensureFileExtension`: a bare filename such as `report` becomes `report.md` for Markdown export/Save As (and the chosen extension for DOCX/PDF/plugin/text/binary exports); an explicitly typed different extension is preserved.
 
 ### Known export constraints
 
@@ -233,7 +237,7 @@ Every Export-menu entry resolves to a real writer.
 | Panel | Purpose |
 |---|---|
 | Explorer | Workspace/file tree; opens Markdown, text, Office and PDF files |
-| Search & Ask | TF-IDF/hybrid workspace search; DocQA retrieval-only answers with sources; modern card/toolbar layout |
+| Search & Ask | Tag/wikilink workspace search; persistent hybrid RAG passages (Office/PDF included) with engine/index stats; grounded **Answer with AI** with `[path:line]` citations and empty-context refusal; modern card/toolbar layout |
 | Git | Status, staged/unstaged hunk staging & discard, merge-conflict banner with Use mine / Use theirs, ASCII graph, commit, branch switch, push/pull (`simple-git` 4) |
 | Outline | Heading outline for the active document |
 | Backlinks | Bounded BFS backlinks from wiki-links |
@@ -369,6 +373,7 @@ Selected theme persists in `<userData>/settings.json` (`theme`, default `atomone
 | Batch jobs | `<userData>/batch-jobs.json` |
 | Flowchart session | `<userData>/flowchart-session.json` |
 | Help guide HTML | `<userData>/help-guide.html` |
+| Persistent RAG index | `<userData>/rag-index.json` (incremental folder cache; delete to rebuild) |
 | Session tabs | `localStorage` `editor-session` (2 MB budget) |
 | Sidebar width | `localStorage` `mc-sidebar-panel-width` |
 | Inserted image assets | `<document-dir>/assets/` |
@@ -390,19 +395,19 @@ Selected theme persists in `<userData>/settings.json` (`theme`, default `atomone
 
 ---
 
-## 16. Quality baseline (v4.19.12)
+## 16. Quality baseline (v5.0.0)
 
-- **Jest** — 195 suites, 4,057 tests total: 4,055 passed, 2 skipped; 0 failures.
+- **Jest** — 196 suites, 4,083 tests total: 4,081 passed, 2 skipped; 0 failures.
 - **ESLint** — clean across `src` and `tests`.
-- **Electron E2E smoke** — 37/37 checks under Xvfb: axe-core 4.14.1 with 0 critical/serious violations, accessibility tree, keyboard/focus trap, English↔Hindi DOM switch, PDF viewer/search, Office preview, Local GGUF dialog, batch jobs real conversions, AI chat streaming IPC validation, AI settings Local GGUF provider, chat panel axe, all dialogs axe, sidebar resizer/panels/status bar/toolbar/tab accents.
-- **Local release artifacts** — `dist/pageweaver_4.19.12_amd64.deb` (248 MB) and `dist/PageWeaver-4.19.12.AppImage` (318 MB).
+- **Electron E2E smoke** — 38/38 checks under Xvfb: axe-core 4.14.1 with 0 critical/serious violations, accessibility tree, keyboard/focus trap, English↔Hindi DOM switch, PDF viewer/search, Office preview, Local GGUF dialog, batch jobs real conversions, v5 persistent hybrid RAG IPC retrieval, AI chat streaming IPC validation, AI settings Local GGUF provider, chat panel axe, all dialogs axe, sidebar resizer/panels/status bar/toolbar/tab accents.
+- **Local release artifacts** — latest built release remains `dist/pageweaver_4.19.12_amd64.deb` (248 MB) and `dist/PageWeaver-4.19.12.AppImage` (318 MB); v5.0.0 artifacts require `npm run build:deb:local` after implementation.
 
 ---
 
 ## 17. Known constraints and non-features
 
 - **Desktop only** — no browser/PWA build is shipped; a web-version plan exists under `docs/plans/` as future work.
-- **Neural/semantic search** — `@xenova/transformers` is not a dependency; the semantic mode stays on TF-IDF/hashing embeddings; DocQA is retrieval-only.
+- **Neural/semantic search** — `@xenova/transformers` is not a dependency; v5 RAG uses deterministic local-hash embeddings + hybrid lexical ranking. A bundled neural embedding model is a future optional tier. Search & Ask passages alone are retrieval-only; generative answers require an explicit **Answer with AI** action and the configured AI provider.
 - **DocQA** does not generate answers; it returns passages and source references.
 - **Flowchart** — Mermaid interop loses positions, widths and shape colours; VSDX import supports a documented subset; sidebar flowchart panel is not registered; snap-to-grid has no UI control.
 - **Flowchart SVG/PNG export** — export clones the live canvas and may include selection rings/grips when shapes are selected.

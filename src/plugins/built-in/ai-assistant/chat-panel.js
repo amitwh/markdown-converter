@@ -27,6 +27,7 @@ const {
 const {
   buildContext: defaultBuildContext,
   formatContextBlocks,
+  truncateToBudget,
 } = require('../../../ai-assist/context-builder');
 const {
   MAX_ATTACHMENTS_PER_MESSAGE,
@@ -1286,12 +1287,75 @@ function renderChatPanel(container, deps) {
       const conversation = activeConversation();
       const folder =
         conversation && typeof conversation.folder === 'string' ? conversation.folder.trim() : '';
-      const documents = folder ? await deps.getDocuments({ folder }) : await deps.getDocuments();
-      const builder =
-        typeof deps.buildContext === 'function' ? deps.buildContext : defaultBuildContext;
-      let contextResult = builder(query, documents);
-      if (contextResult && typeof contextResult.then === 'function') {
-        contextResult = await contextResult;
+      let contextResult = null;
+      let ragHandled = false;
+
+      // v5: folder/active documents go through the persistent hybrid index
+      // (main process). The unsaved active editor buffer is passed as an
+      // extra document so edits are searchable before the file is saved.
+      if (typeof deps.ragQuery === 'function') {
+        const active =
+          typeof deps.getActiveDocument === 'function' ? deps.getActiveDocument() : null;
+        const targetDir = folder || (active && typeof active.dir === 'string' ? active.dir : '');
+        if (targetDir) {
+          const extraDocuments =
+            active && typeof active.text === 'string' && active.text.trim()
+              ? [
+                  {
+                    path: active.path || 'current-document.md',
+                    title: active.title || 'Current Document',
+                    text: active.text,
+                  },
+                ]
+              : [];
+          try {
+            const ragResult = await deps.ragQuery({
+              query,
+              dir: targetDir,
+              topK: 8,
+              engine: 'hybrid',
+              extraDocuments,
+            });
+            if (ragResult && !ragResult.error && Array.isArray(ragResult.chunks)) {
+              ragHandled = true;
+              if (ragResult.chunks.length) {
+                const blocks = ragResult.chunks
+                  .filter((chunk) => chunk && typeof chunk.text === 'string' && chunk.text)
+                  .map((chunk) => ({
+                    path: chunk.path || chunk.filePath || '',
+                    title: chunk.title || '',
+                    startLine: Number.isFinite(chunk.startLine) ? chunk.startLine : 1,
+                    heading: chunk.heading || '',
+                    text: chunk.text,
+                  }));
+                const budget = truncateToBudget(blocks, 8000);
+                if (budget.text.trim()) {
+                  contextResult = {
+                    blocks: budget.blocks,
+                    text: budget.text,
+                    truncated: budget.truncated,
+                  };
+                }
+              }
+              if (!contextResult) {
+                if (activeId === convId) setContextStatus('No relevant document context found.');
+                return '';
+              }
+            }
+          } catch {
+            // Persistent index unavailable — fall through to the local builder.
+          }
+        }
+      }
+
+      if (!ragHandled) {
+        const documents = folder ? await deps.getDocuments({ folder }) : await deps.getDocuments();
+        const builder =
+          typeof deps.buildContext === 'function' ? deps.buildContext : defaultBuildContext;
+        contextResult = builder(query, documents);
+        if (contextResult && typeof contextResult.then === 'function') {
+          contextResult = await contextResult;
+        }
       }
       const blocks =
         contextResult && Array.isArray(contextResult.blocks) ? contextResult.blocks : [];

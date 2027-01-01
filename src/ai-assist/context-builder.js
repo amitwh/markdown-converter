@@ -17,6 +17,9 @@ const SEPARATOR = '\n\n---\n\n';
 const PHRASE_BONUS = 3;
 const TITLE_BONUS = 2;
 const PATH_BONUS = 1;
+const HEADING_BONUS = 2;
+const TAG_BONUS = 3;
+const FENCE_RE = /^\s{0,3}(`{3,}|~{3,})/;
 
 // Common English function words that carry no retrieval signal. Words of
 // length <= 2 are filtered separately, so only 3+ letter entries matter here.
@@ -126,6 +129,79 @@ function extractQueryTerms(query) {
   return terms;
 }
 
+/** Extract `#tag` facets from a query (lowercased, without the hash). */
+function extractQueryTags(query) {
+  if (typeof query !== 'string') return [];
+  const tags = [];
+  const seen = new Set();
+  const re = /#([A-Za-z0-9_-]+)/g;
+  let match;
+  while ((match = re.exec(query)) !== null) {
+    const tag = match[1].toLowerCase();
+    if (!seen.has(tag)) {
+      seen.add(tag);
+      tags.push(tag);
+    }
+  }
+  return tags;
+}
+
+/**
+ * Parse YAML-style front matter at the top of a Markdown document.
+ * Supports `title:` and inline/block `tags:` lists. Returns the body lines
+ * with their original 1-based line offset preserved.
+ */
+function parseFrontMatter(text) {
+  const raw = String(text === null || text === undefined ? '' : text);
+  const lines = raw.split(/\r\n|\r|\n/);
+  if (!lines.length || lines[0].trim() !== '---') {
+    return { lines, offsetLines: 0, title: '', tags: [] };
+  }
+  let end = -1;
+  for (let i = 1; i < lines.length; i += 1) {
+    if (lines[i].trim() === '---' || lines[i].trim() === '...') {
+      end = i;
+      break;
+    }
+  }
+  if (end < 0) return { lines, offsetLines: 0, title: '', tags: [] };
+  let title = '';
+  const tags = [];
+  let inTagList = false;
+  for (let i = 1; i < end; i += 1) {
+    const line = lines[i];
+    const titleMatch = /^\s*title\s*:\s*(.+?)\s*$/.exec(line);
+    if (titleMatch) {
+      title = titleMatch[1].replace(/^['"]|['"]$/g, '').trim();
+      continue;
+    }
+    const tagsInline = /^\s*tags\s*:\s*\[(.*)\]\s*$/.exec(line);
+    if (tagsInline) {
+      for (const part of tagsInline[1].split(',')) {
+        const tag = part.trim().replace(/^['"]|['"]$/g, '').toLowerCase();
+        if (tag && !tags.includes(tag)) tags.push(tag);
+      }
+      inTagList = false;
+      continue;
+    }
+    const tagsStart = /^\s*tags\s*:\s*$/.exec(line);
+    if (tagsStart) {
+      inTagList = true;
+      continue;
+    }
+    if (inTagList) {
+      const item = /^\s*-\s*(.+?)\s*$/.exec(line);
+      if (item) {
+        const tag = item[1].replace(/^['"]|['"]$/g, '').toLowerCase();
+        if (tag && !tags.includes(tag)) tags.push(tag);
+      } else if (line.trim()) {
+        inTagList = false;
+      }
+    }
+  }
+  return { lines: lines.slice(end + 1), offsetLines: end + 1, title, tags };
+}
+
 /** Best-effort filename for a document path without pulling in Node's `path`. */
 function basename(filePath) {
   if (!filePath) return '';
@@ -156,21 +232,32 @@ function isHeadingLine(line) {
 
 /**
  * Split a document into paragraph/section chunks (~800 chars max).
- * Blank lines and markdown headings start a new chunk; oversized lines are
- * hard-split. Each chunk keeps the 1-based line number where it starts.
+ * Front matter is parsed for tags/title and skipped; blank lines and
+ * Markdown headings start a new chunk outside fenced code blocks; headings
+ * and tags are carried as metadata on each chunk. Each chunk keeps the
+ * 1-based line number where it starts in the original document.
  */
 function chunkDocument(doc) {
-  const lines = doc.text.split(/\r\n|\r|\n/);
+  const parsed = parseFrontMatter(doc.text);
+  const lines = parsed.lines;
+  const lineBase = parsed.offsetLines;
+  const docTags = parsed.tags;
   const chunks = [];
   let buffer = [];
   let bufferLength = 0;
   let startLine = 1;
+  let currentHeading = '';
+  let inFence = false;
+  let fenceMarker = '';
 
   function flush() {
     if (!buffer.length) return;
     const text = buffer.join('\n').replace(/\s+$/, '');
     if (text.trim()) {
-      chunks.push({ path: doc.path, title: doc.title, startLine, text });
+      const chunk = { path: doc.path, title: doc.title, startLine, text };
+      if (currentHeading) chunk.heading = currentHeading;
+      if (docTags.length) chunk.tags = docTags.slice();
+      chunks.push(chunk);
     }
     buffer = [];
     bufferLength = 0;
@@ -198,13 +285,32 @@ function chunkDocument(doc) {
   }
 
   lines.forEach((line, index) => {
-    const lineNumber = index + 1;
+    const lineNumber = index + 1 + lineBase;
+    const fence = FENCE_RE.exec(line);
+    if (fence) {
+      const marker = fence[1][0];
+      if (!inFence) {
+        inFence = true;
+        fenceMarker = marker;
+      } else if (marker === fenceMarker && /^\s{0,3}(`{3,}|~{3,})\s*$/.test(line)) {
+        inFence = false;
+      }
+      pushLine(line, lineNumber);
+      return;
+    }
+    if (inFence) {
+      // Blank lines and heading-like lines inside fenced code belong to the
+      // code block; keep them in the same chunk.
+      pushLine(line, lineNumber);
+      return;
+    }
     if (!line.trim()) {
       flush();
       return;
     }
     if (isHeadingLine(line)) {
       flush();
+      currentHeading = line.replace(/^\s{0,3}#{1,6}\s*/, '').trim();
       pushLine(line, lineNumber);
       return;
     }
@@ -215,12 +321,20 @@ function chunkDocument(doc) {
   return chunks;
 }
 
-/** Score one chunk against the query terms, phrase and title/path. */
-function scoreChunk(chunk, queryTerms, phrase) {
+/** Score one chunk against the query terms, phrase, title/path, heading and tags. */
+function scoreChunk(chunk, queryTerms, phrase, queryTags = []) {
   const queryTermSet = new Set(queryTerms);
   const counts = new Map();
   for (const token of tokenize(chunk.text)) {
     if (queryTermSet.has(token)) counts.set(token, (counts.get(token) || 0) + 1);
+  }
+
+  if (Array.isArray(chunk.tags) && chunk.tags.length) {
+    for (const tag of chunk.tags) {
+      for (const token of tokenize(tag)) {
+        if (queryTermSet.has(token)) counts.set(token, (counts.get(token) || 0) + 1);
+      }
+    }
   }
 
   let score = 0;
@@ -237,9 +351,18 @@ function scoreChunk(chunk, queryTerms, phrase) {
   if (queryTerms.length) {
     const titleTokens = new Set(tokenize(chunk.title));
     const pathTokens = new Set(tokenize(chunk.path));
+    const headingTokens = new Set(tokenize(chunk.heading || ''));
     for (const term of queryTerms) {
       if (titleTokens.has(term)) score += TITLE_BONUS;
+      else if (headingTokens.has(term)) score += HEADING_BONUS;
       else if (pathTokens.has(term)) score += PATH_BONUS;
+    }
+  }
+
+  if (queryTags.length && Array.isArray(chunk.tags) && chunk.tags.length) {
+    const chunkTags = new Set(chunk.tags.map((t) => String(t).toLowerCase()));
+    for (const tag of queryTags) {
+      if (chunkTags.has(tag)) score += TAG_BONUS;
     }
   }
 
@@ -286,6 +409,7 @@ function selectRelevantChunks(query, documents, options = {}) {
   const queryTerms = extractQueryTerms(query);
   if (!queryTerms.length) return [];
 
+  const queryTags = extractQueryTags(query);
   const normalizedQuery = String(query === null || query === undefined ? '' : query)
     .toLowerCase()
     .replace(/\s+/g, ' ')
@@ -296,7 +420,7 @@ function selectRelevantChunks(query, documents, options = {}) {
   const scored = [];
   for (const doc of normalizeDocuments(documents)) {
     for (const chunk of chunkDocument(doc)) {
-      const score = scoreChunk(chunk, queryTerms, phrase);
+      const score = scoreChunk(chunk, queryTerms, phrase, queryTags);
       if (score > 0) scored.push({ ...chunk, score });
     }
   }
@@ -308,7 +432,9 @@ function selectRelevantChunks(query, documents, options = {}) {
 function blockHeader(block) {
   const path = typeof block.path === 'string' ? block.path : '';
   const line = Number.isFinite(block.startLine) ? block.startLine : 1;
-  return `[Source: ${path} (line ${line})]\n`;
+  const heading =
+    typeof block.heading === 'string' && block.heading.trim() ? ` — ${block.heading.trim()}` : '';
+  return `[Source: ${path} (line ${line})${heading}]\n`;
 }
 
 /**
@@ -438,4 +564,11 @@ module.exports = {
   selectRelevantChunks,
   formatContextBlocks,
   truncateToBudget,
+  chunkDocument,
+  parseFrontMatter,
+  extractQueryTerms,
+  extractQueryTags,
+  scoreChunk,
+  tokenize,
+  MAX_CHUNK_CHARS,
 };

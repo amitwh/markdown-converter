@@ -206,6 +206,49 @@ function isWithinDir(baseDir, candidate) {
   }
 }
 
+/**
+ * Ensure a user-chosen save path carries a file extension when none was typed.
+ * The native save dialog's `filters` are only a suggestion on several Linux
+ * and Windows builds, so a user-entered bare name (e.g. "report") can be
+ * written without any extension. Existing extensions are never replaced.
+ *
+ * @param {string} filePath
+ * @param {string[]} [extensions] allowed extensions (with or without leading dot)
+ * @param {string} [fallbackExt] preferred extension when the path has none
+ * @returns {string}
+ */
+function ensureFileExtension(filePath, extensions = [], fallbackExt = '') {
+  if (typeof filePath !== 'string' || filePath.length === 0) return filePath;
+  const allowed = (Array.isArray(extensions) ? extensions : [])
+    .map((ext) =>
+      String(ext || '')
+        .trim()
+        .replace(/^\./, '')
+        .toLowerCase()
+    )
+    .filter((ext) => ext && ext !== '*');
+  const fallbackRaw = String(fallbackExt || allowed[0] || '')
+    .trim()
+    .replace(/^\./, '')
+    .toLowerCase();
+  if (!fallbackRaw) return filePath;
+  if (allowed.includes(fallbackRaw)) {
+    // fine, use the full allowed list for the has-extension check
+  } else {
+    allowed.push(fallbackRaw);
+  }
+  const lower = filePath.toLowerCase();
+  if (allowed.some((ext) => lower.endsWith(`.${ext}`))) return filePath;
+  // Check the basename for any extension (including one the user typed).
+  const basename = filePath.split(/[\\/]/).pop() || '';
+  if (/^.+\.[^./\\]+$/.test(basename)) {
+    // A different extension was typed explicitly; do not clobber it unless it
+    // is the expected format that the save filter missed.
+    return filePath;
+  }
+  return `${filePath}.${fallbackRaw}`;
+}
+
 module.exports = {
   ALLOWED_IMAGE_EXTENSIONS,
   ALLOWED_EXTERNAL_PROTOCOLS,
@@ -220,4 +263,5 @@ module.exports = {
   canonicalPath,
   isBlockedPath,
   isWithinDir,
+  ensureFileExtension,
 };

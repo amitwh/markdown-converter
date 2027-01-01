@@ -302,6 +302,12 @@ const ALLOWED_SEND_CHANNELS = [
 
   // Doc-aware Q&A (chunk-level ranking over the workspace)
   'doc-qa:ask',
+  'doc-qa:answer',
+
+  // Persistent local RAG index (v5)
+  'rag:query',
+  'rag:status',
+  'rag:clear',
 
   // Smart-paste: URL → page title
   'url-title:fetch',

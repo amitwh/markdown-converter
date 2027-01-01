@@ -18,11 +18,12 @@
  * @param {object} deps
  * @param {(args:{query,dir,limit}) => Promise<Array>} deps.search
  * @param {(args:{question,dir,topK}) => Promise<{question,chunks}>} deps.ask
+ * @param {(args:{question,dir,topK}) => Promise<{answer,citations,chunks,error}>} [deps.answer]
  * @param {() => string|null} deps.getCurrentDir
  * @param {(filePath:string, offset?:number) => void} deps.onOpenFile
  */
 
-function renderSearchPanel(container, { search, ask, getCurrentDir, onOpenFile }) {
+function renderSearchPanel(container, { search, ask, answer, getCurrentDir, onOpenFile }) {
   let mode = 'search'; // 'search' | 'ask'
   let lastResults = [];
 
@@ -60,7 +61,14 @@ function renderSearchPanel(container, { search, ask, getCurrentDir, onOpenFile }
           <i data-lucide="eraser" aria-hidden="true"></i>
         </button>
       </div>
+      <div class="search-answer-row hidden" id="search-answer-row" hidden>
+        <button type="button" class="side-panel-primary-btn search-answer-btn" id="search-answer"
+          title="Answer using the configured AI provider and cited workspace passages">
+          <i data-lucide="sparkles" aria-hidden="true"></i><span>Answer with AI</span>
+        </button>
+      </div>
       <div class="side-panel-status search-status" id="search-status" role="status" aria-live="polite"></div>
+      <div class="search-answer-slot" id="search-answer-slot"></div>
       <div class="side-panel-list search-results" id="search-results"></div>
     </div>
   `;
@@ -70,6 +78,9 @@ function renderSearchPanel(container, { search, ask, getCurrentDir, onOpenFile }
   const dirEl = container.querySelector('#search-dir');
   const clearBtn = container.querySelector('#search-clear');
   const statusEl = container.querySelector('#search-status');
+  const answerRow = container.querySelector('#search-answer-row');
+  const answerBtn = container.querySelector('#search-answer');
+  const answerSlot = container.querySelector('#search-answer-slot');
   const resultsEl = container.querySelector('#search-results');
   const modeBtns = container.querySelectorAll('.search-mode-btn');
 
@@ -89,6 +100,87 @@ function renderSearchPanel(container, { search, ask, getCurrentDir, onOpenFile }
       next === 'search'
         ? 'Search notes — try: rust #lang @project-x "exact phrase"'
         : 'Ask a question — try: what did I write about rust async';
+    const showAnswer = next === 'ask' && typeof answer === 'function';
+    if (answerRow) {
+      answerRow.hidden = !showAnswer;
+      answerRow.classList.toggle('hidden', !showAnswer);
+    }
+    if (next !== 'ask') clearAnswer();
+  }
+
+  function clearAnswer() {
+    if (!answerSlot) return;
+    answerSlot.innerHTML = '';
+  }
+
+  function renderAnswerCard(result) {
+    if (!answerSlot) return;
+    const citations = Array.isArray(result.citations) ? result.citations : [];
+    const citationHtml = citations.length
+      ? `<div class="side-panel-chips search-answer-citations">${citations
+          .map((c) => `<span class="search-citation">${escapeHtml(c)}</span>`)
+          .join('')}</div>`
+      : '';
+    answerSlot.innerHTML = `
+      <div class="side-panel-card search-answer-card">
+        <div class="side-panel-card-row">
+          <span class="side-panel-card-icon" aria-hidden="true"><i data-lucide="sparkles"></i></span>
+          <div class="side-panel-card-body">
+            <div class="search-result-name">AI answer</div>
+            <div class="search-result-path">Grounded in indexed workspace passages</div>
+          </div>
+        </div>
+        <div class="search-answer-text">${escapeHtml(result.answer || '')}</div>
+        ${citationHtml}
+      </div>
+    `;
+  }
+
+  async function runAnswer() {
+    if (typeof answer !== 'function') return;
+    const q = inputEl.value.trim();
+    if (!q) {
+      setStatus('Enter a question to answer.', 'info');
+      return;
+    }
+    const dir = dirEl.value.trim() || (getCurrentDir && getCurrentDir()) || '';
+    if (!dir) {
+      setStatus('No folder selected — open one in the Explorer first.', 'error');
+      return;
+    }
+    clearAnswer();
+    setStatus('Answering with AI…', 'working');
+    runBtn.disabled = true;
+    if (answerBtn) answerBtn.disabled = true;
+    try {
+      const r = await answer({ question: q, dir, topK: 6 });
+      if (!r || r.error) {
+        setStatus(`Answer failed: ${(r && r.error) || 'unknown error'}`, 'error');
+        if (r && Array.isArray(r.chunks) && r.chunks.length) {
+          lastResults = r.chunks;
+          renderResults(lastResults);
+        }
+        return;
+      }
+      if (r.empty || !r.answer) {
+        lastResults = [];
+        renderResults([]);
+        setStatus('No relevant passages found to answer that question.', 'info');
+        return;
+      }
+      lastResults = Array.isArray(r.chunks) ? r.chunks : [];
+      renderAnswerCard(r);
+      renderResults(lastResults);
+      const citationCount = Array.isArray(r.citations) ? r.citations.length : 0;
+      setStatus(
+        `Answered with ${citationCount} source citation${citationCount === 1 ? '' : 's'} — ${lastResults.length} passage${lastResults.length === 1 ? '' : 's'}`
+      );
+    } catch (err) {
+      setStatus(`Error: ${err && err.message ? err.message : 'unknown'}`, 'error');
+    } finally {
+      runBtn.disabled = false;
+      if (answerBtn) answerBtn.disabled = false;
+    }
   }
 
   modeBtns.forEach((b) => {
@@ -185,15 +277,26 @@ function renderSearchPanel(container, { search, ask, getCurrentDir, onOpenFile }
       setStatus('No folder selected — open one in the Explorer first.', 'error');
       return;
     }
+    clearAnswer();
     setStatus('Searching…', 'working');
     runBtn.disabled = true;
     try {
       if (mode === 'ask') {
         const r = await ask({ question: q, dir, topK: 5 });
         lastResults = (r && r.chunks) || [];
-        setStatus(
-          `Asked: "${q}" — ${lastResults.length} passage${lastResults.length === 1 ? '' : 's'}`
-        );
+        const stats = r && r.stats;
+        const engineLabel = stats && stats.engine ? ` · ${stats.engine}` : '';
+        const indexLabel =
+          stats && Number.isFinite(stats.files)
+            ? ` · ${stats.files} file${stats.files === 1 ? '' : 's'} indexed`
+            : '';
+        if (r && r.error) {
+          setStatus(`Error: ${r.error}`, 'error');
+        } else {
+          setStatus(
+            `Asked: "${q}" — ${lastResults.length} passage${lastResults.length === 1 ? '' : 's'}${engineLabel}${indexLabel}`
+          );
+        }
       } else {
         const r = await search({ query: q, dir, limit: 50 });
         lastResults = Array.isArray(r) ? r : [];
@@ -210,6 +313,7 @@ function renderSearchPanel(container, { search, ask, getCurrentDir, onOpenFile }
   }
 
   runBtn.addEventListener('click', runQuery);
+  if (answerBtn) answerBtn.addEventListener('click', runAnswer);
   inputEl.addEventListener('keydown', (ev) => {
     if (ev.key === 'Enter') {
       ev.preventDefault();
@@ -217,6 +321,7 @@ function renderSearchPanel(container, { search, ask, getCurrentDir, onOpenFile }
     } else if (ev.key === 'Escape') {
       inputEl.value = '';
       lastResults = [];
+      clearAnswer();
       renderResults([]);
       setStatus('');
     }
@@ -224,6 +329,7 @@ function renderSearchPanel(container, { search, ask, getCurrentDir, onOpenFile }
   clearBtn.addEventListener('click', () => {
     inputEl.value = '';
     lastResults = [];
+    clearAnswer();
     renderResults([]);
     setStatus('');
     inputEl.focus();
@@ -241,6 +347,7 @@ function renderSearchPanel(container, { search, ask, getCurrentDir, onOpenFile }
     clear() {
       inputEl.value = '';
       lastResults = [];
+      clearAnswer();
       renderResults([]);
       setStatus('');
     },

@@ -2517,7 +2517,7 @@ function openPdfFile() {
 }
 function saveAsFile() {
   const file = dialog.showSaveDialogSync(mainWindow, {
-    defaultExt: '.md',
+    defaultPath: currentFile || 'untitled.md',
     filters: [
       {
         name: 'Markdown',
@@ -2530,8 +2530,9 @@ function saveAsFile() {
     ],
   });
   if (file) {
-    currentFile = file;
-    mainWindow.webContents.send('get-content-for-save', file);
+    const target = PathGuards.ensureFileExtension(file, ['md', 'markdown'], 'md');
+    currentFile = target;
+    mainWindow.webContents.send('get-content-for-save', target);
   }
 }
 function exportFile(format) {
@@ -2562,11 +2563,12 @@ function exportBrandedMarkdown() {
       path.dirname(currentFile),
       isMarkdown ? `${base}-branded.md` : `${base}.md`
     );
-    const outputFile = dialog.showSaveDialogSync(mainWindow, {
+    const chosenFile = dialog.showSaveDialogSync(mainWindow, {
       defaultPath,
-      filters: [{ name: 'Markdown', extensions: ['md'] }],
+      filters: [{ name: 'Markdown', extensions: ['md', 'markdown'] }],
     });
-    if (!outputFile) return;
+    if (!chosenFile) return;
+    const outputFile = PathGuards.ensureFileExtension(chosenFile, ['md', 'markdown'], 'md');
     const meta = extractDocumentMeta(currentFile);
     const now = new Date();
     const content = fs.readFileSync(currentFile, 'utf-8');
@@ -2613,7 +2615,7 @@ function runPluginExportFormat(fmt) {
     return;
   }
   const ext = fmt.extension || 'txt';
-  const outputFile = dialog.showSaveDialogSync(mainWindow, {
+  const chosenFile = dialog.showSaveDialogSync(mainWindow, {
     defaultPath: currentFile.replace(/\.[^/.]+$/, `.${ext}`),
     filters: [
       {
@@ -2622,7 +2624,8 @@ function runPluginExportFormat(fmt) {
       },
     ],
   });
-  if (!outputFile) return; // User cancelled
+  if (!chosenFile) return; // User cancelled
+  const outputFile = PathGuards.ensureFileExtension(chosenFile, [ext], ext);
   mainWindow.webContents.send('run-plugin-export-format', { id: fmt.id, outputPath: outputFile });
 }
 function showBatchConversionDialog() {
@@ -3128,6 +3131,7 @@ async function exportWordWithTemplate() {
       ],
     });
     if (result.canceled) return;
+    const outputFilePath = PathGuards.ensureFileExtension(result.filePath, ['docx'], 'docx');
 
     // Create exporter instance with selected template, start page, and page settings
     const exporter = new WordTemplateExporter(
@@ -3138,12 +3142,12 @@ async function exportWordWithTemplate() {
     );
 
     // Convert markdown to DOCX
-    await exporter.convert(content, result.filePath);
+    await exporter.convert(content, outputFilePath);
     dialog.showMessageBox(mainWindow, {
       type: 'info',
       title: 'Export Successful',
       message: 'Document exported successfully!',
-      detail: `Saved to: ${result.filePath}`,
+      detail: `Saved to: ${outputFilePath}`,
     });
   } catch (error) {
     dialog.showErrorBox(
@@ -3175,9 +3179,10 @@ async function exportPDFViaWordTemplate() {
       ],
     });
     if (result.canceled) return;
+    const outputPdfPath = PathGuards.ensureFileExtension(result.filePath, ['pdf'], 'pdf');
 
     // Step 1: Create temporary DOCX file using Word template
-    const tempDocxPath = result.filePath.replace(/\.pdf$/, '_temp.docx');
+    const tempDocxPath = outputPdfPath.replace(/\.pdf$/, '_temp.docx');
     const exporter = new WordTemplateExporter(
       wordTemplatePath,
       templateStartPage,
@@ -3188,7 +3193,7 @@ async function exportPDFViaWordTemplate() {
 
     // Step 2: Convert DOCX to PDF (LibreOffice when available, else built-in
     // Office renderer + Chromium printToPDF).
-    const converted = await convertDocxToPdf(tempDocxPath, result.filePath);
+    const converted = await convertDocxToPdf(tempDocxPath, outputPdfPath);
     try {
       if (fs.existsSync(tempDocxPath)) fs.unlinkSync(tempDocxPath);
     } catch (cleanupError) {
@@ -3213,7 +3218,7 @@ async function exportPDFViaWordTemplate() {
         converted.method === 'libreoffice'
           ? 'PDF exported successfully using Word template!'
           : 'PDF exported using the built-in Office renderer!',
-      detail: `Saved to: ${result.filePath}`,
+      detail: `Saved to: ${outputPdfPath}`,
     });
   } catch (error) {
     dialog.showErrorBox(
@@ -3563,7 +3568,7 @@ function performExportWithOptions(format, options) {
     mediawiki: 'wiki',
   };
   const fileExt = formatExtMap[format] || format;
-  const outputFile = dialog.showSaveDialogSync(mainWindow, {
+  const chosenFile = dialog.showSaveDialogSync(mainWindow, {
     defaultPath: currentFile.replace(/\.[^/.]+$/, `.${fileExt}`),
     filters: [
       {
@@ -3572,7 +3577,8 @@ function performExportWithOptions(format, options) {
       },
     ],
   });
-  if (!outputFile) return; // User cancelled
+  if (!chosenFile) return; // User cancelled
+  const outputFile = PathGuards.ensureFileExtension(chosenFile, [fileExt], fileExt);
 
   // Check pandoc availability first
   checkPandocAvailability()
@@ -4858,8 +4864,9 @@ const DailyNotes = require('./main/DailyNotes');
 const DailyNotesTemplates = require('./main/DailyNotesTemplates');
 const WorkspaceSearch = require('./main/WorkspaceSearch');
 const DocQA = require('./main/DocQA');
+const RagIndex = require('./main/RagIndex');
+const ContextBuilder = require('./ai-assist/context-builder');
 const AsciiArt = require('./main/AsciiArt');
-const SemanticEngine = require('./main/SemanticEngine');
 const UrlTitle = require('./main/UrlTitle');
 
 /** IO bundle for VersionHistory bound to <userData>/versions. */
@@ -7559,8 +7566,16 @@ ipcMain.handle('save-text-file', async (event, { content, defaultName, title, fi
     filters: customFilters,
   });
   if (result.canceled || !result.filePath) return { canceled: true };
-  await require('fs').promises.writeFile(result.filePath, content ?? '', 'utf-8');
-  return { canceled: false, path: result.filePath };
+  const firstFilter = customFilters.find(
+    (f) => f && Array.isArray(f.extensions) && f.extensions.some((e) => e && e !== '*')
+  );
+  const targetPath = PathGuards.ensureFileExtension(
+    result.filePath,
+    firstFilter ? firstFilter.extensions : [],
+    firstFilter ? firstFilter.extensions[0] : ''
+  );
+  await require('fs').promises.writeFile(targetPath, content ?? '', 'utf-8');
+  return { canceled: false, path: targetPath };
 });
 
 // v4.13.0 — Open a Mermaid (.mmd / .md / .markdown) file via system dialog.
@@ -7611,13 +7626,21 @@ ipcMain.handle('save-binary-file', async (event, { data, defaultName, filters } 
     filters: filterList,
   });
   if (result.canceled || !result.filePath) return { canceled: true };
+  const firstBinaryFilter = filterList.find(
+    (f) => f && Array.isArray(f.extensions) && f.extensions.some((e) => e && e !== '*')
+  );
+  const targetBinaryPath = PathGuards.ensureFileExtension(
+    result.filePath,
+    firstBinaryFilter ? firstBinaryFilter.extensions : [],
+    firstBinaryFilter ? firstBinaryFilter.extensions[0] : ''
+  );
   try {
     const raw = typeof data === 'string' ? data : '';
     const commaIdx = raw.indexOf(',');
     const b64 = commaIdx >= 0 ? raw.slice(commaIdx + 1) : raw;
     const bytes = Buffer.from(b64, 'base64');
-    await require('fs').promises.writeFile(result.filePath, bytes);
-    return { canceled: false, path: result.filePath };
+    await require('fs').promises.writeFile(targetBinaryPath, bytes);
+    return { canceled: false, path: targetBinaryPath };
   } catch (err) {
     console.warn(`save-binary-file: write failed at ${result.filePath}: ${err.message}`);
     return { canceled: false, error: err.message };
@@ -7997,36 +8020,312 @@ ipcMain.handle('workspace-search:query', async (_event, { query, dir, limit = 50
 // strips grammar noise (what/how/why/...) and re-ranks at the chunk level
 // so the renderer can show multiple passages from the same file. No neural
 // model — same ranking algorithm — so results stay explainable and offline.
+// ================================
+// Persistent local RAG index (v5)
+// ================================
+// Folder-scoped incremental index at <userData>/rag-index.json. Queries
+// combine lexical scoring with deterministic local-hash embeddings (hybrid),
+// and may include the active unsaved editor document. Office/PDF text enters
+// the index through the existing local extractors; failures skip the file.
+function ragIndexPath() {
+  return path.join(app.getPath('userData'), 'rag-index.json');
+}
+
+const ragExtractors = {
+  office: async (filePath) => {
+    const result = await OfficePreview.officeToMarkdown(filePath, {
+      maxBytes: RagIndex.MAX_OFFICE_BYTES,
+    });
+    return result && result.success && typeof result.markdown === 'string' ? result.markdown : '';
+  },
+  pdf: async (filePath) => {
+    const result = await PDFOperations.pdfExtractText({ inputPath: filePath });
+    return result && result.success && typeof result.text === 'string' ? result.text : '';
+  },
+};
+
+function sanitizeRagExtraDocuments(raw) {
+  if (!Array.isArray(raw)) return [];
+  return raw
+    .slice(0, RagIndex.MAX_EXTRA_DOCS)
+    .map((doc) => ({
+      path: doc && typeof doc.path === 'string' ? doc.path.slice(0, 1024) : '',
+      title: doc && typeof doc.title === 'string' ? doc.title.slice(0, 256) : '',
+      text:
+        doc && typeof doc.text === 'string'
+          ? doc.text.slice(0, RagIndex.MAX_EXTRA_DOC_CHARS)
+          : '',
+    }))
+    .filter((doc) => doc.text.trim().length > 0);
+}
+
+function sanitizeRagFilters(raw) {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+  const filters = {};
+  if (Array.isArray(raw.tags)) {
+    const tags = raw.tags
+      .filter((t) => typeof t === 'string')
+      .map((t) => t.slice(0, 64))
+      .slice(0, 20);
+    if (tags.length) filters.tags = tags;
+  }
+  if (Array.isArray(raw.extensions)) {
+    const extensions = raw.extensions
+      .filter((e) => typeof e === 'string')
+      .map((e) => e.slice(0, 16))
+      .slice(0, 30);
+    if (extensions.length) filters.extensions = extensions;
+  }
+  if (Number.isFinite(raw.since)) filters.since = Number(raw.since);
+  if (Number.isFinite(raw.until)) filters.until = Number(raw.until);
+  return Object.keys(filters).length ? filters : null;
+}
+
+function shapeRagChunk(chunk) {
+  return {
+    filePath: chunk.filePath || chunk.path || '',
+    path: chunk.path || chunk.filePath || '',
+    title: chunk.title || '',
+    startLine: chunk.startLine || 1,
+    offset: chunk.offset || 0,
+    heading: chunk.heading || '',
+    tags: Array.isArray(chunk.tags) ? chunk.tags : [],
+    snippet: chunk.snippet || '',
+    text: chunk.text || '',
+    score: Number.isFinite(chunk.score) ? chunk.score : 0,
+    lexicalScore: Number.isFinite(chunk.lexicalScore) ? chunk.lexicalScore : 0,
+    embeddingScore: Number.isFinite(chunk.embeddingScore) ? chunk.embeddingScore : 0,
+  };
+}
+
+ipcMain.handle('rag:query', async (event, payload = {}) => {
+  if (!isMainWindowSender(event)) {
+    return { chunks: [], stats: {}, error: 'Unauthorized sender' };
+  }
+  const query = payload && typeof payload.query === 'string' ? payload.query.trim() : '';
+  const dirInput = payload && typeof payload.dir === 'string' ? payload.dir : '';
+  if (!query) return { chunks: [], stats: {}, error: 'Question is required.' };
+  const validation = validatePath(dirInput);
+  if (!validation.valid) {
+    return { chunks: [], stats: {}, error: validation.error || 'Invalid folder.' };
+  }
+  const dir = validation.realPath || validation.resolved;
+  try {
+    const result = await RagIndex.query({
+      dir,
+      query,
+      topK: payload.topK,
+      engine: typeof payload.engine === 'string' ? payload.engine.slice(0, 40) : undefined,
+      filters: sanitizeRagFilters(payload.filters),
+      extraDocuments: sanitizeRagExtraDocuments(payload.extraDocuments),
+      indexPath: ragIndexPath(),
+      extractors: ragExtractors,
+    });
+    return {
+      chunks: result.chunks.map(shapeRagChunk),
+      stats: result.stats,
+    };
+  } catch (error) {
+    return {
+      chunks: [],
+      stats: {},
+      error: error && error.message ? error.message : 'RAG query failed.',
+    };
+  }
+});
+
+ipcMain.handle('rag:status', async (event, payload = {}) => {
+  if (!isMainWindowSender(event)) return { error: 'Unauthorized sender', files: 0, chunks: 0 };
+  let dir = '';
+  if (payload && typeof payload.dir === 'string' && payload.dir.trim()) {
+    const validation = validatePath(payload.dir);
+    if (!validation.valid) return { error: validation.error || 'Invalid folder', files: 0, chunks: 0 };
+    dir = validation.realPath || validation.resolved;
+  }
+  try {
+    return RagIndex.getStatus({ dir, indexPath: ragIndexPath() });
+  } catch (error) {
+    return { error: error && error.message ? error.message : 'Status failed.', files: 0, chunks: 0 };
+  }
+});
+
+ipcMain.handle('rag:clear', async (event, payload = {}) => {
+  if (!isMainWindowSender(event)) return { success: false, error: 'Unauthorized sender' };
+  let dir = '';
+  if (payload && typeof payload.dir === 'string' && payload.dir.trim()) {
+    const validation = validatePath(payload.dir);
+    if (!validation.valid) return { success: false, error: validation.error || 'Invalid folder' };
+    dir = validation.realPath || validation.resolved;
+  }
+  try {
+    return { success: RagIndex.clear({ dir, indexPath: ragIndexPath() }) };
+  } catch (error) {
+    return { success: false, error: error && error.message ? error.message : 'Clear failed.' };
+  }
+});
+
+// ================================
+// Doc-aware Q&A — persistent hybrid retrieval + grounded answer
+// ================================
+// Ask mode uses the persistent RagIndex (hybrid lexical + local embeddings,
+// Office/PDF included, folders cached between queries). Engine names remain
+// accepted for callers/tests: 'hybrid' (default), 'tf-idf'/'lexical', and
+// 'local'/'local-hash'/'hashing'.
 ipcMain.handle(
   'doc-qa:ask',
-  async (_event, { question, dir, topK = 5, engine: engineName } = {}) => {
-    if (typeof question !== 'string' || !question.trim()) {
-      return { question: '', chunks: [] };
+  async (event, { question, dir, topK = 5, engine: engineName } = {}) => {
+    if (!isMainWindowSender(event)) {
+      return { question: '', chunks: [], error: 'Unauthorized sender' };
+    }
+    const rawQuestion = typeof question === 'string' ? question : '';
+    if (!rawQuestion.trim()) return { question: '', chunks: [] };
+    const validation = typeof dir === 'string' ? validatePath(dir) : { valid: false };
+    if (!validation.valid) return { question: rawQuestion, chunks: [] };
+
+    const cleaned = DocQA.cleanQuestion(rawQuestion) || rawQuestion.trim();
+    try {
+      const result = await RagIndex.query({
+        dir: validation.realPath || validation.resolved,
+        query: cleaned,
+        topK,
+        engine: engineName || RagIndex.DEFAULT_ENGINE,
+        indexPath: ragIndexPath(),
+        extractors: ragExtractors,
+      });
+      return {
+        question: rawQuestion,
+        chunks: result.chunks.map(shapeRagChunk),
+        stats: result.stats,
+        error: '',
+      };
+    } catch (error) {
+      return {
+        question: rawQuestion,
+        chunks: [],
+        stats: {},
+        error: error && error.message ? error.message : 'Retrieval failed.',
+      };
+    }
+  }
+);
+
+ipcMain.handle(
+  'doc-qa:answer',
+  async (event, { question, dir, topK = 6 } = {}) => {
+    if (!isMainWindowSender(event)) {
+      return { error: 'Unauthorized sender', code: 'unauthorized', chunks: [], citations: [] };
+    }
+    const rawQuestion = typeof question === 'string' ? question.trim().slice(0, 4000) : '';
+    if (!rawQuestion) {
+      return { error: 'Enter a question first.', code: 'no_question', chunks: [], citations: [] };
     }
     const validation = typeof dir === 'string' ? validatePath(dir) : { valid: false };
-    if (!validation.valid) return { question: String(question), chunks: [] };
-
-    const files = collectMarkdownFiles(dir, WORKSPACE_SEARCH_MAX_FILES);
-    const corpus = [];
-    for (const filePath of files) {
-      try {
-        const stat = fs.statSync(filePath);
-        if (stat.size > WORKSPACE_SEARCH_MAX_BYTES) continue;
-        corpus.push({
-          path: filePath,
-          content: fs.readFileSync(filePath, 'utf-8'),
-          mtimeMs: stat.mtimeMs,
-        });
-      } catch {
-        /* unreadable — skip */
-      }
+    if (!validation.valid) {
+      return {
+        error: validation.error || 'Choose a valid folder.',
+        code: 'invalid_folder',
+        chunks: [],
+        citations: [],
+      };
+    }
+    const cleaned = DocQA.cleanQuestion(rawQuestion) || rawQuestion;
+    let retrieval;
+    try {
+      retrieval = await RagIndex.query({
+        dir: validation.realPath || validation.resolved,
+        query: cleaned,
+        topK: Math.max(1, Math.min(10, Math.floor(Number(topK) || 6))),
+        engine: 'hybrid',
+        indexPath: ragIndexPath(),
+        extractors: ragExtractors,
+      });
+    } catch (error) {
+      return {
+        error: error && error.message ? error.message : 'Retrieval failed.',
+        code: 'retrieval_failed',
+        chunks: [],
+        citations: [],
+      };
+    }
+    const chunks = retrieval.chunks.map(shapeRagChunk);
+    if (!chunks.length) {
+      return {
+        answer: '',
+        citations: [],
+        chunks: [],
+        stats: retrieval.stats,
+        empty: true,
+      };
     }
 
-    // Resolve the engine up-front. If the user asked for neural and the dep
-    // is missing, SemanticEngine.getEngine() falls back to tf-idf with a
-    // single console warning — callers always get a usable engine.
-    const engine = await SemanticEngine.getEngine(engineName || 'tf-idf');
-    return DocQA.ask({ question, files: corpus, topK, engine });
+    const blocks = retrieval.chunks.map((chunk) => ({
+      path: chunk.filePath || chunk.path || '',
+      startLine: chunk.startLine || 1,
+      heading: chunk.heading || '',
+      text: chunk.text || '',
+    }));
+    const budget = ContextBuilder.truncateToBudget(blocks, 12000);
+    const citations = budget.blocks.map((block) => `${block.path}:${block.startLine}`);
+    const contextText = budget.text;
+    const system =
+      'You answer questions using only the provided workspace context passages. ' +
+      'Cite sources inline using the exact labels [path:line]. ' +
+      'If the passages do not contain enough information to answer, say so plainly and do not invent facts or sources.';
+    const userMessage = `Question: ${rawQuestion}\n\nContext passages:\n${contextText}`;
+
+    const settings = getAiAssistantSettings();
+    try {
+      if (settings.provider === 'local-gguf') {
+        await prepareLocalLlama(settings);
+        const result = await localLlamaManager.generate({
+          system,
+          messages: [{ role: 'user', content: userMessage }],
+          temperature: settings.temperature,
+        });
+        return {
+          answer: result.content || '',
+          citations,
+          chunks,
+          stats: retrieval.stats,
+          truncated: budget.truncated,
+          provider: 'local-gguf',
+        };
+      }
+      AiProviders.resolveSettings(settings);
+      const result = await AiProviders.complete({
+        ...settings,
+        system,
+        messages: [{ role: 'user', content: userMessage }],
+      });
+      if (result && result.error) {
+        return {
+          error: result.error,
+          code: result.code || 'failed',
+          citations,
+          chunks,
+          stats: retrieval.stats,
+        };
+      }
+      return {
+        answer: (result && result.content) || '',
+        citations,
+        chunks,
+        stats: retrieval.stats,
+        truncated: budget.truncated,
+        provider: settings.provider,
+      };
+    } catch (error) {
+      return {
+        error:
+          error && error.code !== undefined
+            ? error.message
+            : 'AI answer failed. Check the provider settings and your connection.',
+        code: (error && error.code) || 'failed',
+        citations,
+        chunks,
+        stats: retrieval.stats,
+      };
+    }
   }
 );
 

@@ -370,3 +370,97 @@ describe('AI chat — context status lifecycle', () => {
     });
   });
 });
+
+describe('AI chat — persistent hybrid RAG context (v5)', () => {
+  test('uses ragQuery with active document and sends cited context without reading fallback documents', async () => {
+    const ragQuery = jest.fn(async () => ({
+      chunks: [
+        {
+          path: '/notes/site.md',
+          title: 'site.md',
+          startLine: 4,
+          heading: 'Curing',
+          text: '## Curing\n\nKeep concrete moist for seven days.',
+          score: 0.91,
+        },
+      ],
+      stats: { engine: 'hybrid', files: 12, chunks: 30, queriedChunks: 30 },
+    }));
+    const getDocuments = jest.fn(async () => []);
+    const deps = makeDeps({
+      ragQuery,
+      getDocuments,
+      getActiveDocument: () => ({
+        path: '/notes/site.md',
+        dir: '/notes',
+        title: 'site.md',
+        text: 'Unsaved edit about moist curing.',
+      }),
+    });
+    const { container } = mount(deps);
+    enableContext(container);
+    sendMessage(container, 'How long should concrete stay moist?');
+    await settle();
+
+    expect(ragQuery).toHaveBeenCalledWith({
+      query: 'How long should concrete stay moist?',
+      dir: '/notes',
+      topK: 8,
+      engine: 'hybrid',
+      extraDocuments: [
+        {
+          path: '/notes/site.md',
+          title: 'site.md',
+          text: 'Unsaved edit about moist curing.',
+        },
+      ],
+    });
+    expect(getDocuments).not.toHaveBeenCalled();
+    expect(deps.complete).toHaveBeenCalledTimes(1);
+    const request = deps.complete.mock.calls[0][0];
+    expect(request.system).toContain('Use the following document context');
+    expect(request.system).toContain('[Source: /notes/site.md (line 4) — Curing]');
+    expect(request.system).toContain('Keep concrete moist for seven days.');
+    expect(contextStatus(container).textContent).toBe('Used 1 context block(s) from 1 document(s)');
+  });
+
+  test('sets no-context status when RAG returns no relevant chunks without falling back', async () => {
+    const ragQuery = jest.fn(async () => ({
+      chunks: [],
+      stats: { engine: 'hybrid', files: 2, chunks: 5, queriedChunks: 5 },
+    }));
+    const getDocuments = jest.fn(async () => [CURING_DOC]);
+    const deps = makeDeps({
+      ragQuery,
+      getDocuments,
+      getActiveDocument: () => ({ path: '/notes/a.md', dir: '/notes', title: 'a.md', text: 'notes' }),
+    });
+    const { container } = mount(deps);
+    enableContext(container);
+    sendMessage(container, 'unrelated question');
+    await settle();
+
+    expect(ragQuery).toHaveBeenCalledTimes(1);
+    expect(getDocuments).not.toHaveBeenCalled();
+    expect(contextStatus(container).textContent).toBe('No relevant document context found.');
+    expect(deps.complete.mock.calls[0][0].system).toBeUndefined();
+  });
+
+  test('falls back to local context builder when ragQuery reports an error', async () => {
+    const ragQuery = jest.fn(async () => ({ chunks: [], error: 'index unavailable' }));
+    const deps = makeDeps({
+      ragQuery,
+      getDocuments: jest.fn(async () => [CURING_DOC]),
+      getActiveDocument: () => ({ path: '/notes/a.md', dir: '/notes', title: 'a.md', text: 'notes' }),
+    });
+    const { container } = mount(deps);
+    enableContext(container);
+    sendMessage(container, 'concrete curing water');
+    await settle();
+
+    expect(ragQuery).toHaveBeenCalledTimes(1);
+    expect(deps.getDocuments).toHaveBeenCalled();
+    expect(contextStatus(container).textContent).toMatch(/Used \d+ context block\(s\)/);
+    expect(deps.complete.mock.calls[0][0].system).toContain('Concrete curing requires water.');
+  });
+});

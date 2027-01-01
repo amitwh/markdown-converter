@@ -14,6 +14,7 @@ function mountPanel(deps = {}) {
   const api = renderSearchPanel(container, {
     search: deps.search || jest.fn().mockResolvedValue([]),
     ask: deps.ask || jest.fn().mockResolvedValue({ question: '', chunks: [] }),
+    answer: deps.answer,
     getCurrentDir: deps.getCurrentDir || (() => '/notes'),
     onOpenFile: deps.onOpenFile || jest.fn(),
   });
@@ -213,6 +214,100 @@ describe('renderSearchPanel — Ask mode', () => {
     await flush();
     container.querySelector('.search-result').click();
     expect(onOpenFile).toHaveBeenCalledWith('/notes/c.md', 999);
+  });
+});
+
+describe('renderSearchPanel — grounded AI answer', () => {
+  test('shows Answer with AI only when answer dep exists and ask mode is active', () => {
+    const withAnswer = mountPanel({ answer: jest.fn() });
+    const row = withAnswer.container.querySelector('#search-answer-row');
+    expect(row.hidden).toBe(true);
+    withAnswer.container.querySelector('.search-mode-btn[data-mode="ask"]').click();
+    expect(row.hidden).toBe(false);
+    withAnswer.container.querySelector('.search-mode-btn[data-mode="search"]').click();
+    expect(row.hidden).toBe(true);
+
+    const withoutAnswer = mountPanel();
+    withoutAnswer.container.querySelector('.search-mode-btn[data-mode="ask"]').click();
+    expect(withoutAnswer.container.querySelector('#search-answer-row').hidden).toBe(true);
+  });
+
+  test('Answer with AI renders answer text, citations and passages', async () => {
+    const answer = jest.fn().mockResolvedValue({
+      answer: 'Concrete curing needs moisture and time.',
+      citations: ['/notes/curing.md:3'],
+      chunks: [
+        {
+          filePath: '/notes/curing.md',
+          offset: 40,
+          snippet: 'Concrete curing requires moisture.',
+          score: 2,
+          startLine: 3,
+        },
+      ],
+      stats: { engine: 'hybrid', files: 4 },
+    });
+    const { container } = mountPanel({ answer });
+    container.querySelector('.search-mode-btn[data-mode="ask"]').click();
+    container.querySelector('#search-input').value = 'how does curing work?';
+    container.querySelector('#search-answer').click();
+    await flush();
+    await flush();
+
+    expect(answer).toHaveBeenCalledWith({
+      question: 'how does curing work?',
+      dir: '/notes',
+      topK: 6,
+    });
+    const card = container.querySelector('.search-answer-card');
+    expect(card).not.toBeNull();
+    expect(card.querySelector('.search-answer-text').textContent).toContain('moisture and time');
+    expect(card.querySelector('.search-citation').textContent).toBe('/notes/curing.md:3');
+    expect(container.querySelectorAll('.search-result')).toHaveLength(1);
+    expect(container.querySelector('#search-status').textContent).toContain('1 source citation');
+  });
+
+  test('Answer with AI reports provider errors and empty retrieval safely', async () => {
+    const errorAnswer = jest.fn().mockResolvedValue({ error: 'Provider not configured.' });
+    const first = mountPanel({ answer: errorAnswer });
+    first.container.querySelector('.search-mode-btn[data-mode="ask"]').click();
+    first.container.querySelector('#search-input').value = 'q';
+    first.container.querySelector('#search-answer').click();
+    await flush();
+    await flush();
+    expect(first.container.querySelector('#search-status').textContent).toContain(
+      'Provider not configured.'
+    );
+    expect(first.container.querySelector('#search-status').dataset.kind).toBe('error');
+
+    const emptyAnswer = jest.fn().mockResolvedValue({ answer: '', empty: true, citations: [], chunks: [] });
+    const second = mountPanel({ answer: emptyAnswer });
+    second.container.querySelector('.search-mode-btn[data-mode="ask"]').click();
+    second.container.querySelector('#search-input').value = 'q';
+    second.container.querySelector('#search-answer').click();
+    await flush();
+    await flush();
+    expect(second.container.querySelector('#search-status').textContent).toContain(
+      'No relevant passages'
+    );
+    expect(second.container.querySelector('.search-answer-card')).toBeNull();
+  });
+
+  test('answer text and citations are escaped', async () => {
+    const answer = jest.fn().mockResolvedValue({
+      answer: '<img src=x onerror=alert(1)>',
+      citations: ['/notes/<script>.md:1'],
+      chunks: [],
+    });
+    const { container } = mountPanel({ answer });
+    container.querySelector('.search-mode-btn[data-mode="ask"]').click();
+    container.querySelector('#search-input').value = 'q';
+    container.querySelector('#search-answer').click();
+    await flush();
+    await flush();
+    expect(container.querySelector('.search-answer-card img')).toBeNull();
+    expect(container.querySelector('.search-answer-card script')).toBeNull();
+    expect(container.querySelector('.search-answer-text').textContent).toContain('<img');
   });
 });
 

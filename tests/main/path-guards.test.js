@@ -113,3 +113,32 @@ describe('PathGuards.canonicalPath', () => {
     }
   });
 });
+
+describe('PathGuards.ensureFileExtension', () => {
+  test('appends the preferred extension when the user typed a bare filename', () => {
+    expect(PathGuards.ensureFileExtension('/tmp/report', ['md'], 'md')).toBe('/tmp/report.md');
+    expect(PathGuards.ensureFileExtension('/tmp/report', ['md', 'markdown'], 'md')).toBe(
+      '/tmp/report.md'
+    );
+    expect(PathGuards.ensureFileExtension('C:\\Docs\\report', ['docx'], 'docx')).toBe(
+      'C:\\Docs\\report.docx'
+    );
+  });
+
+  test('keeps paths that already carry an allowed extension (case-insensitive)', () => {
+    expect(PathGuards.ensureFileExtension('/tmp/report.md', ['md', 'markdown'], 'md')).toBe(
+      '/tmp/report.md'
+    );
+    expect(PathGuards.ensureFileExtension('/tmp/report.MARKDOWN', ['md', 'markdown'], 'md')).toBe(
+      '/tmp/report.MARKDOWN'
+    );
+  });
+
+  test('does not clobber an explicit different extension or invalid input', () => {
+    expect(PathGuards.ensureFileExtension('/tmp/report.txt', ['md'], 'md')).toBe('/tmp/report.txt');
+    expect(PathGuards.ensureFileExtension('/tmp/.hidden', ['md'], 'md')).toBe('/tmp/.hidden.md');
+    expect(PathGuards.ensureFileExtension('', ['md'], 'md')).toBe('');
+    expect(PathGuards.ensureFileExtension(null, ['md'], 'md')).toBe(null);
+    expect(PathGuards.ensureFileExtension('/tmp/report', [], '')).toBe('/tmp/report');
+  });
+});

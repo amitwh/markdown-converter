@@ -210,7 +210,7 @@ const GUIDE_SECTIONS = [
           },
           {
             label: 'Document context',
-            text: 'Enable “Use document context” to attach relevant workspace passages automatically, with source citations and a context-block status line.',
+            text: 'Enable “Use document context” to attach relevant workspace passages automatically, with source citations and a context-block status line. v5 uses a persistent incremental RAG index (structure-aware chunks, front matter tags, headings, fenced code, Office/PDF text) with hybrid lexical + local-hash ranking; the unsaved active document is included and blocks cite [path:line].',
           },
           {
             label: 'Quick prompts & composer',
@@ -218,7 +218,7 @@ const GUIDE_SECTIONS = [
           },
           {
             label: 'Folder context',
-            text: '“Add folder” attaches any folder to the current conversation (independent of the active file). Its Markdown and text files are indexed alongside the active document when “Use document context” is on, with a removable folder chip. The folder choice persists per conversation; document context is switched on automatically when a folder is attached.',
+            text: '“Add folder” attaches any folder to the current conversation (independent of the active file). Its Markdown, text, Office and PDF files enter the persistent folder index (`rag-index.json` under app data) alongside the active document when “Use document context” is on, with a removable folder chip. Only changed files are re-indexed between queries; the folder choice persists per conversation and document context switches on automatically when a folder is attached.',
           },
           {
             label: 'Image attachments (vision)',
@@ -239,7 +239,7 @@ const GUIDE_SECTIONS = [
         items: [
           {
             label: 'Workspace search & DocQA',
-            text: 'TF-IDF workspace search, hashing local embeddings and hybrid ranking power Search & Ask. DocQA is retrieval-only: it returns relevant passages and source references, not invented generative answers.',
+            text: 'Search mode uses tag/link-aware workspace search. Ask mode uses the persistent hybrid RAG index (lexical + local-hash embeddings, front matter tags, headings, source offsets) over Markdown, text, Office and PDF files. Passages include citations; Answer with AI asks the configured provider or Local GGUF to answer only from those passages with [path:line] citations, refusing when no relevant context is found.',
           },
           {
             label: 'AI Slop Checker',
@@ -438,7 +438,7 @@ const GUIDE_SECTIONS = [
       },
       {
         label: 'Chat attachments & folders',
-        text: 'Image attachments are re-validated in the main process (base64 image data URL shape, allowed MIME types, per-image/per-message/per-request size and count limits) before reaching a provider. Folder context is listed through the validated workspace-file lister, which skips hidden and build directories; folder paths are stored only in local chat history.',
+        text: 'Image attachments are re-validated in the main process (base64 image data URL shape, allowed MIME types, per-image/per-message/per-request size and count limits) before reaching a provider. Folder context is listed through the validated workspace-file lister, which skips hidden and build directories; the persistent RAG index lives locally at <userData>/rag-index.json and folder paths are stored only in local chat history.',
       },
       {
         label: 'Data locality',

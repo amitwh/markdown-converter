@@ -11,6 +11,9 @@ const {
   selectRelevantChunks,
   formatContextBlocks,
   truncateToBudget,
+  parseFrontMatter,
+  extractQueryTerms,
+  extractQueryTags,
 } = require('../src/ai-assist/context-builder');
 
 function doc(path, text, extra = {}) {
@@ -455,5 +458,87 @@ describe('buildContext', () => {
 
     expect(documents).toEqual(docsSnapshot);
     expect(options).toEqual(optionsSnapshot);
+  });
+});
+
+describe('context-builder v5 — front matter, headings, code fences and tags', () => {
+  test('parses front matter tags/title and preserves original line numbers', () => {
+    const fm = parseFrontMatter('---\ntitle: "Roof Report"\ntags: [Roofing, concrete]\n---\n# Body\ntext');
+    expect(fm.title).toBe('Roof Report');
+    expect(fm.tags).toEqual(['roofing', 'concrete']);
+    expect(fm.offsetLines).toBe(4);
+    expect(fm.lines[0]).toBe('# Body');
+
+    const inlineBlock = parseFrontMatter('---\ntags:\n  - steel\n  - rebar\n---\nBody');
+    expect(inlineBlock.tags).toEqual(['steel', 'rebar']);
+
+    const plain = parseFrontMatter('# No front matter');
+    expect(plain.tags).toEqual([]);
+    expect(plain.offsetLines).toBe(0);
+  });
+
+  test('skips front matter in chunks and makes tags searchable', () => {
+    const text = ['---', 'tags: [roofing, waterproofing]', '---', '', '# Notes', '', 'Apply membrane.'].join('\n');
+    const tagHit = selectRelevantChunks('roofing', [doc('/docs/a.md', text)]);
+    expect(tagHit.length).toBeGreaterThanOrEqual(1);
+    expect(tagHit[0].startLine).toBe(5);
+    expect(tagHit[0].heading).toBe('Notes');
+    expect(tagHit[0].tags).toEqual(['roofing', 'waterproofing']);
+    expect(tagHit.every((c) => !c.text.includes('tags: ['))).toBe(true);
+
+    const hashHit = selectRelevantChunks('#waterproofing', [doc('/docs/a.md', text)]);
+    expect(hashHit.length).toBeGreaterThanOrEqual(1);
+    expect(hashHit[0].tags).toContain('waterproofing');
+  });
+
+  test('keeps fenced code blocks together across blank lines and heading-like lines', () => {
+    const text = [
+      'Intro',
+      '',
+      '```js',
+      '# not a heading',
+      '',
+      'const value = 1;',
+      '```',
+      '',
+      'After code',
+    ].join('\n');
+    const codeChunks = selectRelevantChunks('const value', [doc('/docs/code.md', text)]);
+    expect(codeChunks).toHaveLength(1);
+    expect(codeChunks[0].startLine).toBe(3);
+    expect(codeChunks[0].text).toContain('# not a heading');
+    expect(codeChunks[0].text).toContain('const value = 1;');
+    expect(codeChunks[0].text).toContain('```');
+    expect(codeChunks[0].text).not.toContain('After code');
+
+    const afterChunks = selectRelevantChunks('After code', [doc('/docs/code.md', text)]);
+    expect(afterChunks[0].startLine).toBe(9);
+    expect(afterChunks[0].text).toBe('After code');
+  });
+
+  test('attaches heading metadata and includes it in formatted source headers', () => {
+    const text = ['# Curing', '', 'Keep concrete moist.', '', '## Strength', '', 'Test at 28 days.'].join('\n');
+    const chunks = selectRelevantChunks('strength test', [doc('/docs/a.md', text)]);
+    expect(chunks[0].heading).toBe('Strength');
+    expect(chunks[0].startLine).toBe(5);
+    const formatted = formatContextBlocks([chunks[0]]);
+    expect(formatted).toContain('[Source: /docs/a.md (line 5) — Strength]');
+  });
+
+  test('extractQueryTerms and extractQueryTags handle facets and malformed input', () => {
+    expect(extractQueryTerms('What about #Roofing mortar?')).toEqual(['roofing', 'mortar']);
+    expect(extractQueryTags('roofing #Waterproofing #roofing')).toEqual(['waterproofing', 'roofing']);
+    expect(extractQueryTags(null)).toEqual([]);
+    expect(extractQueryTerms(undefined)).toEqual([]);
+  });
+
+  test('heading match adds a bonus over body-only matches', () => {
+    const docs = [
+      doc('/docs/a.md', '# Waterproofing\nApply membrane to roof deck.'),
+      doc('/docs/b.md', 'General notes.\n\nWaterproofing is mentioned in body text.'),
+    ];
+    const hits = selectRelevantChunks('waterproofing', docs);
+    expect(hits[0].path).toBe('/docs/a.md');
+    expect(hits[0].score).toBeGreaterThan(hits[1].score);
   });
 });
