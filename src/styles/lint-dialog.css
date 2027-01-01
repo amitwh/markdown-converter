@@ -831,3 +831,135 @@ body[data-app-theme] .preferences-tool-buttons {
 body[data-app-theme] .preferences-spacer {
   flex: 1;
 }
+
+/* Keyboard Shortcuts dialog */
+body[data-app-theme] .shortcuts-dialog-status {
+  min-height: 18px;
+  margin-bottom: 10px;
+  font-size: 12.5px;
+}
+body[data-app-theme] .shortcuts-dialog-status--info {
+  color: var(--modal-muted);
+}
+body[data-app-theme] .shortcuts-dialog-status--error {
+  color: hsl(0, 70%, 38%);
+}
+body[data-app-theme] .shortcuts-dialog-status--success {
+  color: hsl(160, 65%, 24%);
+}
+body[data-app-theme] .shortcuts-dialog-controls {
+  margin-bottom: 10px;
+}
+body[data-app-theme] .shortcuts-dialog-search {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 7px 10px;
+  border: 1px solid var(--modal-border);
+  border-radius: var(--cams-radius-md);
+  background: var(--modal-input);
+  color: var(--modal-text);
+  font: inherit;
+  font-size: 12.5px;
+}
+body[data-app-theme] .shortcuts-dialog-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  max-height: 52vh;
+  overflow-y: auto;
+}
+body[data-app-theme] #shortcuts-dialog .shortcuts-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 8px 10px;
+  border: 1px solid var(--modal-border);
+  border-radius: var(--cams-radius-md);
+  background: var(--modal-bg);
+}
+body[data-app-theme] #shortcuts-dialog .shortcuts-row--customised {
+  border-color: var(--cams-brand);
+}
+body[data-app-theme] #shortcuts-dialog .shortcuts-row--conflict {
+  border-color: hsl(0, 70%, 50%);
+  background: hsla(0, 70%, 50%, 0.06);
+}
+body[data-app-theme] #shortcuts-dialog .shortcuts-row--recording {
+  border-color: var(--cams-brand);
+  box-shadow: 0 0 0 2px rgba(229, 70, 31, 0.2);
+}
+body[data-app-theme] #shortcuts-dialog .shortcuts-row-info {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  flex: 1 1 180px;
+  min-width: 150px;
+}
+body[data-app-theme] #shortcuts-dialog .shortcuts-row-label {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--modal-text);
+}
+body[data-app-theme] #shortcuts-dialog .shortcuts-row-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  min-height: 16px;
+}
+body[data-app-theme] #shortcuts-dialog .shortcuts-row-custom {
+  padding: 1px 7px;
+  border-radius: 999px;
+  border: 1px solid var(--cams-brand);
+  color: var(--cams-brand);
+  font-size: 10.5px;
+  font-weight: 600;
+}
+body[data-app-theme] #shortcuts-dialog .shortcuts-row-conflict {
+  padding: 1px 7px;
+  border-radius: 999px;
+  border: 1px solid hsl(0, 70%, 50%);
+  color: hsl(0, 70%, 38%);
+  font-size: 10.5px;
+  font-weight: 600;
+}
+body[data-app-theme] #shortcuts-dialog .shortcuts-row-controls {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+  flex: 1 1 280px;
+}
+body[data-app-theme] #shortcuts-dialog .shortcuts-input {
+  flex: 1 1 130px;
+  min-width: 0;
+  padding: 6px 8px;
+  border: 1px solid var(--modal-border);
+  border-radius: var(--cams-radius-md);
+  background: var(--modal-input);
+  color: var(--modal-text);
+  font: inherit;
+  font-size: 12.5px;
+}
+body[data-app-theme] #shortcuts-dialog .shortcuts-input--invalid {
+  border-color: hsl(0, 70%, 50%);
+  box-shadow: 0 0 0 1px hsl(0, 70%, 50%);
+}
+body[data-app-theme] #shortcuts-dialog .shortcuts-row-button {
+  white-space: nowrap;
+}
+body[data-app-theme] #shortcuts-dialog .shortcuts-row-record[aria-pressed='true'] {
+  border-color: var(--cams-brand);
+  color: var(--cams-brand);
+}
+body[data-app-theme] .shortcuts-dialog-empty {
+  padding: 18px;
+  text-align: center;
+  color: var(--modal-muted);
+  font-size: 13px;
+}
+body[data-app-theme] .shortcuts-dialog-spacer {
+  flex: 1;
+}
