@@ -248,5 +248,8 @@ if (typeof window !== 'undefined' && !window.ModalManager) {
   window.ModalManager = ModalManager;
 }
 
-// CommonJS export
-module.exports = { ModalManager };
+// CommonJS export (guarded: this file is also loaded as a classic browser
+// script in the sandboxed main window, where `module` does not exist).
+if (typeof module !== 'undefined' && module.exports) {
+  module.exports = { ModalManager };
+}

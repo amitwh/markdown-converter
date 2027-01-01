@@ -8,7 +8,7 @@
     "node": ">=24.0.0"
   },
   "scripts": {
-    "start": "node scripts/build-flowchart-editor.js && node scripts/build-icons.js && electron .",
+    "start": "node scripts/build-flowchart-editor.js && node scripts/build-icons.js && node scripts/build-renderer.js && electron .",
     "test": "cross-env NODE_OPTIONS=--experimental-vm-modules jest",
     "test:watch": "cross-env NODE_OPTIONS=--experimental-vm-modules jest --watch",
     "test:coverage": "cross-env NODE_OPTIONS=--experimental-vm-modules jest --coverage",
@@ -34,7 +34,8 @@
     "build:deb:local": "node scripts/release-local.js --no-git --deb-only",
     "generate-icons": "node scripts/generate-icons.js",
     "build:icons": "node scripts/build-icons.js",
-    "test:e2e": "node scripts/e2e-smoke.js"
+    "test:e2e": "node scripts/e2e-smoke.js",
+    "build:renderer": "node scripts/build-renderer.js"
   },
   "keywords": [
     "markdown",
@@ -54,6 +55,7 @@
   },
   "devDependencies": {
     "@maxgraph/core": "^0.25.2",
+    "axe-core": "^4.14.1",
     "cross-env": "^10.1.0",
     "electron": "^45.4.1",
     "electron-builder": "^26.18.0",

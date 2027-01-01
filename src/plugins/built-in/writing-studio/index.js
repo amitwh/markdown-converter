@@ -136,7 +136,6 @@ class WritingStudioPlugin extends PluginAPI {
       label: 'Writing Studio Summary (.txt)',
       extension: 'txt',
       handler: async (markdownContent, outputPath) => {
-        const fs = require('fs');
         const goal = (await context.settings.get('dailyGoal')) || 1000;
         const progress = await goalTracker.getDailyProgress(goal);
         const streak = await goalTracker.getStreak(goal);
@@ -155,7 +154,20 @@ class WritingStudioPlugin extends PluginAPI {
           '',
         ];
 
-        fs.writeFileSync(outputPath, lines.join('\n'), 'utf-8');
+        if (
+          typeof window === 'undefined' ||
+          !window.electronAPI ||
+          typeof window.electronAPI.invoke !== 'function'
+        ) {
+          throw new Error('File bridge is unavailable for plugin export.');
+        }
+        const writeResult = await window.electronAPI.invoke('write-file', {
+          path: outputPath,
+          content: lines.join('\n'),
+        });
+        if (writeResult === false) {
+          throw new Error('Could not write the export file.');
+        }
       },
     });
   }

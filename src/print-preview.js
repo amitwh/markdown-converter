@@ -1,29 +1,17 @@
-const fs = require('fs');
-const path = require('path');
-
-function getBundledFontWoff2Path(familyKey, weight) {
-  // Renderer can read directly from disk because nodeIntegration is on.
-  // Try repo-relative first, then packaged app.asar mirror.
-  const familyDir = familyKey === 'fira-code' ? 'FiraCode' : 'JetBrainsMono';
-  const weightName = weight >= 700 ? 'Bold' : 'Regular';
-  const filename = `${familyDir}-${weightName}.woff2`;
-  const repoPath = path.resolve(__dirname, '..', 'assets', 'fonts', filename);
-  if (fs.existsSync(repoPath)) return repoPath;
-  // Packaged: under <resourcesPath>/assets/fonts/
-  if (process.resourcesPath) {
-    const packaged = path.join(process.resourcesPath, 'assets', 'fonts', filename);
-    if (fs.existsSync(packaged)) return packaged;
-  }
-  return null;
-}
-
+/**
+ * Return a base64 data URI for the bundled monospace font. The sandboxed
+ * renderer cannot read files directly, so preload exposes a sync bridge backed
+ * by a validated main-process handler.
+ */
 function buildFontFaceBlock(familyKey) {
   const family = familyKey === 'fira-code' ? 'Fira Code' : 'JetBrains Mono';
-  const fontPath = getBundledFontWoff2Path(familyKey, 400);
-  if (!fontPath) return '';
   try {
-    const data = fs.readFileSync(fontPath);
-    const dataUri = `data:font/woff2;base64,${data.toString('base64')}`;
+    const api = typeof window !== 'undefined' ? window.electronAPI : null;
+    const dataUri =
+      api && api.print && typeof api.print.fontDataUriSync === 'function'
+        ? api.print.fontDataUriSync(familyKey)
+        : '';
+    if (!dataUri) return '';
     return `@font-face { font-family: '${family}'; font-weight: 400; font-style: normal; src: url('${dataUri}') format('woff2'); }`;
   } catch (err) {
     // Non-fatal: fall back to the system monospace stack declared in styles-modern.css.

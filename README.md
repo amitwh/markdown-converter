@@ -19,7 +19,7 @@ A powerful cross-platform Markdown editor and document converter powered by Pand
 | ![Insert Image dialog](docs/screenshots/insert-image.png) | ![Find & Replace dialog](docs/screenshots/find-replace.png) |
 | **Insert Image** — resize, compress and convert to WebP with width and caption syntax | **Find & Replace** — plain-text search with a live match counter |
 | ![Visual flowchart editor](docs/screenshots/flowchart.png) | ![PDF editor](docs/screenshots/pdf-editor.png) |
-| **Visio-style flowchart editor** — maxGraph canvas, connector tool, SVG/PNG/VSDX export | **PDF toolkit** — merge, split, rotate, delete, reorder, watermark, encrypt |
+| **Visio-style flowchart editor** — maxGraph canvas, connector tool, SVG/PNG/VSDX export and VSDX import | **PDF toolkit** — merge, split, rotate, delete, reorder, watermark, encrypt |
 | ![About window](docs/screenshots/about.png) | ![Dependencies & Requirements dialog](docs/screenshots/dependencies.png) |
 | **About** — version, runtime/build metadata, links and ConcreteInfo projects | **Dependencies & Requirements** — required, optional and bundled tools |
 
@@ -103,21 +103,21 @@ The toolbar adds **Highlight**, **Underline**, **Subscript**, **Superscript**, *
 ### Advanced Features
 - **Custom headers & footers** - Add headers/footers to exports with dynamic fields
 - **Page size configuration** - A3, A4, A5, B4, B5, Letter, Legal, Tabloid, or custom sizes
-- **Visio-style flow chart editor** - maxGraph canvas with direct drag/resize, a Connector tool (click a source shape, then a target; `C` toggles it) plus hover drag handles, snap-to-grid and alignment guides, a property inspector, undo/redo, multi-select, alignment/distribution, and SVG/PNG/JPG/VSDX export. Insert Mermaid at cursor; Ctrl+Alt+F opens the standalone generator.
+- **Visio-style flow chart editor** - maxGraph canvas with direct drag/resize, a Connector tool (click a source shape, then a target; `C` toggles it) plus hover drag handles, snap-to-grid and alignment guides, a property inspector, undo/redo, multi-select, alignment/distribution, SVG/PNG/JPG/VSDX export, and Visio `.vsdx` import (first page, shapes, connectors and colours). Insert Mermaid at cursor; Ctrl+Alt+F opens the standalone generator.
 - **Quick switcher** - Ctrl+P fuzzy search across open tabs and recent files, with workspace search when a folder context is available.
 - **Daily notes** - Ctrl+Alt+D opens today's note from a configurable daily-notes folder/template.
-- **Batch conversion** - Convert entire folders of markdown files
+- **Batch conversion** - Convert entire folders of markdown files through the persistent Batch Jobs dialog (Tools → Batch Jobs…): background queue with progress, per-file status, cancel, retry failed, remove/clear, and completion summary; jobs persist across restarts.
 - **ASCII Art Studio** (Ctrl+Shift+A) — live preview with 17 built-in and ~349 FIGlet fonts, a searchable font gallery that previews your text in every face, wrap width / letter spacing / alignment / smushing controls, box frames in six border styles (single, double, rounded, heavy, shadow, ASCII) with padding, alignment and minimum width, 19 ready-made diagram templates grouped by category (arrows/shapes/frames/tables) with filter chips, persistent copy/insert history, and custom `.flf`/`.tlf` FIGlet font import. Copy, save, or insert into the editor as a fenced code block.
 - **Word templates** - Use custom Word templates for enhanced exports; DOCX Enhanced / PDF Enhanced exports inherit the selected template's colour scheme (theme accents, table borders/header contrast, code shading, arrow accent) while code blocks, inline code and ASCII art always use the active bundled monospace font (JetBrains Mono / Fira Code), embedded into the DOCX with a merge-safe font table that preserves the template's own fonts
 - **Import documents** - Import from 30+ formats (DOCX, PDF, HTML, etc.)
 - **MarkItDown import** - Any file → Markdown via [Microsoft MarkItDown](https://github.com/microsoft/markitdown). Bundled in release builds when its PyInstaller bundle is present (MIT + embedded PSF Python runtime); otherwise the app falls back to a system `markitdown`. Core formats: PDF, DOCX, PPTX, XLSX, Outlook `.msg`, EPUB, HTML, images, ZIP, CSV, JSON, XML. For **audio transcription** and **OCR**, install `markitdown[all]` system-side (multi-GB ML models; not bundled).
 - **Excel export** - Markdown tables to native .xlsx workbooks (one sheet per table)
-- **AI Assistant** - Multi-provider AI help (OpenAI/Anthropic/Ollama/LM Studio, **built-in Local GGUF via node-llama-cpp with automatic GPU acceleration** on Vulkan/Metal/CPU plus optional CUDA builds, and any OpenAI/Anthropic-compatible endpoint): persistent multi-conversation chat with document/workspace context, regenerate/copy/edit actions, inline Cmd+K rewrite/shorten/expand, summarize/improve/translate commands, grammar proofreading, model discovery/connection tests, per-provider profiles, prompt library, and local server scan (llama.cpp/Ollama/LM Studio/Jan/KoboldCpp/vLLM). Local DocQA supports TF-IDF, hashing local embeddings, and hybrid ranking.
+- **AI Assistant** - Multi-provider AI help (OpenAI/Anthropic/Ollama/LM Studio, **built-in Local GGUF via node-llama-cpp with automatic GPU acceleration** on Vulkan/Metal/CPU plus optional CUDA builds, and any OpenAI/Anthropic-compatible endpoint): persistent multi-conversation chat with document/workspace context, regenerate/copy/edit actions with streaming responses and Stop cancel, inline Cmd+K rewrite/shorten/expand, summarize/improve/translate commands, grammar proofreading, model discovery/connection tests, per-provider profiles, prompt library, and local server scan (llama.cpp/Ollama/LM Studio/Jan/KoboldCpp/vLLM). Local DocQA supports TF-IDF, hashing local embeddings, and hybrid ranking.
 - **Local models & GPU** - Tools → Local GGUF Models… selects a `.gguf` file, GPU backend/layers, context size and tokens; the bundled `node-llama-cpp` runtime auto-selects Metal (macOS), Vulkan (Windows/Linux) or CPU, so NVIDIA/AMD/Intel GPUs accelerate locally without any external server. `llama.cpp` exposes prebuilt CUDA/Vulkan/Metal builds; OpenCL is not a first-class llama.cpp backend.
 - **PDF viewer & editor** - Tabbed PDF viewer with selectable text layer, in-document search, fit width/page, rotation, zoom, annotations/signature/redaction modal (sticky notes, highlights, underlines, visible signature images, opaque cover redaction with true rasterized removal when poppler + sharp are available), merge/split/compress/reorder/delete, watermark, cover area, page numbers, crop, password/permissions, extract text/images, fill forms, OCR/PDF→Markdown.
 - **Office without LibreOffice** - Preview DOCX/PPTX/XLSX/ODT/ODP/ODS locally with structured preview and Markdown/HTML export (mammoth for DOCX), native ODP 1.3 export via JSZip, and DOCX→PDF fallback using the built-in Office renderer + Chromium printToPDF; LibreOffice remains optional for best-fidelity conversion.
 - **Publish** - File → Publish… exports a self-contained HTML bundle (local images inlined, CSS embedded, no CDN) or publishes Markdown/HTML to a GitHub Gist using an ephemeral token or `GITHUB_TOKEN`.
-- **Templates, history & diagnostics** - Template Manager (built-ins + custom templates, search/category, create/edit/duplicate/delete, JSON import/export), opt-in local Diagnostics with redacted error reports (no automatic upload), Trash, rename-refactor, version-history pruning/export, configurable keyboard shortcuts (Preferences → Keyboard Shortcuts… or Ctrl+,), and English/Hindi UI locale catalogue.
+- **Templates, snippets, history & diagnostics** - Template Manager with Templates and Snippets tabs (built-ins + custom templates/snippets, search/category, create/edit/duplicate/delete, JSON import/export for templates), opt-in local Diagnostics with redacted error reports (no automatic upload), Trash, rename-refactor, version-history pruning/export, configurable keyboard shortcuts (Preferences → Keyboard Shortcuts… or Ctrl+,), and English/Hindi UI including an in-place DOM translator for static and dialog strings.
 - **Inline comments** - Anchor-based document comments in `.comments/` sidecars with F8 navigation
 - **Wiki-links & Backlinks** - `[[Note]]` links with click-to-create and a "what links here?" panel (local knowledge base)
 - **Crash recovery** - Session restore of open tabs and unsaved buffers after a crash
@@ -165,10 +165,12 @@ Build output goes to `dist/`. Linux produces deb + AppImage + snap; Windows prod
 ## Development
 
 ```bash
-npm test                   # Jest — 120 suites, 1,858 tests
+npm test                   # Jest — 184 suites, 3,895 tests
+npm run test:e2e           # Electron smoke under Xvfb (28 checks incl. axe-core a11y)
 npm run test:watch | test:coverage
 npm run lint               # ESLint (flat config)
 npm run format             # Prettier
+npm run build:renderer     # bundle src/renderer.js → src/renderer/app.bundle.js
 npm run build:flowchart-editor  # bundle the maxGraph flowchart editor
 npm run build:icons        # bundle the selected Lucide icons
 npm run dist               # electron-builder for the current platform
@@ -184,8 +186,8 @@ Git tag or GitHub release. Add `-- --bump minor` for a minor release. The older
 | Path | Contents |
 |---|---|
 | `src/main.js`, `src/main/` | Electron main process, IPC, export/conversion pipeline |
-| `src/preload.js` | IPC bridge for the auxiliary windows |
-| `src/renderer.js`, `src/renderer/` | Renderer entry, tabs, preview, dialogs, feature controllers |
+| `src/preload.js` | contextBridge IPC bridge for the sandboxed main window and auxiliary windows |
+| `src/renderer.js`, `src/renderer/` | Renderer entry (bundled into `app.bundle.js`), tabs, preview, dialogs, feature controllers |
 | `src/sidebar/`, `src/editor/`, `src/flowchart/` | Panels, CodeMirror setup, flowchart model/geometry/export |
 | `src/plugins/` | Plugin loader/registry plus built-in plugins |
 | `tests/` | Jest suites (`tests/main/` uses the Node environment) |

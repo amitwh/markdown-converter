@@ -363,8 +363,8 @@ body[data-app-theme] .btn-primary,
 body[data-app-theme] .git-commit-btn,
 body[data-app-theme] .git-push-btn,
 body[data-app-theme] .git-pull-btn {
-  background: var(--cams-brand);
-  border: 1px solid var(--cams-brand);
+  background: var(--cams-brand-dark);
+  border: 1px solid var(--cams-brand-dark);
   color: #ffffff;
   border-radius: var(--cams-radius-md);
   font-family: var(--cams-font-sans);
@@ -378,8 +378,8 @@ body[data-app-theme] .btn-primary:hover,
 body[data-app-theme] .git-commit-btn:hover,
 body[data-app-theme] .git-push-btn:hover,
 body[data-app-theme] .git-pull-btn:hover {
-  background: var(--cams-brand-dark);
-  border-color: var(--cams-brand-dark);
+  background: #a62b0f;
+  border-color: #a62b0f;
 }
 body[data-app-theme] .btn-secondary {
   background: var(--cams-surface);
@@ -651,8 +651,8 @@ body[data-app-theme] .modal-footer .btn.primary,
 body[data-app-theme] .modal-footer .primary,
 body[data-app-theme] .modal-body .btn-primary,
 body[data-app-theme] .modal-body .btn.primary {
-  background: var(--cams-brand);
-  border-color: var(--cams-brand);
+  background: var(--cams-brand-dark);
+  border-color: var(--cams-brand-dark);
   color: #ffffff;
   box-shadow: 0 1px 2px rgba(201, 58, 24, 0.25);
 }
@@ -660,23 +660,23 @@ body[data-app-theme] .modal-footer .btn-primary:hover,
 body[data-app-theme] .modal-footer .btn.primary:hover,
 body[data-app-theme] .modal-footer .primary:hover,
 body[data-app-theme] .modal-body .btn-primary:hover {
-  background: var(--cams-brand-dark);
-  border-color: var(--cams-brand-dark);
+  background: #a62b0f;
+  border-color: #a62b0f;
 }
 body[data-app-theme] .modal-footer .btn-danger,
 body[data-app-theme] .modal-footer .danger {
-  background: var(--cams-danger);
-  border-color: var(--cams-danger);
+  background: hsl(0, 74%, 30%);
+  border-color: hsl(0, 74%, 30%);
   color: #fff;
 }
 body[data-app-theme] .modal-body .btn-danger {
-  background: var(--cams-danger);
-  border-color: var(--cams-danger);
+  background: hsl(0, 74%, 30%);
+  border-color: hsl(0, 74%, 30%);
   color: #fff;
 }
 body[data-app-theme] .modal-body .btn-danger:hover {
-  background: hsl(0, 84%, 52%);
-  border-color: hsl(0, 84%, 52%);
+  background: hsl(0, 74%, 26%);
+  border-color: hsl(0, 74%, 26%);
   color: #fff;
 }
 body[data-app-theme] .modal :is(input, select, textarea):focus-visible,
@@ -953,14 +953,14 @@ body[data-app-theme] .find-btn:hover {
   border-color: var(--modal-muted);
 }
 body[data-app-theme] .find-btn-primary {
-  background: var(--cams-brand);
-  border-color: var(--cams-brand);
+  background: var(--cams-brand-dark);
+  border-color: var(--cams-brand-dark);
   color: #ffffff;
   box-shadow: 0 1px 2px rgba(201, 58, 24, 0.25);
 }
 body[data-app-theme] .find-btn-primary:hover {
-  background: var(--cams-brand-dark);
-  border-color: var(--cams-brand-dark);
+  background: #a62b0f;
+  border-color: #a62b0f;
 }
 body[data-app-theme] .find-icon-btn:focus-visible,
 body[data-app-theme] .find-btn:focus-visible {
@@ -1066,12 +1066,12 @@ body[data-app-theme] .session-restore-dialog .btn:hover {
   background: var(--modal-hover);
 }
 body[data-app-theme] .session-restore-dialog .btn-primary {
-  background: var(--cams-brand);
-  border-color: var(--cams-brand);
+  background: var(--cams-brand-dark);
+  border-color: var(--cams-brand-dark);
   color: #ffffff;
 }
 body[data-app-theme] .session-restore-dialog .btn-primary:hover {
-  background: var(--cams-brand-dark);
+  background: #a62b0f;
 }
 
 /* AI settings + analytics dialogs */
@@ -1124,13 +1124,13 @@ body[data-app-theme] .ai-settings-dialog .btn:hover {
   border-color: var(--modal-muted);
 }
 body[data-app-theme] .ai-settings-dialog .btn-primary {
-  background: var(--cams-brand);
-  border-color: var(--cams-brand);
+  background: var(--cams-brand-dark);
+  border-color: var(--cams-brand-dark);
   color: #ffffff;
 }
 body[data-app-theme] .ai-settings-dialog .btn-primary:hover {
-  background: var(--cams-brand-dark);
-  border-color: var(--cams-brand-dark);
+  background: #a62b0f;
+  border-color: #a62b0f;
 }
 body[data-app-theme] .history-diff-dialog > .btn {
   align-self: flex-end;

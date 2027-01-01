@@ -43,12 +43,25 @@ function mountPlugin(initialSettings = {}) {
   let panel = null;
   let completeResult = { content: 'ok' };
   let listModelsResult = { ok: true, models: [] };
+  let streamStartResult = null;
+  let streamCancelResult = { ok: true };
+  const streamListeners = new Map();
   const setSpy = jest.fn(async (key, value) => {
     settings[key] = value;
   });
   const ipcInvoke = jest.fn(async (channel, payload) => {
     if (channel === 'ai-assistant:status') return computeStatus(settings);
     if (channel === 'ai-assistant:complete') return completeResult;
+    if (channel === 'ai-assistant:stream-start') {
+      return typeof streamStartResult === 'function'
+        ? streamStartResult(payload)
+        : streamStartResult;
+    }
+    if (channel === 'ai-assistant:stream-cancel') {
+      return typeof streamCancelResult === 'function'
+        ? streamCancelResult(payload)
+        : streamCancelResult;
+    }
     if (channel === 'ai-assistant:list-models') {
       return typeof listModelsResult === 'function' ? listModelsResult(payload) : listModelsResult;
     }
@@ -57,8 +70,16 @@ function mountPlugin(initialSettings = {}) {
     }
     return null;
   });
+  const ipcOn = jest.fn((channel, handler) => {
+    if (!streamListeners.has(channel)) streamListeners.set(channel, new Set());
+    streamListeners.get(channel).add(handler);
+    return () => {
+      const set = streamListeners.get(channel);
+      if (set) set.delete(handler);
+    };
+  });
   const context = {
-    ipc: { invoke: ipcInvoke, on: jest.fn() },
+    ipc: { invoke: ipcInvoke, on: ipcOn },
     settings: {
       get: jest.fn(async (key) => settings[key]),
       set: setSpy,
@@ -90,6 +111,18 @@ function mountPlugin(initialSettings = {}) {
     },
     setListModelsResult: (value) => {
       listModelsResult = value;
+    },
+    setStreamStartResult: (value) => {
+      streamStartResult = value;
+    },
+    setStreamCancelResult: (value) => {
+      streamCancelResult = value;
+    },
+    streamListeners,
+    emitStream: (channel, payload) => {
+      const handlers = streamListeners.get(channel);
+      if (!handlers) return;
+      [...handlers].forEach((handler) => handler(payload));
     },
   };
 }
@@ -301,9 +334,7 @@ describe('AI Assistant plugin — settings modal and chat status', () => {
     expect(modelInput.value).toBe('gpt-4o-mini');
     expect(overlay.querySelector('[data-role="status"]').textContent).toContain('3 model');
     const call = harness.ipcInvoke.mock.calls.find(([ch]) => ch === 'ai-assistant:list-models');
-    expect(call[1]).toEqual(
-      expect.objectContaining({ provider: 'openai', apiKey: 'sk-test' })
-    );
+    expect(call[1]).toEqual(expect.objectContaining({ provider: 'openai', apiKey: 'sk-test' }));
   });
 
   test('Test connection shows provider errors inline', async () => {
@@ -362,5 +393,83 @@ describe('AI Assistant plugin — settings modal and chat status', () => {
         ollama: expect.objectContaining({ model: 'llama3.1' }),
       })
     );
+  });
+
+  test('chat panel streams through the plugin IPC wiring and persists the final reply', async () => {
+    const harness = mountPlugin({ provider: 'lmstudio' });
+    await flush();
+    harness.setStreamStartResult({ ok: true });
+    const container = renderChat(harness.getPanel());
+
+    const input = container.querySelector('[data-role="input"]');
+    input.value = 'Stream me';
+    container.querySelector('[data-role="send"]').click();
+    await flush();
+
+    const startCall = harness.ipcInvoke.mock.calls.find(
+      ([channel]) => channel === 'ai-assistant:stream-start'
+    );
+    expect(startCall).toBeDefined();
+    const { requestId, request } = startCall[1];
+    expect(request).toEqual({ messages: [{ role: 'user', content: 'Stream me' }] });
+    expect(harness.streamListeners.get('ai-assistant:stream-chunk').size).toBe(1);
+
+    harness.emitStream('ai-assistant:stream-chunk', { requestId, chunk: 'Streamed ' });
+    harness.emitStream('ai-assistant:stream-chunk', { requestId, chunk: 'reply' });
+    expect(container.querySelector('[data-role="messages"]').textContent).toContain(
+      'Streamed reply'
+    );
+    harness.emitStream('ai-assistant:stream-done', { requestId });
+    await flush();
+    await flush();
+
+    expect(container.querySelector('[data-role="messages"]').textContent).toContain(
+      'Streamed reply'
+    );
+    expect(harness.streamListeners.get('ai-assistant:stream-chunk').size).toBe(0);
+    const saved = harness.setSpy.mock.calls.filter(([key]) => key === 'conversations').pop();
+    expect(saved).toBeDefined();
+    expect(saved[1][0].messages).toEqual([
+      { role: 'user', content: 'Stream me' },
+      { role: 'assistant', content: 'Streamed reply' },
+    ]);
+  });
+
+  test('plugin Stop button calls ai-assistant:stream-cancel and keeps partial content', async () => {
+    const harness = mountPlugin({ provider: 'lmstudio' });
+    await flush();
+    harness.setStreamStartResult({ ok: true });
+    const container = renderChat(harness.getPanel());
+
+    const input = container.querySelector('[data-role="input"]');
+    input.value = 'Stop me';
+    container.querySelector('[data-role="send"]').click();
+    await flush();
+
+    const startCall = harness.ipcInvoke.mock.calls.find(
+      ([channel]) => channel === 'ai-assistant:stream-start'
+    );
+    const { requestId } = startCall[1];
+    harness.emitStream('ai-assistant:stream-chunk', { requestId, chunk: 'Partial reply' });
+
+    const stop = container.querySelector('[data-role="stop"]');
+    expect(stop.hidden).toBe(false);
+    stop.click();
+    await flush();
+
+    expect(harness.ipcInvoke).toHaveBeenCalledWith('ai-assistant:stream-cancel', { requestId });
+    harness.emitStream('ai-assistant:stream-error', {
+      requestId,
+      code: 'aborted',
+      message: 'Aborted',
+    });
+    await flush();
+    await flush();
+
+    const messages = container.querySelector('[data-role="messages"]').textContent;
+    expect(messages).toContain('Partial reply');
+    expect(messages).not.toContain('Error:');
+    expect(stop.hidden).toBe(true);
+    expect(container.querySelector('[data-role="send"]').disabled).toBe(false);
   });
 });

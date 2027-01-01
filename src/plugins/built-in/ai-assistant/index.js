@@ -136,8 +136,18 @@ class AiAssistantPlugin extends PluginAPI {
         <path d="M19 15l.9 2.1L22 18l-2.1.9L19 21l-.9-2.1L16 18l2.1-.9z"></path>
       </svg>`,
       render: (container) => {
+        if (this._chatPanel && typeof this._chatPanel.destroy === 'function') {
+          try {
+            this._chatPanel.destroy();
+          } catch {
+            // Old panel teardown is best-effort.
+          }
+        }
         this._chatPanel = renderChatPanel(container, {
           complete: (request) => this._complete(request),
+          streamStart: (payload) => this.context.ipc.invoke('ai-assistant:stream-start', payload),
+          streamCancel: (payload) => this.context.ipc.invoke('ai-assistant:stream-cancel', payload),
+          onStreamEvent: (channel, handler) => this.context.ipc.on(channel, handler),
           insertAtCursor: (text) => context.editor.insertAtCursor(text),
           getSelection: () => context.editor.getSelection() || '',
           statusInfo: this._statusInfo,
@@ -600,7 +610,10 @@ class AiAssistantPlugin extends PluginAPI {
       });
       setStatus('Contacting provider…');
       try {
-        const result = await this.context.ipc.invoke('ai-assistant:list-models', collectConnection());
+        const result = await this.context.ipc.invoke(
+          'ai-assistant:list-models',
+          collectConnection()
+        );
         if (!overlay.isConnected) return;
         if (!result || result.ok !== true) {
           setStatus('');
@@ -813,7 +826,14 @@ class AiAssistantPlugin extends PluginAPI {
   }
 
   deactivate() {
-    /* no long-lived timers to clean up */
+    if (this._chatPanel && typeof this._chatPanel.destroy === 'function') {
+      try {
+        this._chatPanel.destroy();
+      } catch {
+        // Panel teardown is best-effort.
+      }
+    }
+    this._chatPanel = null;
   }
 }
 

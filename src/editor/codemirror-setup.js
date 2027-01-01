@@ -156,6 +156,10 @@ function createEditor(parentElement, options = {}) {
       }
     }),
     EditorView.lineWrapping,
+    EditorView.contentAttributes.of({
+      'aria-label': 'Markdown editor',
+      'aria-multiline': 'true',
+    }),
   ];
 
   // Smart-paste: a URL-only paste is intercepted and rewritten to a

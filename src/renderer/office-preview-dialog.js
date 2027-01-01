@@ -855,7 +855,7 @@ function buildDialogDom() {
         </div>
         <div class="office-preview-status hidden" data-role="status" role="status" aria-live="polite"></div>
         <div class="office-preview-summary hidden" data-role="summary" aria-live="polite"></div>
-        <div class="office-preview-content" data-role="content" tabindex="0" aria-label="Office document preview"></div>
+        <div class="office-preview-content" data-role="content" role="region" tabindex="0" aria-label="Office document preview"></div>
         <div class="office-preview-actions">
           <button type="button" class="btn btn-primary hidden" data-role="insert">Insert Markdown</button>
           <button type="button" class="btn btn-secondary" data-role="copy">Copy Markdown</button>

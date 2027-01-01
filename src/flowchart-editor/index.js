@@ -24,6 +24,7 @@ import { graphToSvg, svgToDataUrl } from './exports.js';
 import { flowModelToMermaid, mermaidToFlowModel } from './mermaid.js';
 import { instantiateTemplate, listTemplates } from './templates.js';
 import drawioLib from '../flowchart/flowchart-drawio-import.js';
+import vsdxLib from '../flowchart/flowchart-vsdx-import.js';
 
 const api = (window.electronAPI && window.electronAPI.flowchart) || {};
 const canvasEl = document.getElementById('fc-canvas');
@@ -38,6 +39,8 @@ const multiText = document.getElementById('insp-multi-text');
 const shortcutsOverlay = document.getElementById('fc-shortcuts-overlay');
 const shortcutsModal = document.getElementById('fc-shortcuts-modal');
 const templateSelect = document.getElementById('fc-template-select');
+const vsdxButton = document.getElementById('fc-import-vsdx');
+const vsdxInput = document.getElementById('fc-import-vsdx-input');
 
 const fields = {
   label: document.getElementById('insp-label'),
@@ -519,6 +522,63 @@ async function openFromFile() {
   setStatus(`Opened ${result.path || 'file'}`);
 }
 
+async function importVsdxFile(file) {
+  if (!file || !graph) return;
+  if (!vsdxLib.isVsdxFilename(file.name)) {
+    setStatus('Visio import failed: Not a .vsdx file');
+    return;
+  }
+  setStatus(`Importing ${file.name}…`);
+  try {
+    // The standalone window is sandboxed with no Node fs; a file input's
+    // File object can still be read in the renderer, so no IPC is needed.
+    const bytes = await file.arrayBuffer();
+    if (!vsdxLib.isVsdxBytes(bytes)) {
+      setStatus('Visio import failed: Not a VSDX ZIP archive');
+      return;
+    }
+    const imported = await vsdxLib.fromVsdx(bytes);
+    const errors = imported && Array.isArray(imported.errors) ? imported.errors : [];
+    if (!imported || errors.length > 0 || !imported.nodes || imported.nodes.length === 0) {
+      setStatus(`Visio import failed: ${errors[0] || 'No shapes found in the Visio diagram'}`);
+      return;
+    }
+    const edges = Array.isArray(imported.edges) ? imported.edges : [];
+    loadFlowModel(graph, { nodes: imported.nodes, edges });
+    graph.clearSelection();
+    fitGraph();
+    refreshInspector();
+    updateZoomLabel();
+    updateUndoButtons();
+    const shapeCount = imported.nodes.length;
+    const edgeCount = edges.length;
+    const connectorSuffix = edgeCount
+      ? ` and ${edgeCount} connector${edgeCount === 1 ? '' : 's'}`
+      : '';
+    const warningCount = Array.isArray(imported.warnings) ? imported.warnings.length : 0;
+    const warningSuffix = warningCount
+      ? ` (${warningCount} warning${warningCount === 1 ? '' : 's'})`
+      : '';
+    setStatus(
+      `Imported ${shapeCount} shape${shapeCount === 1 ? '' : 's'}${connectorSuffix} from ${file.name}${warningSuffix}`
+    );
+  } catch (err) {
+    setStatus(`Visio import failed: ${err && err.message ? err.message : err}`);
+  }
+}
+
+function wireVsdxImport() {
+  if (!vsdxButton || !vsdxInput) return;
+  vsdxButton.addEventListener('click', () => {
+    vsdxInput.value = '';
+    vsdxInput.click();
+  });
+  vsdxInput.addEventListener('change', () => {
+    const file = vsdxInput.files && vsdxInput.files[0];
+    if (file) importVsdxFile(file);
+  });
+}
+
 async function exportSvg() {
   if (!api.saveFile) return;
   const { svg } = graphToSvg(graph);
@@ -897,6 +957,7 @@ async function bootstrap() {
   buildPalette();
   buildTemplateSelect();
   wireCanvasDrop();
+  wireVsdxImport();
   wireInspector();
   wireTemplateSelect();
   wireToolbar();

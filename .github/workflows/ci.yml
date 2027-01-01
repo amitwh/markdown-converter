@@ -24,8 +24,27 @@ jobs:
       - name: Download external tools (pandoc)
         run: node scripts/download-tools.js
 
+      - name: Build renderer bundle
+        run: npm run build:renderer
+
       - name: Run tests
         run: npm test
 
       - name: Run linter
         run: npm run lint
+
+      - name: Ensure Electron binary for E2E
+        run: |
+          if [ ! -x node_modules/electron/dist/electron ]; then
+            node node_modules/electron/install.js
+          fi
+
+      - name: Install headless E2E libraries
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y xvfb libnss3 libgbm1 libxtst6 libxss1 || true
+          sudo apt-get install -y libgtk-3-0t64 || sudo apt-get install -y libgtk-3-0 || true
+          sudo apt-get install -y libasound2t64 || sudo apt-get install -y libasound2 || true
+
+      - name: Run Electron E2E smoke
+        run: xvfb-run -a npm run test:e2e

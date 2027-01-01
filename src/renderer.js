@@ -4,6 +4,7 @@
  */
 
 const { ipcRenderer, webUtils } = require('electron');
+const { installDomTranslator } = require('./renderer/i18n-dom');
 const ShortcutMap = require('./utils/shortcut-map');
 const { AutosaveController } = require('./renderer/autosave-client');
 const writingStats = require('./utils/writing-stats');
@@ -30,6 +31,7 @@ const {
 // its real path); closing a tab without saving leaves it in place so the
 // user can recover later.
 const autosaveController = new AutosaveController();
+const domTranslator = installDomTranslator({ locale: 'en' });
 
 // Customisable shortcut state (v5 M2.5). Seeded from defaults until the main
 // process returns persisted overrides; kept in sync via `shortcuts-changed`.
@@ -80,6 +82,7 @@ ipcRenderer.on('locale-changed', (_event, locale) => {
   } catch {
     // i18n module unavailable — keep current UI language
   }
+  domTranslator.setLocale(locale);
   document.documentElement.lang = locale === 'hi' ? 'hi' : 'en';
 });
 refreshDiagnosticsEnabled();
@@ -93,6 +96,7 @@ ipcRenderer
     } catch {
       // keep default
     }
+    domTranslator.setLocale(locale);
   })
   .catch(() => {});
 window.addEventListener('error', (event) => {
@@ -143,7 +147,6 @@ const { csvToMarkdownTable } = require('./utils/csv-to-markdown-table');
 const { getFilePath } = require('./utils/file-path');
 const SessionStore = require('./utils/session-store');
 const { renderWikiLinksInHtml, resolveTargetPath } = require('./utils/wiki-links');
-const fs = require('fs');
 
 // ================================
 // Snippet Tab-expansion registry
@@ -156,8 +159,14 @@ async function refreshSnippetExpansions() {
     const snippets = await ipcRenderer.invoke('get-snippets');
     snippetExpansions.clear();
     for (const snippet of Array.isArray(snippets) ? snippets : []) {
-      if (snippet?.name && typeof snippet.content === 'string') {
-        snippetExpansions.set(snippet.name.toLowerCase(), snippet.content);
+      const body =
+        typeof snippet?.content === 'string'
+          ? snippet.content
+          : typeof snippet?.code === 'string'
+            ? snippet.code
+            : null;
+      if (snippet?.name && body !== null) {
+        snippetExpansions.set(snippet.name.toLowerCase(), body);
       }
     }
   } catch {
@@ -1155,7 +1164,7 @@ class TabManager {
     if (!tab) return;
     try {
       document.getElementById('status-text').textContent = 'Loading PDF...';
-      const loadingTask = loadPdfDocument(getPdfjsLib(), filePath);
+      const loadingTask = await loadPdfDocument(getPdfjsLib(), filePath);
       tab.pdfDoc = await loadingTask.promise;
       tab.pdfCurrentPage = 1;
       tab.pdfZoomLevel = 1.0;
@@ -1912,6 +1921,8 @@ class TabManager {
     document.querySelectorAll('.tab-content').forEach((content) => {
       const previewPane = content.querySelector('.pane:last-child');
       const editorPane = content.querySelector('.pane:first-child');
+      // PDF tabs have no editor/preview panes; skip them.
+      if (!previewPane || !editorPane) return;
       if (this.isPreviewVisible) {
         previewPane.classList.remove('hidden');
         editorPane.classList.remove('full-width');
@@ -2101,7 +2112,10 @@ class TabManager {
         if (entry.type === 'pdf') {
           // PDF tabs are view-only; reopen from the original path when it
           // still exists, otherwise skip silently.
-          if (entry.filePath && fs.existsSync(entry.filePath)) {
+          if (
+            entry.filePath &&
+            window.electronAPI?.file?.existsSync?.(entry.filePath) === true
+          ) {
             const pdfTabId = this.createPdfTab(entry.filePath);
             if (entry.pinned) {
               const pdfTab = this.tabs.get(pdfTabId);
@@ -2112,10 +2126,14 @@ class TabManager {
           continue;
         }
 
-        if (entry.filePath && fs.existsSync(entry.filePath)) {
+        if (
+          entry.filePath &&
+          window.electronAPI?.file?.existsSync?.(entry.filePath) === true
+        ) {
           // File-backed tab: reload the file from disk, then reapply the
           // unsaved buffer on top when the snapshot captured one.
-          const onDisk = fs.readFileSync(entry.filePath, 'utf-8');
+          const onDisk = window.electronAPI?.file?.readTextSync?.(entry.filePath);
+          if (typeof onDisk !== 'string') continue;
           this.openFile(entry.filePath, onDisk);
           const restoredTab = this.tabs.get(this.activeTabId);
           if (entry.isDirty && typeof entry.content === 'string' && restoredTab) {
@@ -3813,7 +3831,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     const targetPath = resolveTargetPath(target, pathUtil.dirname(tab.filePath), pathUtil);
     if (!targetPath) return;
 
-    if (fs.existsSync(targetPath)) {
+    if (window.electronAPI?.file?.existsSync?.(targetPath) === true) {
       ipcRenderer.send('open-file-path', targetPath);
     } else {
       const { showConfirmDialog } = require('./renderer/prompt-dialog');
@@ -3868,12 +3886,13 @@ document.addEventListener('DOMContentLoaded', async () => {
   });
 
   // --- Plugin System ---
-  const { PluginLoader } = require('./plugins/plugin-loader');
+  // Built-ins are imported statically for the sandboxed renderer bundle;
+  // Node-side PluginLoader remains available for filesystem discovery tests.
+  const { builtInPlugins } = require('./plugins/built-in');
   const { PluginRegistry } = require('./plugins/plugin-registry');
   const { EventBus } = require('./plugins/event-bus');
   const { SettingsStore } = require('./plugins/settings-store');
   const { FormatRegistry } = require('./plugins/format-registry');
-  const pluginPath = require('path');
   const pluginEventBus = new EventBus();
   const pluginFormatRegistry = new FormatRegistry();
   const pluginSettings = new SettingsStore({
@@ -4029,9 +4048,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     },
     formatRegistry: pluginFormatRegistry,
   });
-  const builtInDir = pluginPath.join(__dirname, 'plugins', 'built-in');
-  const loader = new PluginLoader([builtInDir]);
-  const discovered = loader.discoverPlugins();
+  const discovered = builtInPlugins;
   discovered.forEach((p) => pluginRegistry.register(p));
   const aiPluginEntry = pluginRegistry.getPlugin('ai-assistant');
   if (aiPluginEntry?.instance && typeof aiPluginEntry.instance.openSettings === 'function') {
@@ -4048,6 +4065,8 @@ document.addEventListener('DOMContentLoaded', async () => {
           version: plugin.version,
           description: plugin.description,
           manifest: plugin.manifest,
+          dir: plugin.dir,
+          builtIn: plugin.builtIn !== false,
           active: true,
         })),
       getPluginSettings: async (pluginId) => {
@@ -4892,6 +4911,7 @@ document.addEventListener('DOMContentLoaded', async () => {
   commandPalette.register('Local GGUF Models…', '', () => openLocalModelsDialogStandalone());
   commandPalette.register('Diagnostics & Error Reports…', '', () => openDiagnosticsDialog());
   commandPalette.register('Template Manager…', '', () => openTemplateManagerDialog());
+  commandPalette.register('Batch Jobs…', '', () => openBatchJobsDialog());
   commandPalette.register('Preferences…', 'Ctrl+,', () => openPreferencesDialog());
   commandPalette.register('Keyboard Shortcuts…', '', () => openShortcutsDialog());
   commandPalette.register('PDF to Markdown (.md)…', '', () => runPdfToMarkdown());
@@ -6979,6 +6999,17 @@ function openTemplateManagerDialog() {
       }),
     saveTextFile: (payload) => ipcRenderer.invoke('save-text-file', payload),
     openTextFile: (payload) => ipcRenderer.invoke('open-text-file-dialog', payload),
+    listSnippets: () => ipcRenderer.invoke('get-snippets'),
+    saveSnippet: async (snippet) => {
+      const result = await ipcRenderer.invoke('save-snippet', snippet);
+      await refreshSnippetExpansions();
+      return result;
+    },
+    deleteSnippet: async (id) => {
+      const result = await ipcRenderer.invoke('delete-snippet', id);
+      await refreshSnippetExpansions();
+      return result;
+    },
     insertContent: (markdown) => {
       if (!tabManager) return;
       tabManager.createNewTab();
@@ -7004,6 +7035,18 @@ function openTemplateManagerDialog() {
 }
 window.openTemplateManagerDialog = openTemplateManagerDialog;
 ipcRenderer.on('show-template-manager-dialog', () => openTemplateManagerDialog());
+
+// Batch jobs dialog (Tools → Batch Jobs…)
+function openBatchJobsDialog() {
+  const { showBatchJobsDialog } = require('./renderer/batch-jobs-dialog');
+  return showBatchJobsDialog({
+    invoke: (channel, payload) => ipcRenderer.invoke(channel, payload),
+    getBatchRecipes: () => ipcRenderer.invoke('get-batch-recipes'),
+    notify: notifyUser,
+  });
+}
+window.openBatchJobsDialog = openBatchJobsDialog;
+ipcRenderer.on('show-batch-jobs-dialog', () => openBatchJobsDialog());
 
 // Show AI Prompt Library (Tools > AI Prompt Library…)
 ipcRenderer.on('show-prompt-library-dialog', () => {
@@ -8733,16 +8776,22 @@ let _pdfjsLib;
 function getPdfjsLib() {
   if (!_pdfjsLib) {
     _pdfjsLib = require('pdfjs-dist');
-    _pdfjsLib.GlobalWorkerOptions.workerSrc = require.resolve('pdfjs-dist/build/pdf.worker.mjs');
+    // The bundled PDF.js worker is copied beside index.html by
+    // scripts/build-renderer.js and loaded from 'self' under CSP.
+    _pdfjsLib.GlobalWorkerOptions.workerSrc = new URL(
+      'pdf.worker.mjs',
+      window.location.href
+    ).href;
   }
   return _pdfjsLib;
 }
 
 // pdfjs-dist v6 requires a data/url/range object (a bare path is rejected).
-// Reading the bytes avoids file:// fetch/CSP differences in the renderer.
-function loadPdfDocument(pdfjs, filePath) {
-  const fs = require('fs');
-  return pdfjs.getDocument({ data: new Uint8Array(fs.readFileSync(filePath)) });
+// Bytes arrive through the validated preload file bridge (no Node fs here).
+async function loadPdfDocument(pdfjs, filePath) {
+  const raw = await window.electronAPI.file.readBytes(filePath);
+  const data = raw instanceof Uint8Array ? raw : new Uint8Array(raw || []);
+  return pdfjs.getDocument({ data });
 }
 
 // Open PDF file - now creates a tab instead of replacing the entire view
@@ -9095,7 +9144,7 @@ async function loadPDFThumbnails(filePath) {
   grid.innerHTML = '<div class="loading-thumbnails">Loading page thumbnails...</div>';
   try {
     const pdfjs = getPdfjsLib();
-    const loadingTask = loadPdfDocument(pdfjs, filePath);
+    const loadingTask = await loadPdfDocument(pdfjs, filePath);
     pdfDocInstance = await loadingTask.promise;
     pdfPreviewState.filePath = filePath;
     pdfPreviewState.pages = [];

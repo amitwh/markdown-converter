@@ -47,6 +47,8 @@ const ALLOWED_SEND_CHANNELS = [
   'ai-assistant:status',
   'ai-assistant:list-models',
   'ai-assistant:test-connection',
+  'ai-assistant:stream-start',
+  'ai-assistant:stream-cancel',
 
   // Inline AI assist confirm helpers
   'ai-assistant:confirm-info',
@@ -302,6 +304,26 @@ const ALLOWED_SEND_CHANNELS = [
 
   // Smart-paste: URL → page title
   'url-title:fetch',
+
+  // Main-window bundle additions (sandboxed renderer bridge)
+  'get-app-version',
+  'image:import',
+  'open-external',
+  'select-image-file',
+  'read-file-binary',
+  'clipboard:write',
+  'batch-jobs:list',
+  'batch-jobs:create',
+  'batch-jobs:start',
+  'batch-jobs:cancel',
+  'batch-jobs:retry',
+  'batch-jobs:remove',
+  'batch-jobs:clear',
+  'batch-jobs:pick-folder',
+  'file:exists-sync',
+  'file:read-text-sync',
+  'read-file-binary-sync',
+  'print:font-data-uri',
 ];
 
 const ALLOWED_RECEIVE_CHANNELS = [
@@ -357,6 +379,7 @@ const ALLOWED_RECEIVE_CHANNELS = [
   'show-local-models-dialog',
   'show-diagnostics-dialog',
   'show-template-manager-dialog',
+  'show-batch-jobs-dialog',
   'shortcuts-changed',
   'diagnostics-changed',
   'locale-changed',
@@ -439,6 +462,23 @@ const ALLOWED_RECEIVE_CHANNELS = [
 
   // Plugin export formats
   'run-plugin-export-format',
+
+  // Main-window renderer events
+  'ai-assist-stream:chunk',
+  'ai-assist-stream:done',
+  'ai-assist-stream:error',
+  'ai-assistant:stream-chunk',
+  'ai-assistant:stream-done',
+  'ai-assistant:stream-error',
+  'app-theme-changed',
+  'open-pdf-file',
+  'plantuml-remote-changed',
+  'show-image-tool',
+  'show-audio-tool',
+  'show-video-tool',
+  'sync-preview-scroll-changed',
+  'vim-setting-change',
+  'writing-goal-changed',
 ];
 
 /**
@@ -461,6 +501,18 @@ contextBridge.exposeInMainWorld('electronAPI', {
     } else {
       console.warn(`[Preload] Blocked send to unauthorized channel: ${channel}`);
     }
+  },
+
+  /**
+   * Synchronous IPC invoke for the small set of whitelisted read-only bridge
+   * helpers (file existence/text checks and embedded font data URI).
+   */
+  sendSync: (channel, data) => {
+    if (ALLOWED_SEND_CHANNELS.includes(channel)) {
+      return ipcRenderer.sendSync(channel, data);
+    }
+    console.warn(`[Preload] Blocked sendSync to unauthorized channel: ${channel}`);
+    return null;
   },
 
   /**
@@ -554,6 +606,28 @@ contextBridge.exposeInMainWorld('electronAPI', {
     isDirectory: (filePath) => ipcRenderer.invoke('is-directory', filePath),
     copy: (source, destination) => ipcRenderer.invoke('copy-path', { source, destination }),
     move: (source, destination) => ipcRenderer.invoke('move-path', { source, destination }),
+    // Sandboxed-renderer read bridges (validated in main.js)
+    readBytes: (filePath) => ipcRenderer.invoke('read-file-binary', filePath),
+    existsSync: (filePath) =>
+      ALLOWED_SEND_CHANNELS.includes('file:exists-sync')
+        ? ipcRenderer.sendSync('file:exists-sync', filePath)
+        : false,
+    readTextSync: (filePath) =>
+      ALLOWED_SEND_CHANNELS.includes('file:read-text-sync')
+        ? ipcRenderer.sendSync('file:read-text-sync', filePath)
+        : null,
+    readSync: (filePath) =>
+      ALLOWED_SEND_CHANNELS.includes('read-file-binary-sync')
+        ? ipcRenderer.sendSync('read-file-binary-sync', filePath)
+        : null,
+  },
+
+  clipboard: {
+    writeText: (text) => {
+      if (ALLOWED_SEND_CHANNELS.includes('clipboard:write')) {
+        ipcRenderer.send('clipboard:write', String(text ?? ''));
+      }
+    },
   },
 
   // Theme Operations
@@ -564,6 +638,10 @@ contextBridge.exposeInMainWorld('electronAPI', {
   // Print Operations
   print: {
     doPrint: (options) => ipcRenderer.send('do-print', options),
+    fontDataUriSync: (familyKey) =>
+      ALLOWED_SEND_CHANNELS.includes('print:font-data-uri')
+        ? ipcRenderer.sendSync('print:font-data-uri', familyKey)
+        : '',
   },
 
   // Export Operations
@@ -709,9 +787,21 @@ contextBridge.exposeInMainWorld('electronAPI', {
     start: (requestId, request) =>
       ipcRenderer.send('ai-assist-stream:start', { requestId, request }),
     cancel: (requestId) => ipcRenderer.send('ai-assist-stream:cancel', { requestId }),
-    onChunk: (cb) => ipcRenderer.on('ai-assist-stream:chunk', (_e, p) => cb(p)),
-    onDone: (cb) => ipcRenderer.on('ai-assist-stream:done', (_e, p) => cb(p)),
-    onError: (cb) => ipcRenderer.on('ai-assist-stream:error', (_e, p) => cb(p)),
+    onChunk: (cb) => {
+      const handler = (_e, p) => cb(p);
+      ipcRenderer.on('ai-assist-stream:chunk', handler);
+      return () => ipcRenderer.removeListener('ai-assist-stream:chunk', handler);
+    },
+    onDone: (cb) => {
+      const handler = (_e, p) => cb(p);
+      ipcRenderer.on('ai-assist-stream:done', handler);
+      return () => ipcRenderer.removeListener('ai-assist-stream:done', handler);
+    },
+    onError: (cb) => {
+      const handler = (_e, p) => cb(p);
+      ipcRenderer.on('ai-assist-stream:error', handler);
+      return () => ipcRenderer.removeListener('ai-assist-stream:error', handler);
+    },
   },
 
   // v4.13.0 — auto-update controls. Check-now asks main to poll
@@ -720,7 +810,11 @@ contextBridge.exposeInMainWorld('electronAPI', {
   updates: {
     check: () => ipcRenderer.invoke('updates:check'),
     install: () => ipcRenderer.invoke('updates:install'),
-    onStatus: (cb) => ipcRenderer.on('updates:status', (_e, p) => cb(p)),
+    onStatus: (cb) => {
+      const handler = (_e, p) => cb(p);
+      ipcRenderer.on('updates:status', handler);
+      return () => ipcRenderer.removeListener('updates:status', handler);
+    },
   },
 
   // v4.13.0 — Inline AI first-use confirmation. Returns a small

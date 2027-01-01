@@ -17,6 +17,7 @@ const OdpExporter = require('./main/OdpExporter');
 const OfficePreview = require('./main/OfficePreview');
 const TemplateStore = require('./main/TemplateStore');
 const AsciiFontManager = require('./main/AsciiFontManager');
+const BatchJobManager = require('./main/BatchJobManager');
 const Diagnostics = require('./main/Diagnostics');
 const LocalLlama = require('./main/LocalLlama');
 const MetadataStripper = require('./main/MetadataStripper');
@@ -1049,12 +1050,14 @@ if (!gotTheLock) {
     const startIndex = app.isPackaged ? 1 : 2;
     const fileArgs = commandLine.slice(startIndex);
     for (const arg of fileArgs) {
-      if (arg.endsWith('.md') || arg.endsWith('.markdown')) {
+      if (/\.(md|markdown|pdf)$/i.test(arg)) {
         const resolvedPath = path.isAbsolute(arg) ? arg : path.resolve(workingDirectory, arg);
         if (fs.existsSync(resolvedPath)) {
           // Open the file in the existing instance
           if (rendererReady) {
             openFileFromPath(resolvedPath);
+          } else if (/\.pdf$/i.test(resolvedPath)) {
+            app.pendingPdf = resolvedPath;
           } else {
             app.pendingFile = resolvedPath;
           }
@@ -1148,8 +1151,10 @@ function createWindow() {
     height: 800,
     show: false,
     webPreferences: {
-      nodeIntegration: true,
-      contextIsolation: false,
+      preload: path.join(__dirname, 'preload.js'),
+      nodeIntegration: false,
+      contextIsolation: true,
+      sandbox: true,
       spellcheck: true,
     },
     icon: path.join(__dirname, '../assets/icon.png'),
@@ -2051,6 +2056,10 @@ function createMenu() {
         {
           label: 'Template Manager…',
           click: () => mainWindow.webContents.send('show-template-manager-dialog'),
+        },
+        {
+          label: 'Batch Jobs…',
+          click: () => mainWindow.webContents.send('show-batch-jobs-dialog'),
         },
         {
           label: 'PDF Annotations, Signature & Redaction…',
@@ -4929,6 +4938,12 @@ ipcMain.on('renderer-ready', (_event) => {
     openFileFromPath(app.pendingFile);
     app.pendingFile = null;
   }
+  if (app.pendingPdf) {
+    if (mainWindow && !mainWindow.isDestroyed()) {
+      mainWindow.webContents.send('open-pdf-file', app.pendingPdf);
+    }
+    app.pendingPdf = null;
+  }
 });
 
 // Handle export with options
@@ -5070,269 +5085,130 @@ function extractTablesFromMarkdown(markdown) {
   }
   return tables;
 }
-async function performBatchConversion(
+/**
+ * Convert one Markdown file for batch conversion or a persistent batch job.
+ * Returns { success, outputPath, error? } and never throws for conversion
+ * failures (callers decide whether to surface or retry).
+ */
+async function convertBatchFile({
+  inputFile,
   inputFolder,
   outputFolder,
   format,
-  options,
-  includeSubfolders = true
-) {
-  if (!fs.existsSync(inputFolder)) {
-    dialog.showErrorBox('Error', 'Input folder does not exist');
-    return;
+  options = {},
+  signal = null,
+}) {
+  if (signal && (signal.cancelled || signal.aborted)) {
+    return { success: false, error: 'Cancelled', outputPath: '' };
   }
+  const relativePath = path.relative(inputFolder, inputFile);
+  let outputExtension = format;
+  if (format === 'docx-enhanced') outputExtension = 'docx';
+  if (format === 'pdf-enhanced') outputExtension = 'pdf';
+  const outputFile = path.join(
+    outputFolder,
+    relativePath.replace(/\.(md|markdown)$/i, `.${outputExtension}`)
+  );
+  const outputDir = path.dirname(outputFile);
+  try {
+    if (!fs.existsSync(outputDir)) fs.mkdirSync(outputDir, { recursive: true });
+  } catch (error) {
+    return { success: false, error: `Could not create output directory: ${error.message}`, outputPath: outputFile };
+  }
+  const safeOptions = options && typeof options === 'object' ? options : {};
 
-  // Create output folder if it doesn't exist
-  if (!fs.existsSync(outputFolder)) {
+  // DOCX Enhanced with WordTemplateExporter
+  if (format === 'docx-enhanced') {
     try {
-      fs.mkdirSync(outputFolder, {
-        recursive: true,
-      });
+      const content = fs.readFileSync(inputFile, 'utf-8');
+      const exporter = new WordTemplateExporter(
+        wordTemplatePath,
+        templateStartPage,
+        null,
+        readSettingsJsonCached()
+      );
+      await exporter.convert(content, outputFile);
+      return { success: true, outputPath: outputFile };
     } catch (error) {
-      dialog.showErrorBox(
-        'Error',
-        sanitizeErrorMessage(`Failed to create output folder: ${error.message}`)
+      return { success: false, error: error.message || 'DOCX export failed', outputPath: outputFile };
+    }
+  }
+
+  // PDF Enhanced via Word template → PDF (LibreOffice optional fallback)
+  if (format === 'pdf-enhanced') {
+    const tempDocxPath = outputFile.replace(/\.pdf$/, '_temp.docx');
+    try {
+      const content = fs.readFileSync(inputFile, 'utf-8');
+      const exporter = new WordTemplateExporter(
+        wordTemplatePath,
+        templateStartPage,
+        null,
+        readSettingsJsonCached()
       );
-      return;
-    }
-  }
-
-  // Find all markdown files in input folder
-  const markdownFiles = [];
-  function findMarkdownFiles(dir, recurse = true) {
-    const files = fs.readdirSync(dir);
-    for (const file of files) {
-      const fullPath = path.join(dir, file);
-      const stat = fs.statSync(fullPath);
-      if (stat.isDirectory()) {
-        if (recurse) {
-          findMarkdownFiles(fullPath, recurse);
-        }
-      } else if (file.match(/\.(md|markdown)$/i)) {
-        markdownFiles.push(fullPath);
-      }
-    }
-  }
-  findMarkdownFiles(inputFolder, includeSubfolders);
-  if (markdownFiles.length === 0) {
-    dialog.showErrorBox('No Files Found', 'No markdown files found in the selected folder');
-    return;
-  }
-
-  // Verify Pandoc is available for formats that require it
-  const needsPandoc = !['docx-enhanced', 'pdf-enhanced'].includes(format);
-  if (needsPandoc) {
-    const hasPandoc = await checkPandocAvailability();
-    if (!hasPandoc) {
-      dialog.showErrorBox(
-        'Pandoc Not Found',
-        'Pandoc is required for batch conversion but was not found.\n\n' +
-          'Please install Pandoc from https://pandoc.org/installing.html or run: npm run download-tools'
-      );
-      return;
-    }
-  }
-
-  // Show progress dialog
-  let completedCount = 0;
-  const totalCount = markdownFiles.length;
-
-  // Process each file
-  const processNextFile = async (index) => {
-    if (index >= markdownFiles.length) {
-      // All files processed
-      const allSucceeded = completedCount === totalCount;
-      const allFailed = completedCount === 0;
-      dialog.showMessageBox(mainWindow, {
-        type: allFailed ? 'error' : 'info',
-        title: allSucceeded ? 'Batch Conversion Complete' : 'Batch Conversion Finished',
-        message: allFailed
-          ? `No files were converted to ${format.toUpperCase()}.`
-          : `Converted ${completedCount} out of ${totalCount} files to ${format.toUpperCase()}.`,
-        buttons: ['OK'],
-      });
-      return;
-    }
-    const inputFile = markdownFiles[index];
-    const relativePath = path.relative(inputFolder, inputFile);
-    let outputExtension = format;
-    if (format === 'docx-enhanced') outputExtension = 'docx';
-    if (format === 'pdf-enhanced') outputExtension = 'pdf';
-    const outputFile = path.join(
-      outputFolder,
-      relativePath.replace(/\.(md|markdown)$/i, `.${outputExtension}`)
-    );
-
-    // Create subdirectories in output folder if needed
-    const outputDir = path.dirname(outputFile);
-    if (!fs.existsSync(outputDir)) {
-      fs.mkdirSync(outputDir, {
-        recursive: true,
-      });
-    }
-
-    // Handle DOCX Enhanced format with WordTemplateExporter
-    if (format === 'docx-enhanced') {
+      await exporter.convert(content, tempDocxPath);
+      const converted = await convertDocxToPdf(tempDocxPath, outputFile);
       try {
-        const content = fs.readFileSync(inputFile, 'utf-8');
-        const exporter = new WordTemplateExporter(
-          wordTemplatePath,
-          templateStartPage,
-          null,
-          readSettingsJsonCached()
-        );
-        await exporter.convert(content, outputFile);
-        completedCount++;
-
-        // Update progress
-        mainWindow.webContents.send('batch-progress', {
-          completed: index + 1,
-          total: totalCount,
-          currentFile: path.basename(inputFile),
-          success: true,
-        });
-
-        // Process next file
-        processNextFile(index + 1);
-      } catch {
-        // Update progress with error
-        mainWindow.webContents.send('batch-progress', {
-          completed: index + 1,
-          total: totalCount,
-          currentFile: path.basename(inputFile),
-          success: false,
-        });
-
-        // Process next file even if this one failed
-        processNextFile(index + 1);
+        if (fs.existsSync(tempDocxPath)) fs.unlinkSync(tempDocxPath);
+      } catch (cleanupError) {
+        console.error('Failed to delete temp file:', cleanupError);
       }
-      return;
-    }
-
-    // Handle PDF Enhanced format with Word Template → PDF conversion
-    if (format === 'pdf-enhanced') {
+      if (!converted.success) {
+        return {
+          success: false,
+          error: converted.error || 'PDF conversion failed',
+          outputPath: outputFile,
+        };
+      }
+      return { success: true, outputPath: outputFile };
+    } catch (error) {
       try {
-        const content = fs.readFileSync(inputFile, 'utf-8');
-
-        // Step 1: Create temporary DOCX file using Word template
-        const tempDocxPath = outputFile.replace(/\.pdf$/, '_temp.docx');
-        const exporter = new WordTemplateExporter(
-          wordTemplatePath,
-          templateStartPage,
-          null,
-          readSettingsJsonCached()
-        );
-        await exporter.convert(content, tempDocxPath);
-
-        // Step 2: Convert DOCX to PDF (LibreOffice when available; built-in
-        // Office renderer + Chromium printToPDF fallback otherwise).
-        const converted = await convertDocxToPdf(tempDocxPath, outputFile);
-        try {
-          if (fs.existsSync(tempDocxPath)) fs.unlinkSync(tempDocxPath);
-        } catch (cleanupError) {
-          console.error('Failed to delete temp file:', cleanupError);
-        }
-        if (!converted.success) {
-          mainWindow.webContents.send('batch-progress', {
-            completed: index + 1,
-            total: totalCount,
-            currentFile: path.basename(inputFile),
-            success: false,
-          });
-          processNextFile(index + 1);
-          return;
-        }
-        completedCount++;
-        mainWindow.webContents.send('batch-progress', {
-          completed: index + 1,
-          total: totalCount,
-          currentFile: path.basename(inputFile),
-          success: true,
-        });
-        processNextFile(index + 1);
+        if (fs.existsSync(tempDocxPath)) fs.unlinkSync(tempDocxPath);
       } catch {
-        // Update progress with error
-        mainWindow.webContents.send('batch-progress', {
-          completed: index + 1,
-          total: totalCount,
-          currentFile: path.basename(inputFile),
-          success: false,
-        });
-
-        // Process next file even if this one failed
-        processNextFile(index + 1);
+        /* ignore */
       }
-      return;
+      return { success: false, error: error.message || 'PDF export failed', outputPath: outputFile };
     }
+  }
 
-    // Build pandoc command for other formats
-    let pandocInputFile = inputFile;
-    let batchTempInputDir = null;
-    let batchTempInputFile = null;
-
-    // Pre-process markdown for Word output so that <style> blocks, HTML
-    // comments, and <div> tags do not appear as visible text.
+  // Pandoc-backed formats
+  let pandocInputFile = inputFile;
+  let batchTempInputDir = null;
+  let batchTempInputFile = null;
+  try {
     if (format === 'docx') {
-      try {
-        const content = fs.readFileSync(inputFile, 'utf-8');
-        const cleanedContent = WordTemplateExporter.preprocessMarkdownForWordExport(content);
-        batchTempInputDir = fs.mkdtempSync(path.join(require('os').tmpdir(), 'mc_batch_export_'));
-        batchTempInputFile = path.join(batchTempInputDir, path.basename(inputFile));
-        fs.writeFileSync(batchTempInputFile, cleanedContent, 'utf-8');
-        pandocInputFile = batchTempInputFile;
-      } catch (preprocessError) {
-        console.error(
-          `Batch: Failed to pre-process ${path.basename(inputFile)}:`,
-          preprocessError.message
-        );
-        mainWindow.webContents.send('batch-progress', {
-          completed: index + 1,
-          total: totalCount,
-          currentFile: path.basename(inputFile),
-          success: false,
-        });
-        processNextFile(index + 1);
-        return;
-      }
+      const content = fs.readFileSync(inputFile, 'utf-8');
+      const cleanedContent = WordTemplateExporter.preprocessMarkdownForWordExport(content);
+      batchTempInputDir = fs.mkdtempSync(path.join(os.tmpdir(), 'mc_batch_export_'));
+      batchTempInputFile = path.join(batchTempInputDir, path.basename(inputFile));
+      fs.writeFileSync(batchTempInputFile, cleanedContent, 'utf-8');
+      pandocInputFile = batchTempInputFile;
     }
 
-    // Build the argument array with the shared export options (values are
-    // passed to execFile as single literal argv elements — SEC-1)
     const pandocArgs = PandocArgs.buildPandocArgs({
       inputFile: pandocInputFile,
       outputFile,
       format,
-      options,
+      options: safeOptions,
     });
 
-    // Add PDF-specific options with header/footer support
     if (format === 'pdf') {
       PandocArgs.appendPdfEngineOptions(pandocArgs, {
-        pdfEngine: options.pdfEngine,
-        geometry: options.geometry,
+        pdfEngine: safeOptions.pdfEngine,
+        geometry: safeOptions.geometry,
       });
-
-      // Embed bundled monospace font so ASCII columns align in the PDF.
       const monoHeader = buildMonospaceHeaderFile();
       pandocArgs.push(`--include-in-header=${monoHeader}`);
       pandocArgs.push('--highlight-style=tango');
 
-      // Add header/footer if enabled
       if (headerFooterSettings.enabled) {
         const filename = path.basename(inputFile, path.extname(inputFile));
-        const metadata = {
-          filename,
-          title: filename,
-          author: '',
-        };
+        const metadata = { filename, title: filename, author: '' };
         const headerLeft = processDynamicFields(headerFooterSettings.header.left, metadata);
         const headerCenter = processDynamicFields(headerFooterSettings.header.center, metadata);
         const headerRight = processDynamicFields(headerFooterSettings.header.right, metadata);
         const footerLeft = processDynamicFields(headerFooterSettings.footer.left, metadata);
         const footerCenter = processDynamicFields(headerFooterSettings.footer.center, metadata);
         const footerRight = processDynamicFields(headerFooterSettings.footer.right, metadata);
-
-        // Create LaTeX header
         const latexHeader = `
 \\usepackage{fancyhdr}
 \\pagestyle{fancy}
@@ -5349,112 +5225,389 @@ async function performBatchConversion(
 \\renewcommand{\\headrulewidth}{0.4pt}
 \\renewcommand{\\footrulewidth}{0.4pt}
 `;
-        const headerFile = path.join(require('os').tmpdir(), `header_batch_${Date.now()}.tex`);
+        const headerFile = path.join(os.tmpdir(), `header_batch_${Date.now()}.tex`);
         fs.writeFileSync(headerFile, latexHeader, 'utf-8');
         pandocArgs.push(`--include-in-header=${headerFile}`);
         pandocArgs.push('--variable', 'header-includes=\\\\usepackage{lastpage}');
       }
     }
 
-    // Add PowerPoint footer if enabled
     if (format === 'pptx' && headerFooterSettings.enabled && headerFooterSettings.footer.center) {
       const filename = path.basename(inputFile, path.extname(inputFile));
-      const metadata = {
+      const footerText = processDynamicFields(headerFooterSettings.footer.center, {
         filename,
         title: filename,
         author: '',
-      };
-      const footerText = processDynamicFields(headerFooterSettings.footer.center, metadata);
+      });
       PandocArgs.appendFooterVariable(pandocArgs, footerText);
     }
 
-    // Execute conversion with the argument array
-    runPandocArgs(pandocArgs, async (error, _stdout, stderr) => {
-      // Clean up temporary pre-processed input file and directory
-      if (batchTempInputFile) {
-        try {
-          fs.unlinkSync(batchTempInputFile);
-        } catch {
-          // Ignore cleanup errors
-        }
-      }
-      if (batchTempInputDir) {
-        try {
-          fs.rmdirSync(batchTempInputDir);
-        } catch {
-          // Ignore cleanup errors
-        }
-      }
-
-      if (error) {
-        console.error(
-          `Batch: Failed to convert ${path.basename(inputFile)}:`,
-          error.message,
-          stderr
-        );
-      } else {
-        // Add headers/footers to DOCX if enabled
-        if (format === 'docx' && headerFooterSettings.enabled) {
-          try {
-            const filename = path.basename(inputFile, path.extname(inputFile));
-            const metadata = {
-              filename,
-              title: filename,
-              author: '',
-            };
-            await addHeaderFooterToDocx(outputFile, metadata);
-          } catch (hfError) {
-            console.error('Batch: Error adding headers/footers to DOCX:', hfError);
-          }
-        }
-        const batchThemeId = (options && options.theme) || 'default';
-        if (format === 'docx') {
-          if (isBrandTheme(batchThemeId)) {
-            await applyDocxBrandToOutput(outputFile, inputFile, {
-              includeHeaderFooter: !headerFooterSettings.enabled,
-            });
-          } else {
-            try {
-              const ExportThemes = require('./main/ExportThemes');
-              ExportThemes.applyDocxTheme(outputFile, batchThemeId);
-            } catch (themeErr) {
-              if (typeof console !== 'undefined')
-                console.warn('[batch docx] theme apply failed:', themeErr.message);
-            }
-          }
-          await embedActiveMonospaceInDocx(outputFile);
-        }
-        if (format === 'pptx') {
-          let customFooter;
-          if (headerFooterSettings.enabled && headerFooterSettings.footer.center) {
-            const filename = path.basename(inputFile, path.extname(inputFile));
-            customFooter = processDynamicFields(headerFooterSettings.footer.center, {
-              filename,
-              title: filename,
-              author: '',
-            });
-          }
-          await applyPptxBrandToOutput(outputFile, inputFile, customFooter);
-        }
-        completedCount++;
-      }
-
-      // Update progress (you could send this to renderer for a progress bar)
-      mainWindow.webContents.send('batch-progress', {
-        completed: index + 1,
-        total: totalCount,
-        currentFile: path.basename(inputFile),
-        success: !error,
+    const pandocError = await new Promise((resolve) => {
+      runPandocArgs(pandocArgs, (error, _stdout, stderr) => {
+        resolve(error ? { error, stderr } : null);
       });
-
-      // Process next file
-      processNextFile(index + 1);
     });
+
+    if (pandocError) {
+      const message = pandocError.stderr || pandocError.error.message || 'Pandoc failed';
+      console.error(
+        `Batch: Failed to convert ${path.basename(inputFile)}:`,
+        pandocError.error.message,
+        pandocError.stderr
+      );
+      return { success: false, error: message, outputPath: outputFile };
+    }
+
+    if (format === 'docx' && headerFooterSettings.enabled) {
+      try {
+        const filename = path.basename(inputFile, path.extname(inputFile));
+        await addHeaderFooterToDocx(outputFile, {
+          filename,
+          title: filename,
+          author: '',
+        });
+      } catch (hfError) {
+        console.error('Batch: Error adding headers/footers to DOCX:', hfError);
+      }
+    }
+    const batchThemeId = (safeOptions && safeOptions.theme) || 'default';
+    if (format === 'docx') {
+      if (isBrandTheme(batchThemeId)) {
+        await applyDocxBrandToOutput(outputFile, inputFile, {
+          includeHeaderFooter: !headerFooterSettings.enabled,
+        });
+      } else {
+        try {
+          const ExportThemes = require('./main/ExportThemes');
+          ExportThemes.applyDocxTheme(outputFile, batchThemeId);
+        } catch (themeErr) {
+          if (typeof console !== 'undefined')
+            console.warn('[batch docx] theme apply failed:', themeErr.message);
+        }
+      }
+      await embedActiveMonospaceInDocx(outputFile);
+    }
+    if (format === 'pptx') {
+      let customFooter;
+      if (headerFooterSettings.enabled && headerFooterSettings.footer.center) {
+        const filename = path.basename(inputFile, path.extname(inputFile));
+        customFooter = processDynamicFields(headerFooterSettings.footer.center, {
+          filename,
+          title: filename,
+          author: '',
+        });
+      }
+      await applyPptxBrandToOutput(outputFile, inputFile, customFooter);
+    }
+    return { success: true, outputPath: outputFile };
+  } catch (error) {
+    return { success: false, error: error.message || 'Conversion failed', outputPath: outputFile };
+  } finally {
+    if (batchTempInputFile) {
+      try {
+        fs.unlinkSync(batchTempInputFile);
+      } catch {
+        /* ignore */
+      }
+    }
+    if (batchTempInputDir) {
+      try {
+        fs.rmdirSync(batchTempInputDir);
+      } catch {
+        /* ignore */
+      }
+    }
+  }
+}
+
+async function performBatchConversion(
+  inputFolder,
+  outputFolder,
+  format,
+  options,
+  includeSubfolders = true
+) {
+  if (!fs.existsSync(inputFolder)) {
+    dialog.showErrorBox('Error', 'Input folder does not exist');
+    return;
+  }
+
+  if (!fs.existsSync(outputFolder)) {
+    try {
+      fs.mkdirSync(outputFolder, { recursive: true });
+    } catch (error) {
+      dialog.showErrorBox(
+        'Error',
+        sanitizeErrorMessage(`Failed to create output folder: ${error.message}`)
+      );
+      return;
+    }
+  }
+
+  const markdownFiles = [];
+  function findMarkdownFiles(dir, recurse = true) {
+    const files = fs.readdirSync(dir);
+    for (const file of files) {
+      const fullPath = path.join(dir, file);
+      const stat = fs.statSync(fullPath);
+      if (stat.isDirectory()) {
+        if (recurse) findMarkdownFiles(fullPath, recurse);
+      } else if (file.match(/\.(md|markdown)$/i)) {
+        markdownFiles.push(fullPath);
+      }
+    }
+  }
+  findMarkdownFiles(inputFolder, includeSubfolders);
+  if (markdownFiles.length === 0) {
+    dialog.showErrorBox('No Files Found', 'No markdown files found in the selected folder');
+    return;
+  }
+
+  const needsPandoc = !['docx-enhanced', 'pdf-enhanced'].includes(format);
+  if (needsPandoc) {
+    const hasPandoc = await checkPandocAvailability();
+    if (!hasPandoc) {
+      dialog.showErrorBox(
+        'Pandoc Not Found',
+        'Pandoc is required for batch conversion but was not found.\n\n' +
+          'Please install Pandoc from https://pandoc.org/installing.html or run: npm run download-tools'
+      );
+      return;
+    }
+  }
+
+  let completedCount = 0;
+  const totalCount = markdownFiles.length;
+
+  const processNextFile = async (index) => {
+    if (index >= markdownFiles.length) {
+      const allSucceeded = completedCount === totalCount;
+      const allFailed = completedCount === 0;
+      dialog.showMessageBox(mainWindow, {
+        type: allFailed ? 'error' : 'info',
+        title: allSucceeded ? 'Batch Conversion Complete' : 'Batch Conversion Finished',
+        message: allFailed
+          ? `No files were converted to ${format.toUpperCase()}.`
+          : `Converted ${completedCount} out of ${totalCount} files to ${format.toUpperCase()}.`,
+        buttons: ['OK'],
+      });
+      return;
+    }
+    const inputFile = markdownFiles[index];
+    const result = await convertBatchFile({
+      inputFile,
+      inputFolder,
+      outputFolder,
+      format,
+      options,
+    });
+    if (result.success) completedCount++;
+    mainWindow.webContents.send('batch-progress', {
+      completed: index + 1,
+      total: totalCount,
+      currentFile: path.basename(inputFile),
+      success: result.success,
+    });
+    processNextFile(index + 1);
   };
 
-  // Start processing
   processNextFile(0);
 }
+
+// ============================================
+// Persistent batch jobs (v5 M4.7)
+// ============================================
+let _batchJobManager = null;
+
+function collectBatchJobFiles(inputFolder, outputFolder, format, includeSubfolders) {
+  const entries = [];
+  const outputExtension =
+    format === 'docx-enhanced' ? 'docx' : format === 'pdf-enhanced' ? 'pdf' : format;
+  const walk = (dir) => {
+    if (entries.length >= BatchJobManager.MAX_FILES) return;
+    for (const name of fs.readdirSync(dir)) {
+      if (entries.length >= BatchJobManager.MAX_FILES) return;
+      const fullPath = path.join(dir, name);
+      let stat;
+      try {
+        stat = fs.statSync(fullPath);
+      } catch {
+        continue;
+      }
+      if (stat.isDirectory()) {
+        if (includeSubfolders) walk(fullPath);
+      } else if (/\.(md|markdown)$/i.test(name)) {
+        const relativePath = path.relative(inputFolder, fullPath);
+        entries.push({
+          inputPath: fullPath,
+          outputPath: path.join(
+            outputFolder,
+            relativePath.replace(/\.(md|markdown)$/i, `.${outputExtension}`)
+          ),
+        });
+      }
+    }
+  };
+  walk(inputFolder);
+  return entries;
+}
+
+function getBatchJobManager() {
+  if (_batchJobManager) return _batchJobManager;
+  _batchJobManager = BatchJobManager.createBatchJobManager({
+    store,
+    runner: async (job, file, { signal } = {}) => {
+      if (signal && (signal.cancelled || signal.aborted)) {
+        const error = new Error('Cancelled');
+        error.code = 'cancelled';
+        throw error;
+      }
+      const jobOptions = job && job.options && typeof job.options === 'object' ? job.options : {};
+      const result = await convertBatchFile({
+        inputFile: file.inputPath,
+        inputFolder: jobOptions.inputFolder || path.dirname(file.inputPath),
+        outputFolder: job.outputDir,
+        format: job.operation,
+        options: { ...jobOptions, ...(file.options || {}) },
+        signal,
+      });
+      if (signal && (signal.cancelled || signal.aborted)) {
+        const error = new Error('Cancelled');
+        error.code = 'cancelled';
+        throw error;
+      }
+      if (!result.success) throw new Error(result.error || 'Conversion failed');
+      return { success: true, outputPath: result.outputPath };
+    },
+  });
+  return _batchJobManager;
+}
+
+ipcMain.handle('batch-jobs:list', async (event) => {
+  if (!isMainWindowSender(event)) return [];
+  return getBatchJobManager().listJobs();
+});
+
+ipcMain.handle('batch-jobs:create', async (event, payload = {}) => {
+  if (!isMainWindowSender(event)) return { success: false, error: 'Unauthorized sender' };
+  try {
+    const inputFolder = typeof payload.inputFolder === 'string' ? payload.inputFolder.trim() : '';
+    const outputFolder =
+      typeof payload.outputFolder === 'string' ? payload.outputFolder.trim() : '';
+    const format =
+      typeof payload.format === 'string' && payload.format.trim()
+        ? payload.format.trim()
+        : typeof payload.operation === 'string' && payload.operation.trim()
+          ? payload.operation.trim()
+          : '';
+    if (!format) throw new Error('Choose an output format.');
+    if (!inputFolder) throw new Error('Choose an input folder.');
+    if (!outputFolder) throw new Error('Choose an output folder.');
+    const inputValidation = validatePath(inputFolder);
+    if (!inputValidation.valid || !isPathAccessible(inputValidation.resolved)) {
+      throw new Error(inputValidation.error || 'Invalid input folder.');
+    }
+    if (!fs.statSync(inputValidation.resolved).isDirectory()) {
+      throw new Error('Input path is not a folder.');
+    }
+    const outputValidation = resolveWritablePath(outputFolder);
+    if (!outputValidation.valid) throw new Error(outputValidation.error || 'Invalid output folder.');
+    const includeSubfolders = payload.includeSubfolders !== false;
+    const files = collectBatchJobFiles(
+      inputValidation.realPath || inputValidation.resolved,
+      outputValidation.resolved,
+      format,
+      includeSubfolders
+    );
+    if (files.length === 0) throw new Error('No markdown files found in the selected folder.');
+    const options =
+      payload.options && typeof payload.options === 'object' && !Array.isArray(payload.options)
+        ? { ...payload.options, inputFolder: inputValidation.realPath || inputValidation.resolved }
+        : { inputFolder: inputValidation.realPath || inputValidation.resolved };
+    const concurrency =
+      Number.isInteger(payload.concurrency) && payload.concurrency >= 1 && payload.concurrency <= 4
+        ? payload.concurrency
+        : 2;
+    const job = await getBatchJobManager().createJob({
+      recipeId: typeof payload.recipeId === 'string' ? payload.recipeId : '',
+      recipeName:
+        typeof payload.recipeName === 'string' && payload.recipeName.trim()
+          ? payload.recipeName.trim()
+          : 'Batch Job',
+      operation: format,
+      options,
+      outputDir: outputValidation.resolved,
+      files,
+      concurrency,
+    });
+    return { success: true, job };
+  } catch (error) {
+    return { success: false, error: error && error.message ? error.message : 'Could not create job' };
+  }
+});
+
+ipcMain.handle('batch-jobs:start', async (event, { id } = {}) => {
+  if (!isMainWindowSender(event)) return { success: false, error: 'Unauthorized sender' };
+  try {
+    const job = await getBatchJobManager().startJob(id);
+    return { success: true, job };
+  } catch (error) {
+    return { success: false, error: error && error.message ? error.message : 'Could not start job' };
+  }
+});
+
+ipcMain.handle('batch-jobs:cancel', async (event, { id } = {}) => {
+  if (!isMainWindowSender(event)) return { success: false, error: 'Unauthorized sender' };
+  try {
+    const job = await getBatchJobManager().cancelJob(id);
+    return { success: true, job };
+  } catch (error) {
+    return { success: false, error: error && error.message ? error.message : 'Could not cancel job' };
+  }
+});
+
+ipcMain.handle('batch-jobs:retry', async (event, { id } = {}) => {
+  if (!isMainWindowSender(event)) return { success: false, error: 'Unauthorized sender' };
+  try {
+    await getBatchJobManager().retryFailed(id);
+    const job = await getBatchJobManager().startJob(id);
+    return { success: true, job };
+  } catch (error) {
+    return { success: false, error: error && error.message ? error.message : 'Could not retry job' };
+  }
+});
+
+ipcMain.handle('batch-jobs:remove', async (event, { id } = {}) => {
+  if (!isMainWindowSender(event)) return { success: false, error: 'Unauthorized sender' };
+  try {
+    const removed = await getBatchJobManager().removeJob(id);
+    return { success: removed };
+  } catch (error) {
+    return { success: false, error: error && error.message ? error.message : 'Could not remove job' };
+  }
+});
+
+ipcMain.handle('batch-jobs:clear', async (event) => {
+  if (!isMainWindowSender(event)) return { success: false, error: 'Unauthorized sender' };
+  try {
+    const removed = await getBatchJobManager().clearFinished();
+    return { success: true, removed };
+  } catch (error) {
+    return { success: false, error: error && error.message ? error.message : 'Could not clear jobs' };
+  }
+});
+
+ipcMain.handle('batch-jobs:pick-folder', async (event, { title } = {}) => {
+  if (!isMainWindowSender(event)) return { canceled: true, error: 'Unauthorized sender' };
+  const result = await dialog.showOpenDialog(mainWindow, {
+    title: typeof title === 'string' && title ? title : 'Choose Folder',
+    properties: ['openDirectory', 'createDirectory'],
+  });
+  if (result.canceled || !result.filePaths || result.filePaths.length === 0) {
+    return { canceled: true };
+  }
+  return { canceled: false, path: result.filePaths[0] };
+});
 
 // Handle command line interface for file conversion
 function handleCLIConversion(args) {
@@ -5491,8 +5644,9 @@ function showConversionDialog(filePath) {
   const hiddenWindow = new BrowserWindow({
     show: false,
     webPreferences: {
-      nodeIntegration: true,
-      contextIsolation: false,
+      nodeIntegration: false,
+      contextIsolation: true,
+      sandbox: true,
     },
   });
   hardenWindowNavigation(hiddenWindow);
@@ -5784,15 +5938,17 @@ app.whenReady().then(() => {
   const startIndex = app.isPackaged ? 1 : 2;
   const fileArgs = process.argv.slice(startIndex);
   for (const arg of fileArgs) {
-    if (arg.endsWith('.md') || arg.endsWith('.markdown')) {
+    if (/\.(md|markdown|pdf)$/i.test(arg)) {
       // Try to resolve the path (might be relative)
       const resolvedPath = path.isAbsolute(arg) ? arg : path.resolve(process.cwd(), arg);
       if (fs.existsSync(resolvedPath)) {
         // Store the file to open after window is ready
-
-        app.pendingFile = resolvedPath;
+        if (/\.pdf$/i.test(resolvedPath)) {
+          app.pendingPdf = resolvedPath;
+        } else {
+          app.pendingFile = resolvedPath;
+        }
         break;
-      } else {
       }
     }
   }
@@ -6008,6 +6164,15 @@ function openFileFromPath(filePath) {
     const stats = fs.statSync(filePath);
     if (stats.size > MAX_FILE_SIZE) {
       dialog.showErrorBox('File Too Large', `File exceeds the ${MAX_FILE_SIZE_MB}MB size limit.`);
+      return;
+    }
+    if (/\.pdf$/i.test(filePath)) {
+      currentFile = filePath;
+      if (mainWindow && mainWindow.webContents && rendererReady) {
+        mainWindow.webContents.send('open-pdf-file', filePath);
+      } else {
+        app.pendingPdf = filePath;
+      }
       return;
     }
     currentFile = filePath;
@@ -6525,6 +6690,119 @@ ipcMain.handle('office:to-markdown', async (event, { inputPath } = {}) => {
       error: error && error.message ? error.message : 'Could not convert the Office file',
     };
   }
+});
+
+// ============================================
+// AI Assistant streaming chat (v5 M3.5)
+// ============================================
+const aiChatStreams = new Map(); // requestId -> { abort, sender }
+
+ipcMain.handle('ai-assistant:stream-start', async (event, { requestId, request } = {}) => {
+  if (!isMainWindowSender(event)) return { ok: false, error: 'Unauthorized sender', code: 'unauthorized' };
+  if (typeof requestId !== 'string' || !requestId || requestId.length > 120) {
+    return { ok: false, error: 'Invalid stream request id.', code: 'invalid_request' };
+  }
+  if (!request || typeof request !== 'object' || !Array.isArray(request.messages) || request.messages.length === 0) {
+    return { ok: false, error: 'No messages provided.', code: 'no_messages' };
+  }
+  const totalChars =
+    (typeof request.system === 'string' ? request.system.length : 0) +
+    request.messages.reduce((n, m) => n + (m && typeof m.content === 'string' ? m.content.length : 0), 0);
+  if (totalChars > AiProviders.MAX_PROMPT_CHARS) {
+    return { ok: false, error: 'Prompt is too large (over 200KB). Try a smaller selection.', code: 'prompt_too_large' };
+  }
+  if (aiChatStreams.has(requestId)) {
+    return { ok: false, error: 'A stream with this id is already active.', code: 'duplicate_request' };
+  }
+  const settings = getAiAssistantSettings();
+  if (settings.provider === 'local-gguf') {
+    try {
+      await prepareLocalLlama(settings);
+    } catch (error) {
+      return {
+        ok: false,
+        error: error && error.message ? error.message : 'Local model is not configured.',
+        code: (error && error.code) || 'local_failed',
+      };
+    }
+  } else {
+    try {
+      AiProviders.resolveSettings(settings);
+    } catch (error) {
+      return {
+        ok: false,
+        error: error && error.message ? error.message : 'AI provider is not configured.',
+        code: (error && error.code) || 'not_configured',
+      };
+    }
+  }
+
+  const sender = event.sender;
+  const ac = new AbortController();
+  aiChatStreams.set(requestId, { abort: () => ac.abort(), sender });
+
+  (async () => {
+    let accumulated = '';
+    try {
+      if (settings.provider === 'local-gguf') {
+        const result = await localLlamaManager.generate({
+          system: request.system,
+          messages: request.messages,
+          signal: ac.signal,
+          temperature: settings.temperature,
+          onToken: (chunk) => {
+            if (typeof chunk === 'string' && chunk && !ac.signal.aborted) {
+              accumulated += chunk;
+              sender.send('ai-assistant:stream-chunk', { requestId, chunk });
+            }
+          },
+        });
+        sender.send('ai-assistant:stream-done', {
+          requestId,
+          content: result && typeof result.content === 'string' ? result.content : accumulated,
+          aborted: Boolean((result && result.aborted) || ac.signal.aborted),
+        });
+      } else {
+        const fullRequest = { ...settings, system: request.system, messages: request.messages };
+        for await (const chunk of completeStream(fullRequest, { signal: ac.signal })) {
+          if (ac.signal.aborted) break;
+          accumulated += chunk;
+          sender.send('ai-assistant:stream-chunk', { requestId, chunk });
+        }
+        sender.send('ai-assistant:stream-done', {
+          requestId,
+          content: accumulated,
+          aborted: ac.signal.aborted,
+        });
+      }
+    } catch (error) {
+      if (ac.signal.aborted || (error && error.name === 'AbortError')) {
+        sender.send('ai-assistant:stream-done', {
+          requestId,
+          content: accumulated,
+          aborted: true,
+        });
+      } else {
+        sender.send('ai-assistant:stream-error', {
+          requestId,
+          code: (error && error.code) || 'failed',
+          message: error && error.message ? error.message : 'AI request failed.',
+        });
+      }
+    } finally {
+      aiChatStreams.delete(requestId);
+    }
+  })();
+
+  return { ok: true };
+});
+
+ipcMain.handle('ai-assistant:stream-cancel', async (event, { requestId } = {}) => {
+  if (!isMainWindowSender(event)) return { ok: false, error: 'Unauthorized sender' };
+  if (typeof requestId !== 'string' || !requestId) return { ok: false, error: 'Invalid request id' };
+  const entry = aiChatStreams.get(requestId);
+  if (entry) entry.abort();
+  return { ok: true };
 });
 
 // ============================================
@@ -8153,6 +8431,105 @@ ipcMain.handle('read-file', async (event, filePath) => {
   }
   return fs.readFileSync(target, 'utf-8');
 });
+
+// ---------------------------------------------------------------------------
+// Sandboxed main-window bridge helpers (validated sync/read access)
+// ---------------------------------------------------------------------------
+function safePathCheck(rawPath) {
+  if (typeof rawPath !== 'string' || !rawPath || rawPath.includes('\0')) {
+    return { ok: false };
+  }
+  let resolved;
+  try {
+    resolved = path.resolve(rawPath);
+  } catch {
+    return { ok: false };
+  }
+  if (!isPathAccessible(resolved)) return { ok: false };
+  try {
+    if (!fs.existsSync(resolved)) return { ok: false, missing: true };
+    const real = PathGuards.canonicalPath(resolved, fs) || resolved;
+    if (!isPathAccessible(real)) return { ok: false };
+    return { ok: true, resolved, real };
+  } catch {
+    return { ok: false };
+  }
+}
+
+function safeFileExists(rawPath) {
+  const check = safePathCheck(rawPath);
+  return check.ok === true;
+}
+
+function safeReadTextFile(rawPath) {
+  const check = safePathCheck(rawPath);
+  if (!check.ok) return null;
+  try {
+    const stats = fs.statSync(check.real || check.resolved);
+    if (!stats.isFile() || stats.size > MAX_FILE_SIZE) return null;
+    return fs.readFileSync(check.real || check.resolved, 'utf-8');
+  } catch {
+    return null;
+  }
+}
+
+function safeReadBinaryFile(rawPath) {
+  const check = safePathCheck(rawPath);
+  if (!check.ok) return null;
+  try {
+    const stats = fs.statSync(check.real || check.resolved);
+    if (!stats.isFile() || stats.size > MAX_FILE_SIZE) return null;
+    return new Uint8Array(fs.readFileSync(check.real || check.resolved));
+  } catch {
+    return null;
+  }
+}
+
+ipcMain.on('file:exists-sync', (event, filePath) => {
+  event.returnValue = isMainWindowSender(event) ? safeFileExists(filePath) : false;
+});
+
+ipcMain.on('file:read-text-sync', (event, filePath) => {
+  event.returnValue = isMainWindowSender(event) ? safeReadTextFile(filePath) : null;
+});
+
+ipcMain.on('read-file-binary-sync', (event, filePath) => {
+  event.returnValue = isMainWindowSender(event) ? safeReadBinaryFile(filePath) : null;
+});
+
+ipcMain.handle('read-file-binary', async (event, filePath) => {
+  if (!isMainWindowSender(event)) throw new Error('Unauthorized sender');
+  const bytes = safeReadBinaryFile(filePath);
+  if (!bytes) throw new Error('Could not read file');
+  return bytes;
+});
+
+ipcMain.on('print:font-data-uri', (event, familyKey) => {
+  if (!isMainWindowSender(event)) {
+    event.returnValue = '';
+    return;
+  }
+  const family = familyKey === 'fira-code' ? 'FiraCode' : 'JetBrainsMono';
+  const filename = `${family}-Regular.woff2`;
+  try {
+    const fontPath = path.join(__dirname, '..', 'assets', 'fonts', filename);
+    if (!fs.existsSync(fontPath)) {
+      event.returnValue = '';
+      return;
+    }
+    const data = fs.readFileSync(fontPath).toString('base64');
+    event.returnValue = `data:font/woff2;base64,${data}`;
+  } catch {
+    event.returnValue = '';
+  }
+});
+
+ipcMain.on('clipboard:write', (event, text) => {
+  if (!isMainWindowSender(event)) return;
+  if (typeof text !== 'string' || text.length > 2 * 1024 * 1024) return;
+  const { clipboard } = require('electron');
+  clipboard.writeText(text);
+});
 ipcMain.handle('get-user-data-path', () => app.getPath('userData'));
 
 /** True when `filePath` stays inside the app's userData directory, symlinks included. */
@@ -8365,6 +8742,11 @@ ipcMain.on('open-file-path', (event, payload) => {
     const stat = fs.statSync(validation.resolved);
     if (stat.size > MAX_FILE_SIZE) return;
     currentFile = validation.resolved;
+    if (/\.pdf$/i.test(validation.resolved)) {
+      // PDFs are opened in the rendered PDF viewer tab, never read as UTF-8.
+      mainWindow.webContents.send('open-pdf-file', validation.realPath || validation.resolved);
+      return;
+    }
     const content = fs.readFileSync(validation.resolved, 'utf-8');
     mainWindow.webContents.send('file-opened', {
       path: validation.resolved,

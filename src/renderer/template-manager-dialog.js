@@ -18,8 +18,32 @@ const PREVIEW_LENGTH = 160;
 const MAX_NAME_LENGTH = 120;
 const MAX_DESCRIPTION_LENGTH = 500;
 const MAX_CATEGORY_LENGTH = 60;
+const MAX_LANGUAGE_LENGTH = 40;
 const MAX_CONTENT_LENGTH = 500000;
 const DEFAULT_CATEGORY = 'Custom';
+const DEFAULT_SNIPPET_CATEGORY = 'General';
+const DEFAULT_SNIPPET_LANGUAGE = 'text';
+const SNIPPET_LANGUAGES = [
+  'text',
+  'markdown',
+  'javascript',
+  'typescript',
+  'python',
+  'bash',
+  'shell',
+  'json',
+  'yaml',
+  'html',
+  'css',
+  'sql',
+  'xml',
+  'java',
+  'csharp',
+  'go',
+  'rust',
+  'ruby',
+  'php',
+];
 
 const DEFAULT_LOAD_ERROR = 'Could not load templates.';
 const DEFAULT_SAVE_ERROR = 'Could not save template.';
@@ -27,6 +51,10 @@ const DEFAULT_DELETE_ERROR = 'Could not delete template.';
 const DEFAULT_IMPORT_ERROR = 'Could not import templates.';
 const DEFAULT_EXPORT_ERROR = 'Could not export templates.';
 const DEFAULT_USE_ERROR = 'Could not use template.';
+const DEFAULT_SNIPPET_LOAD_ERROR = 'Could not load snippets.';
+const DEFAULT_SNIPPET_SAVE_ERROR = 'Could not save snippet.';
+const DEFAULT_SNIPPET_DELETE_ERROR = 'Could not delete snippet.';
+const DEFAULT_SNIPPET_USE_ERROR = 'Could not use snippet.';
 
 let modalEl = null;
 let modalManager = null;
@@ -48,7 +76,21 @@ const state = {
   deleteConfirmId: null,
   deleteTimer: null,
   changed: false,
+  tab: 'templates',
+  snippets: [],
+  snippetsLoaded: false,
+  snippetLoading: false,
+  snippetLoadError: null,
+  snippetSearch: '',
+  snippetCategory: 'All',
+  snippetEditing: null,
+  snippetDeleteConfirmId: null,
+  snippetDeleteTimer: null,
+  snippetBusy: false,
+  snippetSaving: false,
 };
+
+let snippetIdCounter = 0;
 
 function getModalManager() {
   if (typeof window !== 'undefined' && window.ModalManager) return window.ModalManager;
@@ -82,6 +124,9 @@ function normalizeDeps(deps = {}) {
     copyText: typeof safe.copyText === 'function' ? safe.copyText : null,
     invoke: typeof safe.invoke === 'function' ? safe.invoke : fallbackInvoke,
     notify: typeof safe.notify === 'function' ? safe.notify : null,
+    listSnippets: typeof safe.listSnippets === 'function' ? safe.listSnippets : null,
+    saveSnippet: typeof safe.saveSnippet === 'function' ? safe.saveSnippet : null,
+    deleteSnippet: typeof safe.deleteSnippet === 'function' ? safe.deleteSnippet : null,
   };
 }
 
@@ -241,6 +286,78 @@ function clearFormError() {
   showFormError('', null);
 }
 
+function showSnippetStatus(message, type = 'info') {
+  if (!els || !els.snippetStatus) return;
+  els.snippetStatus.textContent = message;
+  els.snippetStatus.classList.remove(
+    'hidden',
+    'snippet-manager-status--info',
+    'snippet-manager-status--success',
+    'snippet-manager-status--error'
+  );
+  els.snippetStatus.classList.add(`snippet-manager-status--${type}`);
+}
+
+function clearSnippetStatus() {
+  if (!els || !els.snippetStatus) return;
+  els.snippetStatus.textContent = '';
+  els.snippetStatus.classList.remove(
+    'snippet-manager-status--info',
+    'snippet-manager-status--success',
+    'snippet-manager-status--error'
+  );
+  els.snippetStatus.classList.add('hidden');
+}
+
+function reportSnippetError(message, type = 'error') {
+  showSnippetStatus(message, type);
+  notify(message, type);
+}
+
+function markSnippetInvalidField(field) {
+  if (!els) return;
+  const entries = [
+    ['name', els.snippetName],
+    ['language', els.snippetLanguage],
+    ['category', els.snippetCategory],
+    ['description', els.snippetDescription],
+    ['code', els.snippetCode],
+  ];
+  for (const [key, input] of entries) {
+    if (!input) continue;
+    if (key === field) input.setAttribute('aria-invalid', 'true');
+    else input.removeAttribute('aria-invalid');
+  }
+}
+
+function showSnippetFormError(message, field = null) {
+  if (!els || !els.snippetFormError) return;
+  els.snippetFormError.textContent = message || '';
+  els.snippetFormError.classList.toggle('hidden', !message);
+  markSnippetInvalidField(field);
+}
+
+function clearSnippetFormError() {
+  showSnippetFormError('', null);
+}
+
+function clearSnippetDeleteTimer() {
+  if (state.snippetDeleteTimer !== null) {
+    clearTimeout(state.snippetDeleteTimer);
+    state.snippetDeleteTimer = null;
+  }
+}
+
+function armSnippetDeleteTimer() {
+  clearSnippetDeleteTimer();
+  state.snippetDeleteTimer = setTimeout(() => {
+    state.snippetDeleteTimer = null;
+    if (!state.open || !state.snippetDeleteConfirmId) return;
+    state.snippetDeleteConfirmId = null;
+    renderSnippets();
+  }, DELETE_CONFIRM_MS);
+}
+
 function clearDeleteTimer() {
   if (state.deleteTimer !== null) {
     clearTimeout(state.deleteTimer);
@@ -275,6 +392,72 @@ function normalizeTemplate(raw, index) {
 function normalizeTemplates(raw) {
   if (!Array.isArray(raw)) return [];
   return raw.map(normalizeTemplate).filter(Boolean);
+}
+
+function normalizeSnippet(raw, index) {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+  const id = toStr(raw.id) || `snippet-${index + 1}`;
+  const name = toStr(raw.name) || id;
+  const rawCode = raw.code !== undefined && raw.code !== null ? raw.code : raw.content;
+  const code = toStr(rawCode);
+  const extra = {};
+  for (const key of Object.keys(raw)) {
+    if (
+      key === 'id' ||
+      key === 'name' ||
+      key === 'language' ||
+      key === 'category' ||
+      key === 'description' ||
+      key === 'code' ||
+      key === 'content'
+    ) {
+      continue;
+    }
+    extra[key] = raw[key];
+  }
+  return {
+    ...extra,
+    id,
+    name,
+    language: toStr(raw.language).trim() || DEFAULT_SNIPPET_LANGUAGE,
+    category: toStr(raw.category).trim() || DEFAULT_SNIPPET_CATEGORY,
+    description: toStr(raw.description),
+    code,
+    content: code,
+  };
+}
+
+function normalizeSnippets(raw) {
+  if (!Array.isArray(raw)) return [];
+  return raw.map(normalizeSnippet).filter(Boolean);
+}
+
+function generateSnippetId() {
+  const stamp = Date.now().toString(36);
+  let id;
+  do {
+    snippetIdCounter += 1;
+    const salt = Math.random().toString(36).slice(2, 8);
+    id = `snippet-${stamp}-${snippetIdCounter}-${salt}`;
+  } while (state.snippets.some((snippet) => snippet.id === id));
+  return id;
+}
+
+function filterSnippets(snippets, query, category) {
+  const q = String(query || '')
+    .trim()
+    .toLowerCase();
+  return snippets.filter((snippet) => {
+    if (category !== 'All' && snippet.category !== category) return false;
+    if (!q) return true;
+    return (
+      snippet.name.toLowerCase().includes(q) ||
+      snippet.language.toLowerCase().includes(q) ||
+      snippet.category.toLowerCase().includes(q) ||
+      snippet.description.toLowerCase().includes(q) ||
+      snippet.code.toLowerCase().includes(q)
+    );
+  });
 }
 
 function previewContent(content) {
@@ -320,41 +503,89 @@ function buildDialogDom() {
       </div>
       <div class="modal-body">
         <div class="template-manager-status hidden" id="template-manager-status" data-role="status" role="status" aria-live="polite"></div>
-        <ul class="template-manager-errors hidden" id="template-manager-import-errors" data-role="import-errors" aria-label="Import errors"></ul>
-        <p class="template-manager-summary" id="template-manager-summary" data-role="summary"></p>
-        <div class="template-manager-controls">
-          <input type="search" id="template-manager-search" data-role="search" placeholder="Search templates…" aria-label="Search templates" />
-          <select id="template-manager-category" data-role="category" aria-label="Filter by category"></select>
-          <button type="button" id="template-manager-new" class="btn btn-primary" data-role="new">New Template</button>
-          <button type="button" id="template-manager-import" class="btn btn-secondary" data-role="import">Import JSON…</button>
-          <button type="button" id="template-manager-export" class="btn btn-secondary" data-role="export">Export Custom JSON…</button>
+        <div class="template-manager-tabs" id="template-manager-tabs" role="tablist" aria-label="Template manager sections">
+          <button type="button" class="template-manager-tab" id="template-manager-tab-templates" data-role="tab-templates" role="tab" aria-selected="true" aria-controls="template-manager-panel-templates">Templates</button>
+          <button type="button" class="template-manager-tab" id="template-manager-tab-snippets" data-role="tab-snippets" role="tab" aria-selected="false" aria-controls="template-manager-panel-snippets" tabindex="-1">Snippets</button>
         </div>
-        <div class="template-manager-form hidden" id="template-manager-form" data-role="form">
-          <h4 class="template-manager-form-heading" id="template-manager-form-heading"></h4>
-          <div class="template-manager-form-error hidden" id="template-manager-form-error" data-role="form-error" role="alert"></div>
-          <div class="template-manager-field">
-            <label for="template-manager-form-name">Name</label>
-            <input type="text" id="template-manager-form-name" maxlength="120" />
+        <div class="template-manager-panel" id="template-manager-panel-templates" data-role="panel-templates" role="tabpanel" aria-labelledby="template-manager-tab-templates">
+          <ul class="template-manager-errors hidden" id="template-manager-import-errors" data-role="import-errors" aria-label="Import errors"></ul>
+          <p class="template-manager-summary" id="template-manager-summary" data-role="summary"></p>
+          <div class="template-manager-controls">
+            <input type="search" id="template-manager-search" data-role="search" placeholder="Search templates…" aria-label="Search templates" />
+            <select id="template-manager-category" data-role="category" aria-label="Filter by category"></select>
+            <button type="button" id="template-manager-new" class="btn btn-primary" data-role="new">New Template</button>
+            <button type="button" id="template-manager-import" class="btn btn-secondary" data-role="import">Import JSON…</button>
+            <button type="button" id="template-manager-export" class="btn btn-secondary" data-role="export">Export Custom JSON…</button>
           </div>
-          <div class="template-manager-field">
-            <label for="template-manager-form-description">Description</label>
-            <input type="text" id="template-manager-form-description" maxlength="500" placeholder="Optional summary" />
+          <div class="template-manager-form hidden" id="template-manager-form" data-role="form">
+            <h4 class="template-manager-form-heading" id="template-manager-form-heading"></h4>
+            <div class="template-manager-form-error hidden" id="template-manager-form-error" data-role="form-error" role="alert"></div>
+            <div class="template-manager-field">
+              <label for="template-manager-form-name">Name</label>
+              <input type="text" id="template-manager-form-name" maxlength="120" />
+            </div>
+            <div class="template-manager-field">
+              <label for="template-manager-form-description">Description</label>
+              <input type="text" id="template-manager-form-description" maxlength="500" placeholder="Optional summary" />
+            </div>
+            <div class="template-manager-field">
+              <label for="template-manager-form-category">Category</label>
+              <input type="text" id="template-manager-form-category" maxlength="60" list="template-manager-category-options" placeholder="e.g. Writing" />
+              <datalist id="template-manager-category-options"></datalist>
+            </div>
+            <div class="template-manager-field">
+              <label for="template-manager-form-content">Content (Markdown)</label>
+              <textarea id="template-manager-form-content" class="template-manager-form-content" rows="12" spellcheck="false"></textarea>
+            </div>
+            <div class="template-manager-form-actions">
+              <button type="button" class="btn btn-secondary" id="template-manager-form-cancel" data-role="cancel-edit">Cancel</button>
+              <button type="button" class="btn btn-primary" id="template-manager-form-save" data-role="save">Save Template</button>
+            </div>
           </div>
-          <div class="template-manager-field">
-            <label for="template-manager-form-category">Category</label>
-            <input type="text" id="template-manager-form-category" maxlength="60" list="template-manager-category-options" placeholder="e.g. Writing" />
-            <datalist id="template-manager-category-options"></datalist>
-          </div>
-          <div class="template-manager-field">
-            <label for="template-manager-form-content">Content (Markdown)</label>
-            <textarea id="template-manager-form-content" class="template-manager-form-content" rows="12" spellcheck="false"></textarea>
-          </div>
-          <div class="template-manager-form-actions">
-            <button type="button" class="btn btn-secondary" id="template-manager-form-cancel" data-role="cancel-edit">Cancel</button>
-            <button type="button" class="btn btn-primary" id="template-manager-form-save" data-role="save">Save Template</button>
-          </div>
+          <div class="template-manager-list" id="template-manager-list" data-role="list"></div>
         </div>
-        <div class="template-manager-list" id="template-manager-list" data-role="list"></div>
+        <div class="template-manager-panel hidden" id="template-manager-panel-snippets" data-role="panel-snippets" role="tabpanel" aria-labelledby="template-manager-tab-snippets">
+          <div class="snippet-manager-status hidden" id="template-manager-snippet-status" data-role="snippets-status" role="status" aria-live="polite"></div>
+          <p class="snippet-manager-summary" id="template-manager-snippet-summary" data-role="snippet-summary"></p>
+          <div class="snippet-manager-controls">
+            <input type="search" id="template-manager-snippet-search" data-role="snippets-search" placeholder="Search snippets…" aria-label="Search snippets" />
+            <select id="template-manager-snippet-category-filter" data-role="snippet-category-filter" aria-label="Filter snippets by category"></select>
+            <button type="button" id="template-manager-snippet-new" class="btn btn-primary" data-role="snippet-new">New Snippet</button>
+          </div>
+          <div class="snippet-manager-form hidden" id="template-manager-snippet-form" data-role="snippet-form">
+            <h4 class="snippet-manager-form-heading" id="template-manager-snippet-form-heading"></h4>
+            <div class="snippet-manager-form-error hidden" id="template-manager-snippet-form-error" data-role="snippet-form-error" role="alert"></div>
+            <div class="snippet-manager-field">
+              <label for="template-manager-snippet-name">Name</label>
+              <input type="text" id="template-manager-snippet-name" data-role="snippet-name" maxlength="120" />
+            </div>
+            <div class="snippet-manager-field-row">
+              <div class="snippet-manager-field">
+                <label for="template-manager-snippet-language">Language</label>
+                <input type="text" id="template-manager-snippet-language" data-role="snippet-language" maxlength="40" list="template-manager-snippet-language-options" placeholder="text" />
+              </div>
+              <div class="snippet-manager-field">
+                <label for="template-manager-snippet-category">Category</label>
+                <input type="text" id="template-manager-snippet-category" data-role="snippet-category" maxlength="60" list="template-manager-snippet-category-options" placeholder="General" />
+              </div>
+            </div>
+            <div class="snippet-manager-field">
+              <label for="template-manager-snippet-description">Description</label>
+              <input type="text" id="template-manager-snippet-description" data-role="snippet-description" maxlength="500" placeholder="Optional summary" />
+            </div>
+            <div class="snippet-manager-field">
+              <label for="template-manager-snippet-code">Code</label>
+              <textarea id="template-manager-snippet-code" data-role="snippet-code" class="snippet-manager-form-code" rows="10" spellcheck="false"></textarea>
+            </div>
+            <div class="snippet-manager-form-actions">
+              <button type="button" class="btn btn-secondary" id="template-manager-snippet-form-cancel" data-role="snippet-form-cancel">Cancel</button>
+              <button type="button" class="btn btn-primary" id="template-manager-snippet-form-save" data-role="snippet-form-save">Save Snippet</button>
+            </div>
+          </div>
+          <div class="snippet-manager-list" id="template-manager-snippet-list" data-role="snippet-list"></div>
+          <datalist id="template-manager-snippet-language-options"></datalist>
+          <datalist id="template-manager-snippet-category-options"></datalist>
+        </div>
       </div>
       <div class="modal-footer">
         <button type="button" id="template-manager-close-footer" class="btn btn-secondary" data-close>Close</button>
@@ -383,8 +614,44 @@ function buildDialogDom() {
     formSave: modalEl.querySelector('#template-manager-form-save'),
     formCancel: modalEl.querySelector('#template-manager-form-cancel'),
     list: modalEl.querySelector('#template-manager-list'),
+    tablist: modalEl.querySelector('#template-manager-tabs'),
+    tabTemplates: modalEl.querySelector('#template-manager-tab-templates'),
+    tabSnippets: modalEl.querySelector('#template-manager-tab-snippets'),
+    panelTemplates: modalEl.querySelector('#template-manager-panel-templates'),
+    panelSnippets: modalEl.querySelector('#template-manager-panel-snippets'),
+    snippetStatus: modalEl.querySelector('#template-manager-snippet-status'),
+    snippetSummary: modalEl.querySelector('#template-manager-snippet-summary'),
+    snippetSearch: modalEl.querySelector('#template-manager-snippet-search'),
+    snippetCategoryFilter: modalEl.querySelector('#template-manager-snippet-category-filter'),
+    snippetNew: modalEl.querySelector('#template-manager-snippet-new'),
+    snippetForm: modalEl.querySelector('#template-manager-snippet-form'),
+    snippetFormHeading: modalEl.querySelector('#template-manager-snippet-form-heading'),
+    snippetFormError: modalEl.querySelector('#template-manager-snippet-form-error'),
+    snippetName: modalEl.querySelector('#template-manager-snippet-name'),
+    snippetLanguage: modalEl.querySelector('#template-manager-snippet-language'),
+    snippetCategory: modalEl.querySelector('#template-manager-snippet-category'),
+    snippetDescription: modalEl.querySelector('#template-manager-snippet-description'),
+    snippetCode: modalEl.querySelector('#template-manager-snippet-code'),
+    snippetFormSave: modalEl.querySelector('#template-manager-snippet-form-save'),
+    snippetFormCancel: modalEl.querySelector('#template-manager-snippet-form-cancel'),
+    snippetList: modalEl.querySelector('#template-manager-snippet-list'),
+    snippetLanguageOptions: modalEl.querySelector('#template-manager-snippet-language-options'),
+    snippetCategoryOptions: modalEl.querySelector('#template-manager-snippet-category-options'),
   };
   els.formFields = [els.formName, els.formDescription, els.formCategory, els.formContent];
+  els.snippetFields = [
+    els.snippetName,
+    els.snippetLanguage,
+    els.snippetCategory,
+    els.snippetDescription,
+    els.snippetCode,
+  ];
+
+  for (const language of SNIPPET_LANGUAGES) {
+    const option = document.createElement('option');
+    option.value = language;
+    els.snippetLanguageOptions.appendChild(option);
+  }
 
   els.search.addEventListener('input', handleSearchInput);
   els.category.addEventListener('change', handleCategoryChange);
@@ -393,6 +660,14 @@ function buildDialogDom() {
   els.exportBtn.addEventListener('click', handleExport);
   els.formCancel.addEventListener('click', handleCancelEdit);
   els.formSave.addEventListener('click', handleSubmitForm);
+  els.tabTemplates.addEventListener('click', () => handleTabClick('templates'));
+  els.tabSnippets.addEventListener('click', () => handleTabClick('snippets'));
+  els.tablist.addEventListener('keydown', handleTabKeydown);
+  els.snippetSearch.addEventListener('input', handleSnippetSearchInput);
+  els.snippetCategoryFilter.addEventListener('change', handleSnippetCategoryChange);
+  els.snippetNew.addEventListener('click', handleSnippetOpenCreate);
+  els.snippetFormCancel.addEventListener('click', handleSnippetCancelEdit);
+  els.snippetFormSave.addEventListener('click', handleSnippetSubmitForm);
   modalEl.addEventListener('modal:close', handleModalClose);
 
   const ModalManager = getModalManager();
@@ -409,9 +684,9 @@ function ensureDialog() {
   buildDialogDom();
 }
 
-function emptyMessage(text) {
+function emptyMessage(text, className = 'template-manager-empty') {
   const empty = document.createElement('div');
-  empty.className = 'template-manager-empty';
+  empty.className = className;
   empty.setAttribute('data-role', 'empty');
   empty.textContent = text;
   return empty;
@@ -461,6 +736,7 @@ function buildCard(template) {
 
   const preview = document.createElement('pre');
   preview.className = 'template-manager-card-preview';
+  preview.tabIndex = 0;
   preview.textContent = previewContent(template.content);
   card.appendChild(preview);
 
@@ -559,6 +835,12 @@ function renderFormState() {
   }
 }
 
+function snippetControlsDisabled() {
+  return Boolean(
+    controlDisabled() || state.snippetLoading || state.snippetBusy || state.snippetSaving
+  );
+}
+
 function updateControls() {
   if (!els) return;
   const blocked = controlDisabled();
@@ -573,7 +855,20 @@ function updateControls() {
       button.disabled = blocked;
     });
   }
-  if (modalEl) modalEl.setAttribute('aria-busy', blocked ? 'true' : 'false');
+  const snippetBlocked = snippetControlsDisabled();
+  els.snippetNew.disabled = snippetBlocked;
+  els.snippetSearch.disabled = snippetBlocked;
+  els.snippetCategoryFilter.disabled = snippetBlocked;
+  els.snippetFormSave.disabled = snippetBlocked;
+  els.snippetFormCancel.disabled = state.snippetSaving || state.snippetBusy;
+  for (const field of els.snippetFields) field.disabled = snippetBlocked;
+  if (els.snippetList) {
+    els.snippetList.querySelectorAll('button').forEach((button) => {
+      button.disabled = snippetBlocked;
+    });
+  }
+  const anyBusy = blocked || state.snippetLoading || state.snippetBusy || state.snippetSaving;
+  if (modalEl) modalEl.setAttribute('aria-busy', anyBusy ? 'true' : 'false');
 }
 
 function filterTemplates(templates, query, category) {
@@ -614,6 +909,176 @@ function render() {
     return;
   }
   filtered.forEach((template) => els.list.appendChild(buildCard(template)));
+}
+
+function renderTabs() {
+  if (!els) return;
+  const templatesActive = state.tab !== 'snippets';
+  els.tabTemplates.setAttribute('aria-selected', templatesActive ? 'true' : 'false');
+  els.tabSnippets.setAttribute('aria-selected', templatesActive ? 'false' : 'true');
+  els.tabTemplates.tabIndex = templatesActive ? 0 : -1;
+  els.tabSnippets.tabIndex = templatesActive ? -1 : 0;
+  els.panelTemplates.classList.toggle('hidden', !templatesActive);
+  els.panelSnippets.classList.toggle('hidden', templatesActive);
+}
+
+function buildSnippetCard(snippet) {
+  const card = document.createElement('div');
+  card.className = 'snippet-manager-card';
+  card.dataset.snippetId = snippet.id;
+
+  const header = document.createElement('div');
+  header.className = 'snippet-manager-card-header';
+
+  const title = document.createElement('h4');
+  title.className = 'snippet-manager-card-title';
+  title.textContent = snippet.name;
+
+  const meta = document.createElement('div');
+  meta.className = 'snippet-manager-card-meta';
+  meta.append(
+    makeSpan('snippet-manager-badge snippet-manager-badge--language', snippet.language),
+    makeSpan('snippet-manager-badge snippet-manager-badge--category', snippet.category)
+  );
+  header.append(title, meta);
+  card.appendChild(header);
+
+  if (snippet.description) {
+    const description = document.createElement('p');
+    description.className = 'snippet-manager-card-description';
+    description.textContent = snippet.description;
+    card.appendChild(description);
+  }
+
+  const preview = document.createElement('pre');
+  preview.className = 'snippet-manager-card-preview';
+  preview.tabIndex = 0;
+  preview.textContent = previewContent(snippet.code);
+  card.appendChild(preview);
+
+  const actions = document.createElement('div');
+  actions.className = 'snippet-manager-card-actions';
+
+  const disabled = snippetControlsDisabled();
+  const insertButton = makeButton('Insert', 'btn btn-primary', 'snippet-insert');
+  insertButton.setAttribute('data-action', 'insert');
+  insertButton.disabled = disabled;
+  insertButton.addEventListener('click', () => handleSnippetInsert(snippet));
+  actions.appendChild(insertButton);
+
+  if (state.snippetDeleteConfirmId === snippet.id) {
+    const warning = document.createElement('span');
+    warning.className = 'snippet-manager-delete-warning';
+    warning.textContent = 'Delete this snippet?';
+    const confirmButton = makeButton('Confirm delete', 'btn btn-danger', 'snippet-confirm-delete');
+    confirmButton.setAttribute('data-action', 'confirm-delete');
+    confirmButton.disabled = disabled;
+    confirmButton.addEventListener('click', () => handleSnippetConfirmDelete(snippet));
+    const cancelButton = makeButton('Cancel', 'btn btn-secondary', 'snippet-cancel-delete');
+    cancelButton.setAttribute('data-action', 'cancel-delete');
+    cancelButton.disabled = disabled;
+    cancelButton.addEventListener('click', handleSnippetCancelDelete);
+    actions.append(warning, confirmButton, cancelButton);
+  } else {
+    const editButton = makeButton('Edit', 'btn btn-secondary', 'snippet-edit');
+    editButton.setAttribute('data-action', 'edit');
+    editButton.disabled = disabled;
+    editButton.addEventListener('click', () => handleSnippetOpenEdit(snippet));
+    const deleteButton = makeButton('Delete', 'btn btn-secondary', 'snippet-delete');
+    deleteButton.setAttribute('data-action', 'delete');
+    deleteButton.disabled = disabled;
+    deleteButton.addEventListener('click', () => handleSnippetRequestDelete(snippet));
+    actions.append(editButton, deleteButton);
+  }
+
+  card.appendChild(actions);
+  return card;
+}
+
+function renderSnippetSummary() {
+  if (!els || !els.snippetSummary) return;
+  const total = state.snippets.length;
+  els.snippetSummary.textContent = `${total} ${total === 1 ? 'snippet' : 'snippets'}`;
+}
+
+function renderSnippetCategoryOptions() {
+  if (!els || !els.snippetCategoryFilter) return;
+  const categories = Array.from(
+    new Set(state.snippets.map((snippet) => snippet.category).filter(Boolean))
+  ).sort(compareLabels);
+  if (state.snippetCategory !== 'All' && !categories.includes(state.snippetCategory)) {
+    state.snippetCategory = 'All';
+  }
+  els.snippetCategoryFilter.textContent = '';
+  const allOption = document.createElement('option');
+  allOption.value = 'All';
+  allOption.textContent = 'All categories';
+  els.snippetCategoryFilter.appendChild(allOption);
+  for (const category of categories) {
+    const option = document.createElement('option');
+    option.value = category;
+    option.textContent = category;
+    els.snippetCategoryFilter.appendChild(option);
+  }
+  els.snippetCategoryFilter.value = state.snippetCategory;
+
+  if (els.snippetCategoryOptions) {
+    els.snippetCategoryOptions.textContent = '';
+    for (const category of categories) {
+      const option = document.createElement('option');
+      option.value = category;
+      els.snippetCategoryOptions.appendChild(option);
+    }
+  }
+}
+
+function renderSnippetFormState() {
+  if (!els || !els.snippetForm) return;
+  if (state.snippetEditing) {
+    els.snippetForm.classList.remove('hidden');
+    els.snippetFormHeading.textContent =
+      state.snippetEditing.mode === 'edit' ? 'Edit snippet' : 'New snippet';
+  } else {
+    els.snippetForm.classList.add('hidden');
+    els.snippetFormHeading.textContent = '';
+    clearSnippetFormError();
+  }
+}
+
+function renderSnippetList() {
+  if (!els || !els.snippetList) return;
+  els.snippetList.textContent = '';
+  if (state.snippetLoading) {
+    els.snippetList.appendChild(emptyMessage('Loading snippets…', 'snippet-manager-empty'));
+    return;
+  }
+  if (state.snippets.length === 0) {
+    if (state.snippetLoadError) {
+      els.snippetList.appendChild(
+        emptyMessage('Could not load snippets.', 'snippet-manager-empty')
+      );
+      return;
+    }
+    els.snippetList.appendChild(emptyMessage('No snippets saved yet.', 'snippet-manager-empty'));
+    return;
+  }
+  const filtered = filterSnippets(state.snippets, state.snippetSearch, state.snippetCategory);
+  if (filtered.length === 0) {
+    els.snippetList.appendChild(
+      emptyMessage('No snippets match your search.', 'snippet-manager-empty')
+    );
+    return;
+  }
+  filtered.forEach((snippet) => els.snippetList.appendChild(buildSnippetCard(snippet)));
+}
+
+function renderSnippets() {
+  if (!els) return;
+  renderSnippetSummary();
+  renderSnippetCategoryOptions();
+  renderSnippetFormState();
+  renderSnippetList();
+  updateControls();
 }
 
 function fillForm(values = {}) {
@@ -665,6 +1130,66 @@ function validateForm(values) {
     return {
       field: 'content',
       message: `Template content must be ${MAX_CONTENT_LENGTH} characters or fewer.`,
+    };
+  }
+  return null;
+}
+
+function fillSnippetForm(values = {}) {
+  if (!els) return;
+  els.snippetName.value = values.name || '';
+  els.snippetLanguage.value = values.language || DEFAULT_SNIPPET_LANGUAGE;
+  els.snippetCategory.value = values.category || DEFAULT_SNIPPET_CATEGORY;
+  els.snippetDescription.value = values.description || '';
+  els.snippetCode.value = values.code || '';
+  markSnippetInvalidField(null);
+}
+
+function focusSnippetForm() {
+  if (els && els.snippetName && typeof els.snippetName.focus === 'function') {
+    els.snippetName.focus();
+  }
+}
+
+function readSnippetFormValues() {
+  return {
+    name: els.snippetName.value,
+    language: els.snippetLanguage.value,
+    category: els.snippetCategory.value,
+    description: els.snippetDescription.value,
+    code: els.snippetCode.value,
+  };
+}
+
+function validateSnippetForm(values) {
+  const name = values.name.trim();
+  if (!name) return { field: 'name', message: 'Snippet name is required.' };
+  if (name.length > MAX_NAME_LENGTH) {
+    return { field: 'name', message: `Name must be ${MAX_NAME_LENGTH} characters or fewer.` };
+  }
+  if (values.language.trim().length > MAX_LANGUAGE_LENGTH) {
+    return {
+      field: 'language',
+      message: `Language must be ${MAX_LANGUAGE_LENGTH} characters or fewer.`,
+    };
+  }
+  if (values.description.trim().length > MAX_DESCRIPTION_LENGTH) {
+    return {
+      field: 'description',
+      message: `Description must be ${MAX_DESCRIPTION_LENGTH} characters or fewer.`,
+    };
+  }
+  if (values.category.trim().length > MAX_CATEGORY_LENGTH) {
+    return {
+      field: 'category',
+      message: `Category must be ${MAX_CATEGORY_LENGTH} characters or fewer.`,
+    };
+  }
+  if (!values.code.trim()) return { field: 'code', message: 'Snippet code is required.' };
+  if (values.code.length > MAX_CONTENT_LENGTH) {
+    return {
+      field: 'code',
+      message: `Snippet code must be ${MAX_CONTENT_LENGTH} characters or fewer.`,
     };
   }
   return null;
@@ -978,6 +1503,449 @@ function handleUse(template) {
   succeed();
 }
 
+function snippetLoader() {
+  if (currentDeps && currentDeps.listSnippets) return () => currentDeps.listSnippets();
+  return () => callInvoke('get-snippets');
+}
+
+function handleTabClick(tab) {
+  if (!state.open) return;
+  setTab(tab);
+}
+
+function handleTabKeydown(event) {
+  if (!state.open || !event) return;
+  const key = event.key;
+  let next = null;
+  if (key === 'ArrowLeft' || key === 'ArrowUp') {
+    next = state.tab === 'templates' ? 'snippets' : 'templates';
+  } else if (key === 'ArrowRight' || key === 'ArrowDown') {
+    next = state.tab === 'templates' ? 'snippets' : 'templates';
+  } else if (key === 'Home') {
+    next = 'templates';
+  } else if (key === 'End') {
+    next = 'snippets';
+  }
+  if (!next) return;
+  event.preventDefault();
+  setTab(next);
+  const target = next === 'templates' ? els.tabTemplates : els.tabSnippets;
+  if (target && typeof target.focus === 'function') target.focus();
+}
+
+function setTab(tab) {
+  if (tab !== 'templates' && tab !== 'snippets') return;
+  if (state.tab === tab) return;
+  state.tab = tab;
+  clearDeleteTimer();
+  state.deleteConfirmId = null;
+  clearSnippetDeleteTimer();
+  state.snippetDeleteConfirmId = null;
+  renderTabs();
+  render();
+  renderSnippets();
+  if (tab === 'snippets') {
+    const session = state.session;
+    if (!state.snippetsLoaded && !state.snippetLoading) loadSnippets(session);
+  }
+}
+
+function handleSnippetSearchInput() {
+  if (!state.open) return;
+  state.snippetSearch = els.snippetSearch.value;
+  renderSnippetList();
+}
+
+function handleSnippetCategoryChange() {
+  if (!state.open) return;
+  state.snippetCategory = els.snippetCategoryFilter.value;
+  renderSnippetList();
+}
+
+function handleSnippetOpenCreate() {
+  if (
+    !state.open ||
+    state.busy ||
+    state.saving ||
+    state.snippetBusy ||
+    state.snippetSaving ||
+    state.snippetLoading
+  ) {
+    return;
+  }
+  clearSnippetStatus();
+  clearSnippetFormError();
+  clearSnippetDeleteTimer();
+  state.snippetDeleteConfirmId = null;
+  state.snippetEditing = { mode: 'create' };
+  fillSnippetForm();
+  renderSnippets();
+  focusSnippetForm();
+}
+
+function handleSnippetOpenEdit(snippet) {
+  if (
+    !state.open ||
+    !snippet ||
+    state.busy ||
+    state.saving ||
+    state.snippetBusy ||
+    state.snippetSaving ||
+    state.snippetLoading
+  ) {
+    return;
+  }
+  clearSnippetStatus();
+  clearSnippetFormError();
+  clearSnippetDeleteTimer();
+  state.snippetDeleteConfirmId = null;
+  state.snippetEditing = { mode: 'edit', id: snippet.id, source: snippet };
+  fillSnippetForm({
+    name: snippet.name,
+    language: snippet.language,
+    category: snippet.category,
+    description: snippet.description,
+    code: snippet.code,
+  });
+  renderSnippets();
+  focusSnippetForm();
+}
+
+function handleSnippetCancelEdit() {
+  if (!state.open || state.snippetSaving) return;
+  state.snippetEditing = null;
+  clearSnippetFormError();
+  renderSnippets();
+}
+
+function handleSnippetSubmitForm() {
+  if (
+    !state.open ||
+    !state.snippetEditing ||
+    state.busy ||
+    state.saving ||
+    state.snippetBusy ||
+    state.snippetSaving
+  ) {
+    return;
+  }
+  const session = state.session;
+  const mode = state.snippetEditing.mode;
+  const source = state.snippetEditing.source || null;
+  const values = readSnippetFormValues();
+  const validation = validateSnippetForm(values);
+  if (validation) {
+    showSnippetFormError(validation.message, validation.field);
+    return;
+  }
+  clearSnippetFormError();
+  clearSnippetStatus();
+
+  const fields = {
+    name: values.name.trim(),
+    language: values.language.trim() || DEFAULT_SNIPPET_LANGUAGE,
+    category: values.category.trim() || DEFAULT_SNIPPET_CATEGORY,
+    description: values.description.trim(),
+    code: values.code,
+    content: values.code,
+  };
+  const payload =
+    mode === 'edit' && source
+      ? { ...source, ...fields, id: source.id }
+      : { id: generateSnippetId(), ...fields };
+
+  state.snippetSaving = true;
+  updateControls();
+
+  const succeed = (saved) => {
+    if (!isCurrent(session)) return;
+    state.snippetSaving = false;
+    state.snippetEditing = null;
+    state.snippetDeleteConfirmId = null;
+    state.changed = true;
+    applySavedSnippet(saved, session);
+    const message = mode === 'edit' ? 'Snippet updated.' : 'Snippet saved.';
+    renderSnippets();
+    showSnippetStatus(message, 'success');
+    notify(message, 'success');
+  };
+
+  const fail = (err) => {
+    if (!isCurrent(session)) return;
+    state.snippetSaving = false;
+    updateControls();
+    const message = errorText(err, DEFAULT_SNIPPET_SAVE_ERROR);
+    showSnippetFormError(message);
+    notify(message, 'error');
+  };
+
+  let result;
+  try {
+    const saver =
+      currentDeps && currentDeps.saveSnippet
+        ? (entry) => currentDeps.saveSnippet(entry)
+        : (entry) => callInvoke('save-snippet', entry);
+    result = saver(payload);
+  } catch (err) {
+    fail(err);
+    return;
+  }
+  if (isThenable(result)) {
+    Promise.resolve(result).then(succeed, fail);
+    return;
+  }
+  succeed(result);
+}
+
+function applySavedSnippet(saved, session) {
+  if (Array.isArray(saved)) {
+    state.snippets = normalizeSnippets(saved);
+    state.snippetsLoaded = true;
+    state.snippetLoadError = null;
+    return;
+  }
+  if (saved && typeof saved === 'object' && toStr(saved.id)) {
+    const savedId = toStr(saved.id);
+    const existing = state.snippets.find((snippet) => snippet.id === savedId);
+    const merged = existing ? { ...existing, ...saved } : saved;
+    const normalized = normalizeSnippet(merged, state.snippets.length);
+    if (normalized) {
+      const exists = state.snippets.some((snippet) => snippet.id === normalized.id);
+      state.snippets = exists
+        ? state.snippets.map((snippet) => (snippet.id === normalized.id ? normalized : snippet))
+        : [...state.snippets, normalized];
+      state.snippetsLoaded = true;
+      state.snippetLoadError = null;
+      return;
+    }
+  }
+  refreshSnippets(session);
+}
+
+function handleSnippetRequestDelete(snippet) {
+  if (
+    !state.open ||
+    !snippet ||
+    state.busy ||
+    state.saving ||
+    state.snippetBusy ||
+    state.snippetSaving
+  ) {
+    return;
+  }
+  clearSnippetStatus();
+  clearSnippetFormError();
+  state.snippetDeleteConfirmId = snippet.id;
+  armSnippetDeleteTimer();
+  renderSnippets();
+}
+
+function handleSnippetCancelDelete() {
+  if (!state.open) return;
+  clearSnippetDeleteTimer();
+  state.snippetDeleteConfirmId = null;
+  renderSnippets();
+}
+
+function handleSnippetConfirmDelete(snippet) {
+  if (!state.open || !snippet) return;
+  if (state.busy || state.saving || state.snippetBusy || state.snippetSaving) return;
+  clearSnippetDeleteTimer();
+  clearSnippetStatus();
+  clearSnippetFormError();
+
+  const session = state.session;
+  state.snippetBusy = true;
+  updateControls();
+
+  const succeed = (result) => {
+    if (!isCurrent(session)) return;
+    state.snippetBusy = false;
+    state.snippetDeleteConfirmId = null;
+    if (result === false) {
+      renderSnippets();
+      reportSnippetError('Snippet not found.', 'error');
+      return;
+    }
+    if (Array.isArray(result)) {
+      state.snippets = normalizeSnippets(result);
+      state.snippetsLoaded = true;
+      state.snippetLoadError = null;
+    } else {
+      state.snippets = state.snippets.filter((entry) => entry.id !== snippet.id);
+    }
+    if (
+      state.snippetEditing &&
+      state.snippetEditing.mode === 'edit' &&
+      state.snippetEditing.id === snippet.id
+    ) {
+      state.snippetEditing = null;
+    }
+    state.changed = true;
+    renderSnippets();
+    showSnippetStatus('Snippet deleted.', 'success');
+    notify('Snippet deleted.', 'success');
+  };
+
+  const fail = (err) => {
+    if (!isCurrent(session)) return;
+    state.snippetBusy = false;
+    state.snippetDeleteConfirmId = null;
+    renderSnippets();
+    reportSnippetError(errorText(err, DEFAULT_SNIPPET_DELETE_ERROR), 'error');
+  };
+
+  let result;
+  try {
+    const deleter =
+      currentDeps && currentDeps.deleteSnippet
+        ? (id) => currentDeps.deleteSnippet(id)
+        : (id) => callInvoke('delete-snippet', id);
+    result = deleter(snippet.id);
+  } catch (err) {
+    fail(err);
+    return;
+  }
+  if (isThenable(result)) {
+    Promise.resolve(result).then(succeed, fail);
+    return;
+  }
+  succeed(result);
+}
+
+function handleSnippetInsert(snippet) {
+  if (!state.open || !snippet) return;
+  if (state.busy || state.saving || state.snippetBusy || state.snippetSaving) return;
+  clearSnippetStatus();
+  clearSnippetFormError();
+
+  const insertFn = currentDeps ? currentDeps.insertContent : null;
+  const copyFn = currentDeps ? currentDeps.copyText : null;
+  if (!insertFn && !copyFn) {
+    showSnippetStatus('Inserting is not available.', 'info');
+    return;
+  }
+
+  const session = state.session;
+  const action = insertFn || copyFn;
+  const message = insertFn ? 'Snippet inserted.' : 'Snippet copied to clipboard.';
+  state.snippetBusy = true;
+  updateControls();
+
+  const succeed = () => {
+    if (!isCurrent(session)) return;
+    state.snippetBusy = false;
+    state.changed = true;
+    showSnippetStatus(message, 'success');
+    notify(message, 'success');
+    settle(true, { close: true });
+  };
+
+  const fail = (err) => {
+    if (!isCurrent(session)) return;
+    state.snippetBusy = false;
+    updateControls();
+    reportSnippetError(errorText(err, DEFAULT_SNIPPET_USE_ERROR), 'error');
+  };
+
+  let result;
+  try {
+    result = action(snippet.code);
+  } catch (err) {
+    fail(err);
+    return;
+  }
+  if (isThenable(result)) {
+    Promise.resolve(result).then(succeed, fail);
+    return;
+  }
+  succeed();
+}
+
+function applyLoadedSnippets(value) {
+  const hadLoadError = Boolean(state.snippetLoadError);
+  state.snippets = normalizeSnippets(value);
+  state.snippetsLoaded = true;
+  state.snippetLoadError = null;
+  state.snippetLoading = false;
+  renderSnippets();
+  if (hadLoadError) clearSnippetStatus();
+}
+
+function snippetLoadFailed(err, session) {
+  if (!isCurrent(session)) return;
+  const message = errorText(err, DEFAULT_SNIPPET_LOAD_ERROR);
+  state.snippetLoading = false;
+  state.snippetsLoaded = true;
+  state.snippetLoadError = message;
+  renderSnippets();
+  showSnippetStatus(message, 'error');
+}
+
+function loadSnippets(session) {
+  if (!currentDeps || state.snippetLoading) return;
+  let raw;
+  try {
+    raw = snippetLoader()();
+  } catch (err) {
+    snippetLoadFailed(err, session);
+    return;
+  }
+  if (isThenable(raw)) {
+    state.snippetLoading = true;
+    state.snippetLoadError = null;
+    renderSnippets();
+    Promise.resolve(raw).then(
+      (value) => {
+        if (!isCurrent(session)) return;
+        applyLoadedSnippets(value);
+      },
+      (err) => {
+        snippetLoadFailed(err, session);
+      }
+    );
+    return;
+  }
+  applyLoadedSnippets(raw);
+}
+
+function refreshSnippets(session) {
+  if (!currentDeps) return;
+  const reportRefreshError = (err) => {
+    if (!isCurrent(session)) return;
+    const message = errorText(err, DEFAULT_SNIPPET_LOAD_ERROR);
+    state.snippetLoadError = message;
+    renderSnippets();
+    reportSnippetError(message, 'error');
+  };
+  let raw;
+  try {
+    raw = snippetLoader()();
+  } catch (err) {
+    reportRefreshError(err);
+    return;
+  }
+  if (isThenable(raw)) {
+    Promise.resolve(raw).then(
+      (value) => {
+        if (!isCurrent(session)) return;
+        state.snippets = normalizeSnippets(value);
+        state.snippetsLoaded = true;
+        state.snippetLoadError = null;
+        renderSnippets();
+      },
+      (err) => {
+        reportRefreshError(err);
+      }
+    );
+    return;
+  }
+  state.snippets = normalizeSnippets(raw);
+  state.snippetsLoaded = true;
+  state.snippetLoadError = null;
+  renderSnippets();
+}
+
 async function handleImport() {
   if (!state.open || state.busy || state.saving) return;
   clearStatus();
@@ -1195,12 +2163,18 @@ function settle(value, { close = false } = {}) {
 
 function handleModalClose() {
   clearDeleteTimer();
+  clearSnippetDeleteTimer();
   state.open = false;
   state.loading = false;
   state.busy = false;
   state.saving = false;
   state.editing = null;
   state.deleteConfirmId = null;
+  state.snippetLoading = false;
+  state.snippetBusy = false;
+  state.snippetSaving = false;
+  state.snippetEditing = null;
+  state.snippetDeleteConfirmId = null;
   state.session += 1;
   const resolve = state.resolve;
   state.resolve = null;
@@ -1261,11 +2235,14 @@ function loadTemplates(session) {
  * @param {(ids: null, options?: object) => (object|string|Promise<object|string>)} [deps.exportTemplates] export handler
  * @param {(payload: {content: string, defaultName: string, title: string, filters: Array<object>}) => (object|boolean|Promise<object|boolean>)} [deps.saveTextFile] file-save adapter; falls back to `invoke('save-text-file', payload)`
  * @param {(payload: {title: string, filters: Array<object>}) => (string|{content: string}|null|Promise<string|{content: string}|null>)} [deps.openTextFile] file-open adapter; falls back to `invoke('open-text-file-dialog', payload)`
- * @param {(markdown: string) => (void|Promise<void>)} [deps.insertContent] inserts template content into the editor
+ * @param {(markdown: string) => (void|Promise<void>)} [deps.insertContent] inserts template or snippet content into the editor
  * @param {(text: string) => (void|Promise<void>)} [deps.copyText] clipboard fallback when `insertContent` is absent
- * @param {(channel: string, payload?: any) => (any|Promise<any>)} [deps.invoke] IPC invoker used by file-dialog fallbacks
+ * @param {(channel: string, payload?: any) => (any|Promise<any>)} [deps.invoke] IPC invoker used by file-dialog and snippet fallbacks
  * @param {(message: string, type?: string) => void} [deps.notify] optional toast hook
- * @returns {Promise<boolean>} true when a template was created, edited, deleted, imported or inserted
+ * @param {() => (Array<object>|Promise<Array<object>>)} [deps.listSnippets] snippet source; falls back to `invoke('get-snippets')` when the Snippets tab is opened
+ * @param {(snippet: object) => (object|Array<object>|Promise<object|Array<object>>)} [deps.saveSnippet] snippet save handler; falls back to `invoke('save-snippet', snippet)`
+ * @param {(id: string) => (boolean|Array<object>|Promise<boolean|Array<object>>)} [deps.deleteSnippet] snippet delete handler; falls back to `invoke('delete-snippet', id)`
+ * @returns {Promise<boolean>} true when a template or snippet was created, edited, deleted, imported or inserted
  */
 function showTemplateManagerDialog(deps = {}) {
   return new Promise((resolve) => {
@@ -1290,17 +2267,36 @@ function showTemplateManagerDialog(deps = {}) {
     state.changed = false;
     clearDeleteTimer();
 
+    state.tab = 'templates';
+    state.snippets = [];
+    state.snippetsLoaded = false;
+    state.snippetLoading = false;
+    state.snippetLoadError = null;
+    state.snippetSearch = '';
+    state.snippetCategory = 'All';
+    state.snippetEditing = null;
+    state.snippetDeleteConfirmId = null;
+    state.snippetBusy = false;
+    state.snippetSaving = false;
+    clearSnippetDeleteTimer();
+
     els.search.value = '';
     fillForm();
     clearStatus();
     clearImportErrors();
     clearFormError();
-    renderSummary();
-    renderCategoryOptions();
+    els.snippetSearch.value = '';
+    fillSnippetForm();
+    clearSnippetStatus();
+    clearSnippetFormError();
+    renderTabs();
+    render();
+    renderSnippets();
 
     modalManager.open();
     focusSearch();
     loadTemplates(session);
+    if (currentDeps.listSnippets) loadSnippets(session);
   });
 }
 

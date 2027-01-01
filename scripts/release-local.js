@@ -134,6 +134,7 @@ if (!noGit) {
 console.log(`[release:local] Building flowchart editor bundle…`);
 run(process.platform === 'win32' ? 'npm.cmd' : 'npm', ['run', 'build:flowchart-editor']);
 run(process.platform === 'win32' ? 'npm.cmd' : 'npm', ['run', 'build:icons']);
+run(process.platform === 'win32' ? 'npm.cmd' : 'npm', ['run', 'build:renderer']);
 console.log(`[release:local] Building v${newVersion} Linux artifacts…`);
 const npx = process.platform === 'win32' ? 'npx.cmd' : 'npx';
 run(npx, [

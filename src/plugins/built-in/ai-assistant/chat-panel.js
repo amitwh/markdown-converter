@@ -32,6 +32,20 @@ const {
 const NEW_CHAT_OPTION = '__new_chat__';
 const SETUP_NOTICE =
   'Set up a provider first (OpenAI, Anthropic, or a local Ollama/LM Studio server) via the Setup button.';
+const STREAM_CHUNK_CHANNEL = 'ai-assistant:stream-chunk';
+const STREAM_DONE_CHANNEL = 'ai-assistant:stream-done';
+const STREAM_ERROR_CHANNEL = 'ai-assistant:stream-error';
+const STREAM_FALLBACK_CODES = new Set(['unsupported', 'no_handler']);
+const GENERATING_PLACEHOLDER = 'Generating…';
+
+let requestIdCounter = 0;
+
+/** Unique id for one streaming request (time + counter + random suffix). */
+function makeRequestId() {
+  requestIdCounter += 1;
+  const suffix = Math.random().toString(36).slice(2, 8);
+  return `chat-${Date.now()}-${requestIdCounter.toString(36)}${suffix}`;
+}
 
 /** Project-convention display date (DD/MM/YYYY), or '' for invalid stamps. */
 function formatConversationDate(timestamp) {
@@ -54,6 +68,9 @@ function conversationLabel(conversation) {
  * @param {HTMLElement} container Sidebar panel content element
  * @param {object} deps
  * @param {Function} deps.complete async ({system, messages}) => {content}
+ * @param {Function} [deps.streamStart] async ({requestId, request}) => {ok, error?, code?}
+ * @param {Function} [deps.streamCancel] async ({requestId}) => {ok}
+ * @param {Function} [deps.onStreamEvent] (channel, handler) => cleanup
  * @param {Function} deps.insertAtCursor (text) => void — insert reply in doc
  * @param {Function} deps.getSelection () => string — for "use selection"
  * @param {{provider:string, model:string, configured:boolean}} deps.statusInfo
@@ -106,6 +123,8 @@ function renderChatPanel(container, deps) {
           </label>
           <button class="ws-btn" data-role="use-selection" type="button"
             title="Insert the current editor selection into the composer">Use selection</button>
+          <button class="ws-btn" data-role="stop" type="button"
+            aria-label="Stop generating" title="Stop generating" hidden>Stop</button>
           <button class="ws-btn ws-btn-primary" data-role="send" type="button">Send</button>
         </div>
         <div class="ai-chat-context-status" data-role="context-status" aria-live="polite"></div>
@@ -124,6 +143,7 @@ function renderChatPanel(container, deps) {
   const messagesEl = panel.querySelector('[data-role="messages"]');
   const inputEl = panel.querySelector('[data-role="input"]');
   const sendBtn = panel.querySelector('[data-role="send"]');
+  const stopBtn = panel.querySelector('[data-role="stop"]');
   const insertLastBtn = panel.querySelector('[data-role="insert-last"]');
   const useSelectionBtn = panel.querySelector('[data-role="use-selection"]');
   const contextToggle = panel.querySelector('[data-role="context-toggle"]');
@@ -153,6 +173,9 @@ function renderChatPanel(container, deps) {
   let busyEl = null;
   let busyLabel = 'Thinking…';
   let regenerateToken = 0;
+  let requestSeq = 0;
+  let activeRequestSeq = 0;
+  let activeStream = null;
   let statusInfo = deps.statusInfo || { provider: '', model: '', configured: false };
 
   if (typeof deps.getDocuments === 'function') {
@@ -221,6 +244,17 @@ function renderChatPanel(container, deps) {
     badge.classList.toggle('ai-chat-badge-ok', Boolean(configured));
     badge.classList.toggle('ai-chat-badge-off', !configured);
     sendBtn.disabled = !configured || busy;
+    updateStopButton();
+  }
+
+  /** Show/enable the Stop control only while a stream is active. */
+  function updateStopButton() {
+    const streaming = Boolean(activeStream && !activeStream.settled);
+    stopBtn.hidden = !streaming;
+    stopBtn.classList.toggle('hidden', !streaming);
+    stopBtn.disabled =
+      !streaming ||
+      Boolean(activeStream && (activeStream.cancelRequested || activeStream.cancelledByNavigation));
   }
 
   /** Replace the cached provider status and repaint the badge/send gate. */
@@ -312,6 +346,339 @@ function renderChatPanel(container, deps) {
     busyEl = null;
   }
 
+  /** Remove the live streaming bubble from the message list. */
+  function removeStreamBubble(stream) {
+    if (!stream) return;
+    const bubble = stream.bubble;
+    if (bubble && bubble.item && bubble.item.parentNode) bubble.item.remove();
+    stream.bubble = null;
+  }
+
+  /** Detach every stream listener registered for a request. */
+  function cleanupStream(stream) {
+    if (!stream) return;
+    const offs = stream.offs || [];
+    stream.offs = [];
+    offs.forEach((off) => {
+      try {
+        if (typeof off === 'function') off();
+      } catch {
+        // Listener teardown is best-effort.
+      }
+    });
+  }
+
+  /**
+   * Create (or reuse) the live assistant bubble for an in-flight stream.
+   * Chunks update its body directly so the rest of the chat is not repainted.
+   */
+  function ensureStreamBubble(stream) {
+    if (!stream || activeId !== stream.convId) return null;
+    if (stream.bubble && stream.bubble.item && stream.bubble.item.isConnected) {
+      return stream.bubble;
+    }
+    removeBusy();
+    const item = document.createElement('div');
+    item.className = 'ai-chat-msg ai-chat-msg-assistant ai-chat-msg-streaming';
+    item.dataset.role = 'streaming';
+    item.dataset.state = 'generating';
+    item.setAttribute('aria-busy', 'true');
+    const roleEl = document.createElement('div');
+    roleEl.className = 'ai-chat-msg-role';
+    roleEl.textContent = 'AI';
+    const bodyEl = document.createElement('div');
+    bodyEl.className = 'ai-chat-msg-body';
+    bodyEl.textContent = stream.content || GENERATING_PLACEHOLDER;
+    item.appendChild(roleEl);
+    item.appendChild(bodyEl);
+    messagesEl.appendChild(item);
+    messagesEl.scrollTop = messagesEl.scrollHeight;
+    stream.bubble = { item, bodyEl };
+    return stream.bubble;
+  }
+
+  function streamAvailable() {
+    return typeof deps.streamStart === 'function' && typeof deps.onStreamEvent === 'function';
+  }
+
+  /** Non-streaming completion path (also the fallback when streaming fails). */
+  async function completeRequest(request) {
+    try {
+      const result = await deps.complete(request);
+      if (result && result.error) {
+        return { type: 'error', message: String(result.error) };
+      }
+      const content = result && typeof result.content === 'string' ? result.content : '';
+      if (!content.trim()) {
+        return { type: 'error', message: 'AI provider returned an empty response.' };
+      }
+      return { type: 'done', content };
+    } catch (error) {
+      return { type: 'error', message: (error && error.message) || 'request failed' };
+    }
+  }
+
+  /**
+   * Run one completion. Uses streaming when the host supplies stream deps,
+   * transparently falling back to `deps.complete` when streaming is missing,
+   * rejected, or reports `{ok:false, code:'unsupported'|'no_handler'}`.
+   * Resolves with `{type:'done'|'aborted', content}`, `{type:'error', message,
+   * content?}`, or `{type:'cancelled'}` — never rejects.
+   */
+  function runAIRequest({ convId, request }) {
+    if (!streamAvailable()) return completeRequest(request);
+
+    return new Promise((resolve) => {
+      const requestId = makeRequestId();
+      const stream = {
+        requestId,
+        convId,
+        content: '',
+        bubble: null,
+        offs: [],
+        settled: false,
+        cancelRequested: false,
+        cancelledByNavigation: false,
+      };
+
+      const settle = (outcome) => {
+        if (stream.settled) return;
+        stream.settled = true;
+        cleanupStream(stream);
+        removeStreamBubble(stream);
+        if (activeStream === stream) activeStream = null;
+        updateStopButton();
+        resolve(outcome);
+      };
+      stream.settle = settle;
+      stream.resolveRaw = resolve;
+
+      const handleChunk = (payload) => {
+        if (stream.cancelRequested || stream.cancelledByNavigation) return;
+        const chunk =
+          typeof payload.chunk === 'string' ? payload.chunk : String(payload.chunk ?? '');
+        if (!chunk) return;
+        stream.content += chunk;
+        const bubble = ensureStreamBubble(stream);
+        if (bubble) {
+          bubble.bodyEl.textContent = stream.content || GENERATING_PLACEHOLDER;
+          messagesEl.scrollTop = messagesEl.scrollHeight;
+        }
+      };
+
+      const handleDone = (payload) => {
+        if (stream.cancelRequested || stream.cancelledByNavigation) {
+          settle({ type: 'aborted', content: stream.content });
+          return;
+        }
+        let content = stream.content;
+        if (!content && payload && typeof payload.content === 'string') {
+          content = payload.content;
+        }
+        if (!content.trim()) {
+          settle({ type: 'error', message: 'AI returned an empty response.' });
+          return;
+        }
+        settle({ type: 'done', content });
+      };
+
+      const handleError = (payload) => {
+        const code = payload && payload.code;
+        if (stream.cancelRequested || stream.cancelledByNavigation || code === 'aborted') {
+          settle({ type: 'aborted', content: stream.content });
+          return;
+        }
+        const message = (payload && payload.message) || 'request failed';
+        if (stream.content.trim()) {
+          settle({ type: 'error', message, content: stream.content });
+        } else {
+          settle({ type: 'error', message });
+        }
+      };
+
+      const wrap = (handler) => (first, second) => {
+        if (stream.settled) return;
+        const payload = second !== undefined ? second : first;
+        if (!payload || payload.requestId !== requestId) return;
+        handler(payload);
+      };
+
+      const fallback = () => {
+        if (stream.settled) return;
+        if (stream.cancelRequested || stream.cancelledByNavigation) {
+          settle({ type: 'aborted', content: stream.content });
+          return;
+        }
+        // Tear down stream listeners/placeholder, then complete non-streaming.
+        stream.settled = true;
+        cleanupStream(stream);
+        removeStreamBubble(stream);
+        if (activeStream === stream) activeStream = null;
+        updateStopButton();
+        if (activeId === convId && pendingConversationId === convId) {
+          removeBusy();
+          busyEl = appendBusy();
+        }
+        completeRequest(request).then((outcome) => resolve(outcome));
+      };
+
+      activeStream = stream;
+      updateStopButton();
+
+      let subscribed = true;
+      try {
+        const register = (channel, handler) => {
+          const off = deps.onStreamEvent(channel, wrap(handler));
+          if (typeof off === 'function') stream.offs.push(off);
+        };
+        register(STREAM_CHUNK_CHANNEL, handleChunk);
+        register(STREAM_DONE_CHANNEL, handleDone);
+        register(STREAM_ERROR_CHANNEL, handleError);
+      } catch {
+        subscribed = false;
+      }
+      if (!subscribed) {
+        fallback();
+        return;
+      }
+
+      ensureStreamBubble(stream);
+
+      (async () => {
+        let startResult;
+        try {
+          startResult = await deps.streamStart({ requestId, request });
+        } catch {
+          fallback();
+          return;
+        }
+        if (stream.settled) return;
+        if (startResult === null || startResult === undefined) {
+          fallback();
+          return;
+        }
+        if (startResult && startResult.ok === false) {
+          if (STREAM_FALLBACK_CODES.has(startResult.code)) {
+            fallback();
+            return;
+          }
+          settle({ type: 'error', message: startResult.error || 'AI request failed.' });
+        }
+      })();
+    });
+  }
+
+  /** Append an assistant reply to its conversation and render it if active. */
+  function pushAssistantMessage(convId, content) {
+    const target = conversations.find((entry) => entry.id === convId);
+    if (!target) return null;
+    target.messages.push({ role: 'assistant', content });
+    target.updatedAt = Date.now();
+    conversations = upsertConversation(conversations, target);
+    persist();
+    if (activeId === convId) {
+      removeBusy();
+      appendMessage('assistant', content, target.messages.length - 1);
+    }
+    renderConversationOptions();
+    return target;
+  }
+
+  /** Turn a completion outcome into conversation/DOM state. */
+  function applyOutcome(convId, outcome) {
+    if (!outcome || outcome.type === 'cancelled') return;
+    if (outcome.type === 'done') {
+      const content = typeof outcome.content === 'string' ? outcome.content : '';
+      if (content.trim()) {
+        pushAssistantMessage(convId, content);
+      } else if (activeId === convId) {
+        removeBusy();
+        appendMessage('assistant', 'Error: AI returned an empty response.');
+      }
+      return;
+    }
+    if (outcome.type === 'aborted') {
+      if (activeId === convId) clearChatStatus();
+      const content = typeof outcome.content === 'string' ? outcome.content : '';
+      if (content.trim()) {
+        pushAssistantMessage(convId, content);
+      } else {
+        if (activeId === convId) removeBusy();
+        persist();
+      }
+      return;
+    }
+    if (outcome.type === 'error') {
+      const partial = typeof outcome.content === 'string' ? outcome.content : '';
+      if (partial.trim()) pushAssistantMessage(convId, partial);
+      if (activeId === convId) {
+        const message = `Error: ${outcome.message || 'request failed'}`;
+        removeBusy();
+        appendMessage('assistant', message);
+        setChatStatus(message, true);
+      }
+    }
+  }
+
+  /** Cancel an active stream without creating a conversation message. */
+  function cancelActiveStream() {
+    const stream = activeStream;
+    if (!stream || stream.settled) return false;
+    stream.cancelledByNavigation = true;
+    cleanupStream(stream);
+    removeStreamBubble(stream);
+    stream.settled = true;
+    if (activeStream === stream) activeStream = null;
+    updateStopButton();
+    if (typeof deps.streamCancel === 'function') {
+      try {
+        const result = deps.streamCancel({ requestId: stream.requestId });
+        if (result && typeof result.catch === 'function') result.catch(() => {});
+      } catch {
+        // Cancellation is best-effort; late events are already ignored.
+      }
+    }
+    if (typeof stream.resolveRaw === 'function') stream.resolveRaw({ type: 'cancelled' });
+    return true;
+  }
+
+  /** Reset busy state immediately after cancelling a stream for navigation. */
+  function resetBusyState() {
+    activeRequestSeq = 0;
+    busy = false;
+    pendingConversationId = null;
+    busyLabel = 'Thinking…';
+    removeBusy();
+    updateStopButton();
+    renderBadge();
+  }
+
+  function cancelStreamOnNavigation() {
+    if (activeStream && !activeStream.settled) {
+      cancelActiveStream();
+      resetBusyState();
+    }
+  }
+
+  async function stopGenerating() {
+    const stream = activeStream;
+    if (!stream || stream.settled || stream.cancelRequested) return;
+    stream.cancelRequested = true;
+    setChatStatus('Cancelling…');
+    updateStopButton();
+    if (typeof deps.streamCancel !== 'function') {
+      if (!stream.settled) stream.settle({ type: 'aborted', content: stream.content });
+      return;
+    }
+    try {
+      await deps.streamCancel({ requestId: stream.requestId });
+    } catch {
+      if (activeStream === stream && !stream.settled) {
+        stream.settle({ type: 'aborted', content: stream.content });
+      }
+    }
+  }
+
   /** Repaint the active conversation; setup notices are display-only. */
   function renderMessages() {
     messagesEl.replaceChildren();
@@ -326,7 +693,12 @@ function renderChatPanel(container, deps) {
       );
     }
     if (busy && pendingConversationId === conversation.id) {
-      busyEl = appendBusy();
+      if (activeStream && activeStream.convId === conversation.id && !activeStream.settled) {
+        activeStream.bubble = null;
+        ensureStreamBubble(activeStream);
+      } else {
+        busyEl = appendBusy();
+      }
     }
   }
 
@@ -365,6 +737,7 @@ function renderChatPanel(container, deps) {
 
   function createNewChat() {
     const conversation = createConversation();
+    cancelStreamOnNavigation();
     invalidateRegenerate();
     conversations = upsertConversation(conversations, conversation);
     activeId = conversation.id;
@@ -380,6 +753,7 @@ function renderChatPanel(container, deps) {
 
   function deleteActiveChat() {
     if (!activeId) return;
+    cancelStreamOnNavigation();
     invalidateRegenerate();
     conversations = deleteConversation(conversations, activeId);
     if (conversations.length === 0) {
@@ -409,6 +783,7 @@ function renderChatPanel(container, deps) {
     }
     // Conversation objects are the single source of truth: the outgoing chat's
     // messages are already stored and persisted, so switching only repaints.
+    cancelStreamOnNavigation();
     activeId = id;
     invalidateRegenerate();
     closeRenameRow();
@@ -480,6 +855,8 @@ function renderChatPanel(container, deps) {
     if (!conversation) return;
 
     const convId = conversation.id;
+    const mySeq = ++requestSeq;
+    activeRequestSeq = mySeq;
     busy = true;
     pendingConversationId = convId;
     busyLabel = 'Thinking…';
@@ -502,45 +879,28 @@ function renderChatPanel(container, deps) {
     if (isContextEnabled()) {
       systemPrompt = await buildContextSystem(convId, text);
     }
+    if (activeRequestSeq !== mySeq) return;
 
     try {
       const request = { messages: windowMessages };
       if (systemPrompt) request.system = systemPrompt;
-      const result = await deps.complete(request);
-      if (result && result.error) {
-        throw new Error(result.error);
-      }
-      const content = result && typeof result.content === 'string' ? result.content : '';
-      if (!content.trim()) {
-        throw new Error('AI provider returned an empty response.');
-      }
-      const target = conversations.find((entry) => entry.id === convId);
-      if (target) {
-        target.messages.push({ role: 'assistant', content });
-        target.updatedAt = Date.now();
-        conversations = upsertConversation(conversations, target);
-        persist();
-        if (activeId === convId) {
-          removeBusy();
-          appendMessage('assistant', content, target.messages.length - 1);
-        }
-        renderConversationOptions();
-      } else if (activeId === convId) {
-        removeBusy();
-      }
+      const outcome = await runAIRequest({ convId, request });
+      if (activeRequestSeq !== mySeq) return;
+      applyOutcome(convId, outcome);
     } catch (error) {
-      const target = conversations.find((entry) => entry.id === convId);
-      if (target && activeId === convId) {
+      if (activeRequestSeq === mySeq && activeId === convId) {
         removeBusy();
-        appendMessage('assistant', `Error: ${error.message || 'request failed'}`);
+        appendMessage('assistant', `Error: ${(error && error.message) || 'request failed'}`);
       }
     } finally {
-      busy = false;
-      pendingConversationId = null;
-      busyLabel = 'Thinking…';
-      removeBusy();
-      renderBadge();
-      inputEl.focus();
+      if (activeRequestSeq === mySeq) {
+        busy = false;
+        pendingConversationId = null;
+        busyLabel = 'Thinking…';
+        removeBusy();
+        renderBadge();
+        inputEl.focus();
+      }
     }
   }
 
@@ -602,6 +962,8 @@ function renderChatPanel(container, deps) {
 
     const convId = conversation.id;
     const token = ++regenerateToken;
+    const mySeq = ++requestSeq;
+    activeRequestSeq = mySeq;
     const history = conversation.messages.slice(0, index);
     const windowMessages = history.slice(-12);
 
@@ -623,53 +985,37 @@ function renderChatPanel(container, deps) {
       let systemPrompt = '';
       if (isContextEnabled()) {
         systemPrompt = await buildContextSystem(convId, query);
-        if (token !== regenerateToken) return;
+        if (token !== regenerateToken || activeRequestSeq !== mySeq) return;
       }
 
       const request = { messages: windowMessages };
       if (systemPrompt) request.system = systemPrompt;
-      const result = await deps.complete(request);
-      if (token !== regenerateToken) return;
-      if (result && result.error) {
-        throw new Error(result.error);
-      }
-      const content = result && typeof result.content === 'string' ? result.content : '';
-      if (!content.trim()) {
-        throw new Error('AI provider returned an empty response.');
-      }
-      const target = conversations.find((entry) => entry.id === convId);
-      if (target) {
-        target.messages.push({ role: 'assistant', content });
-        target.updatedAt = Date.now();
-        conversations = upsertConversation(conversations, target);
-        persist();
-        if (activeId === convId) {
-          removeBusy();
-          appendMessage('assistant', content, target.messages.length - 1);
-        }
-        renderConversationOptions();
-      } else if (activeId === convId) {
-        removeBusy();
-      }
+      const outcome = await runAIRequest({ convId, request });
+      if (token !== regenerateToken || activeRequestSeq !== mySeq) return;
+      applyOutcome(convId, outcome);
     } catch (error) {
-      if (token !== regenerateToken) return;
-      const target = conversations.find((entry) => entry.id === convId);
-      if (target && activeId === convId) {
+      if (token !== regenerateToken || activeRequestSeq !== mySeq) return;
+      if (activeId === convId) {
         removeBusy();
-        appendMessage('assistant', `Error: ${error.message || 'request failed'}`);
+        appendMessage('assistant', `Error: ${(error && error.message) || 'request failed'}`);
       }
     } finally {
-      busy = false;
-      pendingConversationId = null;
-      busyLabel = 'Thinking…';
-      removeBusy();
-      renderBadge();
-      inputEl.focus();
+      if (activeRequestSeq === mySeq) {
+        busy = false;
+        pendingConversationId = null;
+        busyLabel = 'Thinking…';
+        removeBusy();
+        renderBadge();
+        inputEl.focus();
+      }
     }
   }
 
   // --- Wire events ----------------------------------------------------------
   sendBtn.addEventListener('click', send);
+  stopBtn.addEventListener('click', () => {
+    stopGenerating();
+  });
   messagesEl.addEventListener('click', (event) => {
     const button =
       event.target && event.target.closest ? event.target.closest('[data-action]') : null;
@@ -713,6 +1059,7 @@ function renderChatPanel(container, deps) {
   clearBtn.addEventListener('click', () => {
     const conversation = activeConversation();
     if (!conversation) return;
+    cancelStreamOnNavigation();
     invalidateRegenerate();
     conversation.messages = [];
     conversation.title = DEFAULT_TITLE;
@@ -781,7 +1128,37 @@ function renderChatPanel(container, deps) {
     }
   }
 
-  return { updateStatus, renderBadge };
+  /** Tear down listeners and abort any in-flight stream. */
+  function destroy() {
+    const stream = activeStream;
+    if (stream && !stream.settled) {
+      stream.cancelledByNavigation = true;
+      cleanupStream(stream);
+      removeStreamBubble(stream);
+      stream.settled = true;
+      activeStream = null;
+      if (typeof deps.streamCancel === 'function') {
+        try {
+          const result = deps.streamCancel({ requestId: stream.requestId });
+          if (result && typeof result.catch === 'function') result.catch(() => {});
+        } catch {
+          // Teardown cancellation is best-effort.
+        }
+      }
+      if (typeof stream.resolveRaw === 'function') stream.resolveRaw({ type: 'cancelled' });
+    } else if (activeStream) {
+      cleanupStream(activeStream);
+      activeStream = null;
+    }
+    activeRequestSeq = 0;
+    busy = false;
+    pendingConversationId = null;
+    removeBusy();
+    updateStopButton();
+    if (panel.parentNode) panel.remove();
+  }
+
+  return { updateStatus, renderBadge, destroy };
 }
 
 module.exports = { renderChatPanel, NEW_CHAT_OPTION };

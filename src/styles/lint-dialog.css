@@ -1788,7 +1788,7 @@ body[data-app-theme] #pdf-annotations-dialog .hidden {
 }
 #diagnostics-dialog .diagnostics-status--error {
   background: hsla(0, 84%, 60%, 0.12);
-  color: var(--cams-danger, #ef4444);
+  color: hsl(0, 74%, 30%);
 }
 #diagnostics-dialog .diagnostics-consent {
   margin-bottom: 12px;
@@ -2166,8 +2166,8 @@ body[data-app-theme] #pdf-annotations-dialog .hidden {
   color: var(--modal-muted, #5e646b);
 }
 #template-manager-dialog .template-manager-badge--built-in {
-  border-color: var(--cams-brand, #e5461f);
-  color: var(--cams-brand, #e5461f);
+  border-color: var(--cams-brand-dark, #c93a18);
+  color: var(--cams-brand-dark, #c93a18);
 }
 #template-manager-dialog .template-manager-badge--custom {
   border-color: var(--cams-success, #1a7a56);
@@ -2209,7 +2209,7 @@ body[data-app-theme] #pdf-annotations-dialog .hidden {
   font-family: var(--cams-font-sans, system-ui, sans-serif);
   font-size: 12px;
   font-weight: 600;
-  color: var(--cams-danger, #ef4444);
+  color: hsl(0, 74%, 30%);
 }
 #template-manager-dialog .template-manager-empty {
   margin: 0;
@@ -2219,5 +2219,667 @@ body[data-app-theme] #pdf-annotations-dialog .hidden {
   text-align: center;
   font-family: var(--cams-font-sans, system-ui, sans-serif);
   font-size: 12.5px;
+  color: var(--modal-muted, #5e646b);
+}
+
+/* Snippet manager panel and tabs (v5 M5.7) */
+#template-manager-dialog .template-manager-tabs {
+  display: flex;
+  gap: 4px;
+  margin-bottom: 12px;
+  border-bottom: 1px solid var(--modal-border, #e3e6ea);
+}
+#template-manager-dialog .template-manager-tab {
+  padding: 7px 14px;
+  border: none;
+  border-bottom: 2px solid transparent;
+  border-radius: var(--cams-radius-md, 8px) var(--cams-radius-md, 8px) 0 0;
+  background: transparent;
+  font-family: var(--cams-font-sans, system-ui, sans-serif);
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--modal-muted, #5e646b);
+  cursor: pointer;
+}
+#template-manager-dialog .template-manager-tab:hover {
+  color: var(--modal-text, #1f2429);
+  background: var(--modal-bg-2, #f7f8fa);
+}
+#template-manager-dialog .template-manager-tab[aria-selected='true'] {
+  color: var(--cams-brand-dark, #c93a18);
+  border-bottom-color: var(--cams-brand-dark, #c93a18);
+}
+#template-manager-dialog .template-manager-tab:focus-visible {
+  outline: 2px solid var(--cams-brand, #e5461f);
+  outline-offset: -2px;
+}
+#template-manager-dialog .template-manager-panel.hidden {
+  display: none;
+}
+#template-manager-dialog .snippet-manager-status {
+  margin-bottom: 10px;
+  padding: 9px 12px;
+  border: 1px solid var(--modal-border, #e3e6ea);
+  border-radius: var(--cams-radius-md, 8px);
+  background: var(--modal-bg-2, #f7f8fa);
+  font-family: var(--cams-font-sans, system-ui, sans-serif);
+  font-size: 12.5px;
+  line-height: 1.45;
+  color: var(--modal-text, #1f2429);
+  overflow-wrap: anywhere;
+}
+#template-manager-dialog .snippet-manager-status.hidden {
+  display: none;
+}
+#template-manager-dialog .snippet-manager-status--info {
+  background: var(--modal-bg-2, #f7f8fa);
+  border-color: var(--modal-border, #e3e6ea);
+  color: var(--modal-text, #1f2429);
+}
+#template-manager-dialog .snippet-manager-status--success {
+  background: hsla(160, 65%, 29%, 0.1);
+  border-color: hsla(160, 65%, 29%, 0.28);
+  color: hsl(160, 65%, 24%);
+}
+#template-manager-dialog .snippet-manager-status--error {
+  background: hsla(0, 84%, 60%, 0.1);
+  border-color: hsla(0, 84%, 60%, 0.32);
+  color: hsl(0, 70%, 35%);
+}
+#template-manager-dialog .snippet-manager-summary {
+  margin: 0 0 10px;
+  font-family: var(--cams-font-sans, system-ui, sans-serif);
+  font-size: 12px;
+  color: var(--modal-muted, #5e646b);
+}
+#template-manager-dialog .snippet-manager-controls {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  margin-bottom: 12px;
+}
+#template-manager-dialog .snippet-manager-controls input[type='search'],
+#template-manager-dialog .snippet-manager-controls select {
+  padding: 6px 8px;
+  border: 1px solid var(--modal-border, #e3e6ea);
+  border-radius: var(--cams-radius-md, 8px);
+  background: var(--modal-input, #ffffff);
+  color: var(--modal-text, #1f2429);
+  font-family: var(--cams-font-sans, system-ui, sans-serif);
+  font-size: 12.5px;
+}
+#template-manager-dialog .snippet-manager-controls input[type='search'] {
+  flex: 1 1 180px;
+  min-width: 140px;
+}
+#template-manager-dialog .snippet-manager-controls select {
+  min-width: 150px;
+}
+#template-manager-dialog .snippet-manager-controls input:focus,
+#template-manager-dialog .snippet-manager-controls select:focus {
+  outline: 2px solid var(--cams-brand, #e5461f);
+  outline-offset: 1px;
+}
+#template-manager-dialog .snippet-manager-form {
+  margin-bottom: 14px;
+  padding: 14px;
+  border: 1px solid var(--modal-border, #e3e6ea);
+  border-radius: var(--cams-radius-lg, 12px);
+  background: var(--modal-bg-2, #f7f8fa);
+}
+#template-manager-dialog .snippet-manager-form.hidden {
+  display: none;
+}
+#template-manager-dialog .snippet-manager-form-heading {
+  margin: 0 0 10px;
+  font-family: var(--cams-font-sans, system-ui, sans-serif);
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--modal-text, #1f2429);
+}
+#template-manager-dialog .snippet-manager-form-error {
+  margin-bottom: 10px;
+  padding: 8px 10px;
+  border: 1px solid hsla(0, 84%, 60%, 0.32);
+  border-radius: var(--cams-radius-md, 8px);
+  background: hsla(0, 84%, 60%, 0.08);
+  font-family: var(--cams-font-sans, system-ui, sans-serif);
+  font-size: 12px;
+  color: hsl(0, 70%, 35%);
+  overflow-wrap: anywhere;
+}
+#template-manager-dialog .snippet-manager-form-error.hidden {
+  display: none;
+}
+#template-manager-dialog .snippet-manager-field-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+#template-manager-dialog .snippet-manager-field-row .snippet-manager-field {
+  flex: 1 1 200px;
+}
+#template-manager-dialog .snippet-manager-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-bottom: 10px;
+}
+#template-manager-dialog .snippet-manager-field label {
+  font-family: var(--cams-font-sans, system-ui, sans-serif);
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--modal-text, #1f2429);
+}
+#template-manager-dialog .snippet-manager-field input,
+#template-manager-dialog .snippet-manager-field textarea {
+  padding: 7px 10px;
+  border: 1px solid var(--modal-border, #e3e6ea);
+  border-radius: var(--cams-radius-md, 8px);
+  background: var(--modal-input, #ffffff);
+  color: var(--modal-text, #1f2429);
+  font-family: var(--cams-font-sans, system-ui, sans-serif);
+  font-size: 13px;
+  line-height: 1.45;
+}
+#template-manager-dialog .snippet-manager-field textarea.snippet-manager-form-code {
+  min-height: 160px;
+  resize: vertical;
+  font-family: var(--cams-font-mono, ui-monospace, monospace);
+  font-size: 12.5px;
+  white-space: pre;
+}
+#template-manager-dialog .snippet-manager-field input:focus,
+#template-manager-dialog .snippet-manager-field textarea:focus {
+  outline: 2px solid var(--cams-brand, #e5461f);
+  outline-offset: 1px;
+}
+#template-manager-dialog .snippet-manager-field input[aria-invalid='true'],
+#template-manager-dialog .snippet-manager-field textarea[aria-invalid='true'] {
+  border-color: var(--cams-danger, #ef4444);
+}
+#template-manager-dialog .snippet-manager-form-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 10px;
+}
+#template-manager-dialog .snippet-manager-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-height: 46vh;
+  overflow-y: auto;
+  padding-right: 2px;
+}
+#template-manager-dialog .snippet-manager-card {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 11px 13px;
+  border: 1px solid var(--modal-border, #e3e6ea);
+  border-radius: var(--cams-radius-md, 8px);
+  background: var(--modal-bg, #ffffff);
+}
+#template-manager-dialog .snippet-manager-card-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+#template-manager-dialog .snippet-manager-card-title {
+  margin: 0;
+  font-family: var(--cams-font-sans, system-ui, sans-serif);
+  font-size: 13.5px;
+  font-weight: 700;
+  color: var(--modal-text, #1f2429);
+  overflow-wrap: anywhere;
+}
+#template-manager-dialog .snippet-manager-card-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+#template-manager-dialog .snippet-manager-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border: 1px solid var(--modal-border, #e3e6ea);
+  border-radius: 999px;
+  background: var(--modal-bg-2, #f7f8fa);
+  font-family: var(--cams-font-sans, system-ui, sans-serif);
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--modal-muted, #5e646b);
+}
+#template-manager-dialog .snippet-manager-badge--language {
+  border-color: var(--cams-brand, #e5461f);
+  color: var(--cams-brand, #e5461f);
+}
+#template-manager-dialog .snippet-manager-card-description {
+  margin: 0;
+  font-family: var(--cams-font-sans, system-ui, sans-serif);
+  font-size: 12px;
+  color: var(--modal-muted, #5e646b);
+  overflow-wrap: anywhere;
+}
+#template-manager-dialog .snippet-manager-card-preview {
+  margin: 0;
+  padding: 6px 8px;
+  max-height: 86px;
+  overflow-y: auto;
+  border-radius: var(--cams-radius-md, 8px);
+  background: var(--modal-bg-2, #f7f8fa);
+  font-family: var(--cams-font-mono, ui-monospace, monospace);
+  font-size: 11.5px;
+  line-height: 1.45;
+  color: var(--modal-muted, #5e646b);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+#template-manager-dialog .snippet-manager-card-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+#template-manager-dialog .snippet-manager-card-actions .btn {
+  min-height: 28px;
+  padding: 4px 10px;
+  font-size: 12px;
+}
+#template-manager-dialog .snippet-manager-delete-warning {
+  font-family: var(--cams-font-sans, system-ui, sans-serif);
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--cams-danger, #ef4444);
+}
+#template-manager-dialog .snippet-manager-empty {
+  margin: 0;
+  padding: 18px;
+  border: 1px dashed var(--modal-border, #e3e6ea);
+  border-radius: var(--cams-radius-md, 8px);
+  text-align: center;
+  font-family: var(--cams-font-sans, system-ui, sans-serif);
+  font-size: 12.5px;
+  color: var(--modal-muted, #5e646b);
+}
+
+/* ==========================================================================
+   Batch Jobs dialog (src/renderer/batch-jobs-dialog.js, v5 M4.7)
+   Scoped under #batch-jobs-dialog so it never leaks into other dialogs.
+   ========================================================================== */
+
+#batch-jobs-dialog .batch-jobs-dialog-content {
+  max-width: 820px;
+}
+
+#batch-jobs-dialog .batch-jobs-status {
+  margin-bottom: 12px;
+  padding: 9px 12px;
+  border: 1px solid var(--modal-border, #e3e6ea);
+  border-radius: var(--cams-radius-md, 8px);
+  background: var(--modal-bg-2, #f7f8fa);
+  font-family: var(--cams-font-sans, system-ui, sans-serif);
+  font-size: 12.5px;
+  line-height: 1.45;
+  color: var(--modal-text, #1f2429);
+  overflow-wrap: anywhere;
+}
+
+#batch-jobs-dialog .batch-jobs-status--success {
+  background: hsla(160, 65%, 29%, 0.1);
+  border-color: hsla(160, 65%, 29%, 0.28);
+  color: hsl(160, 65%, 24%);
+}
+
+#batch-jobs-dialog .batch-jobs-status--error {
+  background: hsla(0, 84%, 60%, 0.1);
+  border-color: hsla(0, 84%, 60%, 0.32);
+  color: hsl(0, 70%, 35%);
+}
+
+#batch-jobs-dialog .batch-jobs-section {
+  margin-bottom: 14px;
+  padding: 12px 14px;
+  border: 1px solid var(--modal-border, #e3e6ea);
+  border-radius: var(--cams-radius-lg, 12px);
+  background: var(--modal-bg-2, #f7f8fa);
+}
+
+#batch-jobs-dialog .batch-jobs-section-title {
+  margin: 0 0 10px;
+  font-family: var(--cams-font-sans, system-ui, sans-serif);
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--modal-text, #1f2429);
+}
+
+#batch-jobs-dialog .batch-jobs-row {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-bottom: 9px;
+}
+
+#batch-jobs-dialog .batch-jobs-row > label,
+#batch-jobs-dialog .batch-jobs-concurrency label {
+  font-family: var(--cams-font-sans, system-ui, sans-serif);
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--modal-muted, #5e646b);
+}
+
+#batch-jobs-dialog .batch-jobs-folder-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+#batch-jobs-dialog .batch-jobs-folder-row input {
+  flex: 1;
+  min-width: 0;
+}
+
+#batch-jobs-dialog .batch-jobs-folder-row .btn {
+  white-space: nowrap;
+}
+
+#batch-jobs-dialog .batch-jobs-inline-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 10px;
+}
+
+#batch-jobs-dialog .batch-jobs-checkbox {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-family: var(--cams-font-sans, system-ui, sans-serif);
+  font-size: 12.5px;
+  color: var(--modal-text, #1f2429);
+}
+
+#batch-jobs-dialog .batch-jobs-concurrency {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+#batch-jobs-dialog .batch-jobs-concurrency input {
+  width: 64px;
+}
+
+#batch-jobs-dialog .batch-jobs-create-row {
+  display: flex;
+  justify-content: flex-end;
+}
+
+#batch-jobs-dialog .batch-jobs-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+
+#batch-jobs-dialog .batch-jobs-summary {
+  font-family: var(--cams-font-sans, system-ui, sans-serif);
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--modal-muted, #5e646b);
+}
+
+#batch-jobs-dialog .batch-jobs-toolbar-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+#batch-jobs-dialog .batch-jobs-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-height: 48vh;
+  overflow-y: auto;
+  padding-right: 2px;
+}
+
+#batch-jobs-dialog .batch-jobs-empty {
+  margin: 0;
+  padding: 18px;
+  border: 1px dashed var(--modal-border, #e3e6ea);
+  border-radius: var(--cams-radius-md, 8px);
+  text-align: center;
+  font-family: var(--cams-font-sans, system-ui, sans-serif);
+  font-size: 12.5px;
+  color: var(--modal-muted, #5e646b);
+}
+
+#batch-jobs-dialog .batch-jobs-card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 11px 13px;
+  border: 1px solid var(--modal-border, #e3e6ea);
+  border-radius: var(--cams-radius-md, 8px);
+  background: var(--modal-bg, #ffffff);
+}
+
+#batch-jobs-dialog .batch-jobs-card-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+#batch-jobs-dialog .batch-jobs-card-heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+#batch-jobs-dialog .batch-jobs-card-title {
+  margin: 0;
+  font-family: var(--cams-font-sans, system-ui, sans-serif);
+  font-size: 13.5px;
+  font-weight: 700;
+  color: var(--modal-text, #1f2429);
+  overflow-wrap: anywhere;
+}
+
+#batch-jobs-dialog .batch-jobs-card-badges {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+#batch-jobs-dialog .batch-jobs-badge,
+#batch-jobs-dialog .batch-jobs-file-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border: 1px solid var(--modal-border, #e3e6ea);
+  border-radius: 999px;
+  background: var(--modal-bg-2, #f7f8fa);
+  font-family: var(--cams-font-sans, system-ui, sans-serif);
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1.4;
+  white-space: nowrap;
+  color: var(--modal-muted, #5e646b);
+}
+
+#batch-jobs-dialog .batch-jobs-badge--operation {
+  font-family: var(--cams-font-mono, ui-monospace, monospace);
+  text-transform: uppercase;
+  letter-spacing: 0.02em;
+}
+
+#batch-jobs-dialog .batch-jobs-badge--queued,
+#batch-jobs-dialog .batch-jobs-file-badge--pending {
+  background: hsla(199, 89%, 48%, 0.12);
+  border-color: hsla(199, 89%, 48%, 0.3);
+  color: hsl(205, 75%, 30%);
+}
+
+#batch-jobs-dialog .batch-jobs-badge--running,
+#batch-jobs-dialog .batch-jobs-file-badge--running {
+  background: var(--cams-ring, rgba(229, 70, 31, 0.28));
+  border-color: var(--cams-brand, #e5461f);
+  color: var(--cams-brand-dark, #c93a18);
+}
+
+#batch-jobs-dialog .batch-jobs-badge--completed,
+#batch-jobs-dialog .batch-jobs-file-badge--done {
+  background: hsla(160, 65%, 29%, 0.1);
+  border-color: hsla(160, 65%, 29%, 0.28);
+  color: hsl(160, 65%, 24%);
+}
+
+#batch-jobs-dialog .batch-jobs-badge--failed,
+#batch-jobs-dialog .batch-jobs-file-badge--failed {
+  background: hsla(0, 84%, 60%, 0.1);
+  border-color: hsla(0, 84%, 60%, 0.32);
+  color: hsl(0, 70%, 35%);
+}
+
+#batch-jobs-dialog .batch-jobs-badge--partial {
+  background: hsla(45, 93%, 47%, 0.14);
+  border-color: hsla(38, 92%, 44%, 0.32);
+  color: hsl(32, 80%, 30%);
+}
+
+#batch-jobs-dialog .batch-jobs-badge--cancelled,
+#batch-jobs-dialog .batch-jobs-file-badge--cancelled {
+  background: var(--modal-bg-2, #f7f8fa);
+  border-color: var(--modal-border, #e3e6ea);
+  color: var(--modal-muted, #5e646b);
+}
+
+#batch-jobs-dialog .batch-jobs-progress-wrap {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+#batch-jobs-dialog .batch-jobs-progress {
+  flex: 1;
+  height: 6px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: var(--modal-bg-2, #f7f8fa);
+  box-shadow: inset 0 0 0 1px var(--modal-border, #e3e6ea);
+}
+
+#batch-jobs-dialog .batch-jobs-progress-fill {
+  height: 100%;
+  border-radius: 999px;
+  background: var(--cams-brand, #e5461f);
+  transition: width 160ms ease;
+}
+
+#batch-jobs-dialog .batch-jobs-progress-text {
+  flex: 0 0 auto;
+  font-family: var(--cams-font-sans, system-ui, sans-serif);
+  font-size: 11.5px;
+  font-variant-numeric: tabular-nums;
+  color: var(--modal-muted, #5e646b);
+}
+
+#batch-jobs-dialog .batch-jobs-card-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  font-family: var(--cams-font-sans, system-ui, sans-serif);
+  font-size: 11px;
+  color: var(--modal-muted, #5e646b);
+}
+
+#batch-jobs-dialog .batch-jobs-timestamp {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+#batch-jobs-dialog .batch-jobs-card-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+#batch-jobs-dialog .batch-jobs-card-actions .btn {
+  min-height: 28px;
+  padding: 4px 10px;
+  font-size: 12px;
+}
+
+#batch-jobs-dialog .batch-jobs-files {
+  border-top: 1px solid var(--modal-border, #e3e6ea);
+  padding-top: 6px;
+}
+
+#batch-jobs-dialog .batch-jobs-files-summary {
+  cursor: pointer;
+  font-family: var(--cams-font-sans, system-ui, sans-serif);
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--modal-muted, #5e646b);
+}
+
+#batch-jobs-dialog .batch-jobs-file-list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 8px 0 0;
+  padding: 0;
+  list-style: none;
+  max-height: 200px;
+  overflow-y: auto;
+}
+
+#batch-jobs-dialog .batch-jobs-file {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 6px;
+  border-radius: var(--cams-radius-sm, 4px);
+  background: var(--modal-bg-2, #f7f8fa);
+  font-family: var(--cams-font-sans, system-ui, sans-serif);
+  font-size: 11.5px;
+}
+
+#batch-jobs-dialog .batch-jobs-file-name {
+  flex: 1;
+  min-width: 80px;
+  font-family: var(--cams-font-mono, ui-monospace, monospace);
+  font-size: 11px;
+  color: var(--modal-text, #1f2429);
+  overflow-wrap: anywhere;
+}
+
+#batch-jobs-dialog .batch-jobs-file-error {
+  flex: 1 0 100%;
+  font-size: 11px;
+  color: hsl(0, 70%, 35%);
+  overflow-wrap: anywhere;
+}
+
+#batch-jobs-dialog .batch-jobs-files-more {
+  margin: 6px 0 0;
+  font-family: var(--cams-font-sans, system-ui, sans-serif);
+  font-size: 11.5px;
   color: var(--modal-muted, #5e646b);
 }

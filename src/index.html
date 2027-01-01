@@ -2,11 +2,15 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
-    <!-- CSP: unsafe-inline/unsafe-eval required for marked.js extensions and Mermaid -->
-    <!-- TODO: Migrate to nonce-based CSP for better security -->
+    <!--
+      Strict CSP (M1.2): scripts run only from local bundle files — no
+      unsafe-eval, no inline script. 'unsafe-inline' remains for style-src only
+      because the editor, Mermaid/KaTeX and dialogs use dynamic inline styles.
+      blob: worker-src supports Mermaid 13 / PDF.js worker workers.
+    -->
     <meta
       http-equiv="Content-Security-Policy"
-      content="default-src 'self'; script-src 'self' 'unsafe-inline' 'unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self';"
+      content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'; worker-src 'self' blob:; media-src 'self' blob: data:; object-src 'none'; base-uri 'self'; form-action 'none';"
     />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>MarkdownConverter</title>
@@ -149,9 +153,9 @@
     <link rel="stylesheet" href="styles/lint-dialog.css" />
   </head>
   <body data-app-theme="light">
-    <!-- Skip link for keyboard navigation -->
-    <a href="#editor-container" class="skip-link">Skip to editor</a>
-    <div class="container">
+    <div class="container" role="main">
+      <!-- Skip link for keyboard navigation -->
+      <a href="#editor-container" class="skip-link">Skip to editor</a>
       <!-- App Header with ConcreteInfo Logo -->
       <div class="app-header" id="app-header">
         <div class="app-header-left">
@@ -162,8 +166,8 @@
           <span class="app-version" id="app-version-display"></span>
         </div>
       </div>
-      <div class="tab-bar" id="tab-bar" role="tablist" aria-label="Document tabs">
-        <div class="tab active" data-tab-id="1" role="tab" aria-selected="true">
+      <div class="tab-bar" id="tab-bar" aria-label="Document tabs">
+        <div class="tab active" data-tab-id="1">
           <span class="tab-title">Untitled</span>
           <button class="tab-close" title="Close tab" aria-label="Close tab">×</button>
         </div>
@@ -2552,7 +2556,7 @@
         </div>
 
         <!-- Editor Container -->
-        <div class="editor-container">
+        <div class="editor-container" id="editor-container">
           <div class="tab-content active" id="tab-content-1" data-tab-id="1">
             <div id="editor-pane-1" class="pane">
               <div class="editor-wrapper">
@@ -2711,6 +2715,6 @@
 
     <script src="utils/ModalManager.js"></script>
     <script src="renderer/lucide-icons.bundle.js"></script>
-    <script src="renderer.js"></script>
+    <script src="renderer/app.bundle.js"></script>
   </body>
 </html>

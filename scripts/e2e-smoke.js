@@ -26,9 +26,10 @@ const net = require('net');
 
 let DEBUG_PORT = Number(process.env.MC_E2E_PORT || 0);
 const ROOT = path.resolve(__dirname, '..');
-const TIMEOUT_MS = Number(process.env.MC_E2E_TIMEOUT || 45000);
+const TIMEOUT_MS = Number(process.env.MC_E2E_TIMEOUT || 65000);
 
 const results = [];
+const dialogAxeResults = [];
 let child = null;
 let ws = null;
 let nextId = 1;
@@ -87,6 +88,23 @@ function connectCdp(wsUrl) {
       } catch {
         return;
       }
+      if (message.method === 'Runtime.exceptionThrown') {
+        const details = message.params && message.params.exceptionDetails;
+        const text =
+          (details && details.exception && details.exception.description) ||
+          (details && details.text) ||
+          'renderer exception';
+        if (process.env.MC_E2E_VERBOSE) console.error(`[e2e][renderer-exception] ${text}`);
+        return;
+      }
+      if (message.method === 'Runtime.consoleAPICalled' && process.env.MC_E2E_VERBOSE) {
+        const parts = (message.params.args || []).map((arg) => arg.value ?? arg.description ?? '');
+        const kind = message.params.type || 'log';
+        if (kind === 'error' || kind === 'warning') {
+          console.error(`[e2e][renderer-${kind}] ${parts.join(' ')}`);
+        }
+        return;
+      }
       if (!message.id || !pending.has(message.id)) return;
       const { resolve: resolveCall, reject: rejectCall } = pending.get(message.id);
       pending.delete(message.id);
@@ -134,6 +152,27 @@ async function evaluate(expression) {
   return result.result?.value;
 }
 
+async function auditOpenDialog(name) {
+  try {
+    const violations = await evaluate(`(async () => {
+      if (!window.axe) return [];
+      const results = await window.axe.run(document, { resultTypes: ['violations'] });
+      return results.violations.map((v) => ({
+        id: v.id,
+        impact: v.impact,
+        nodes: v.nodes.length,
+        targets: v.nodes.slice(0, 2).map((n) => n.target && n.target.join(' ')),
+      }));
+    })()`);
+    dialogAxeResults.push({ dialog: name, violations: violations || [] });
+  } catch (error) {
+    dialogAxeResults.push({
+      dialog: name,
+      violations: [{ id: 'axe-error', impact: 'serious', nodes: 1, targets: [error.message] }],
+    });
+  }
+}
+
 function getFreePort() {
   return new Promise((resolve, reject) => {
     const server = net.createServer();
@@ -144,6 +183,33 @@ function getFreePort() {
       server.close(() => resolve(port));
     });
   });
+}
+
+async function setEditorText(text) {
+  await evaluate(`(() => {
+    const content = document.querySelector('.tab-content.active .cm-content') ||
+      document.querySelector('.cm-content');
+    if (!content) return false;
+    content.focus();
+    return true;
+  })()`);
+  // Select all (Ctrl+A) then replace via Backspace + insertText so CodeMirror
+  // receives the edit through real input events.
+  const key = (type, keyName, code, vk, modifiers = 0) =>
+    cdpSend('Input.dispatchKeyEvent', {
+      type,
+      key: keyName,
+      code,
+      windowsVirtualKeyCode: vk,
+      nativeVirtualKeyCode: vk,
+      modifiers,
+    });
+  await key('keyDown', 'a', 'KeyA', 65, 2);
+  await key('keyUp', 'a', 'KeyA', 65, 2);
+  await key('keyDown', 'Backspace', 'Backspace', 8);
+  await key('keyUp', 'Backspace', 'Backspace', 8);
+  if (text) await cdpSend('Input.insertText', { text });
+  return true;
 }
 
 async function launchElectron() {
@@ -206,10 +272,36 @@ async function findPageTarget() {
   );
 }
 
-async function runChecks() {
+function createBatchFixture() {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'mc-e2e-batch-'));
+  const inputDir = path.join(root, 'input');
+  const outputDir = path.join(root, 'output');
+  fs.mkdirSync(path.join(inputDir, 'nested'), { recursive: true });
+  fs.writeFileSync(path.join(inputDir, 'one.md'), '# One\n\nFirst batch document.\n', 'utf8');
+  fs.writeFileSync(
+    path.join(inputDir, 'nested', 'two.md'),
+    '# Two\n\nSecond batch document.\n',
+    'utf8'
+  );
+  return { root, inputDir, outputDir };
+}
+
+async function createTestPdf() {
+  const { PDFDocument, StandardFonts, rgb } = require('@cantoo/pdf-lib');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'mc-e2e-pdf-'));
+  const pdfPath = path.join(dir, 'e2e-sample.pdf');
+  const doc = await PDFDocument.create();
+  const page = doc.addPage([420, 300]);
+  const font = await doc.embedFont(StandardFonts.Helvetica);
+  page.drawText('Hello PDF Viewer', { x: 40, y: 240, size: 18, font, color: rgb(0.1, 0.1, 0.1) });
+  fs.writeFileSync(pdfPath, await doc.save());
+  return pdfPath;
+}
+
+async function runChecks(pdfPath, batchFixture) {
   await cdpSend('Runtime.enable');
 
-  // 1. Boot + editor mount (wait for async DOMContentLoaded setup)
+  // 1. Boot + editor mount + sandbox security boundary
   let booted = false;
   try {
     booted = await waitFor(
@@ -217,10 +309,8 @@ async function runChecks() {
         evaluate(`(() => {
           return Boolean(
             document.readyState === 'complete' &&
-            typeof tabManager !== 'undefined' &&
-            tabManager &&
-            typeof marked !== 'undefined' &&
-            typeof DOMPurify !== 'undefined' &&
+            window.electronAPI &&
+            typeof window.electronAPI.invoke === 'function' &&
             document.querySelector('.codemirror-container .cm-editor')
           );
         })()`),
@@ -232,13 +322,45 @@ async function runChecks() {
   record('app boots and editor mounts', booted === true);
   if (!booted) throw new Error('Editor did not mount');
 
-  // 2. Content -> live preview
-  await evaluate(`(() => {
-    const tab = tabManager.tabs.get(tabManager.activeTabId);
-    tabManager.setEditorContent(tab.id, '# Smoke Test\\n\\nHello **world** and [link](https://example.com).');
-    tabManager.updatePreview(tab.id, true);
-    return true;
+  const sandboxed = await evaluate(`(() => {
+    const api = window.electronAPI;
+    return (
+      typeof window.require === 'undefined' &&
+      typeof window.module === 'undefined' &&
+      typeof window.process === 'undefined' &&
+      api &&
+      typeof api.invoke === 'function' &&
+      typeof api.on === 'function' &&
+      typeof api.send === 'function' &&
+      typeof window.require !== 'function'
+    );
   })()`);
+  record('main window has no Node globals and exposes contextBridge API', sandboxed === true);
+
+  const cspCheck = await evaluate(`(() => {
+    const meta = document.querySelector('meta[http-equiv="Content-Security-Policy"]');
+    const csp = meta ? meta.getAttribute('content') || '' : '';
+    const scriptSrc = (csp.match(/script-src[^;]*/) || [''])[0];
+    return {
+      hasCsp: Boolean(csp),
+      noUnsafeEval: !/unsafe-eval/i.test(csp),
+      scriptSrcSelfOnly: !/unsafe-inline|unsafe-eval|\\*/.test(scriptSrc) &&
+        /script-src\\s+'self'/.test(csp),
+      noInlineScripts: document.querySelectorAll('script:not([src])').length === 0,
+    };
+  })()`);
+  record(
+    'strict CSP has no unsafe-eval/inline scripts',
+    cspCheck &&
+      cspCheck.hasCsp &&
+      cspCheck.noUnsafeEval &&
+      cspCheck.scriptSrcSelfOnly &&
+      cspCheck.noInlineScripts,
+    cspCheck ? JSON.stringify(cspCheck) : 'no CSP result'
+  );
+
+  // 2. Content -> live preview
+  await setEditorText('# Smoke Test\n\nHello **world** and [link](https://example.com).');
   const previewOk = await waitFor(
     () =>
       evaluate(`(() => {
@@ -254,16 +376,10 @@ async function runChecks() {
   record('markdown preview renders heading/emphasis/link', previewOk === true);
 
   // 3. Sanitisation: script + event handler must be removed
-  await evaluate(`(() => {
-    window.__e2eXss = undefined;
-    const tab = tabManager.tabs.get(tabManager.activeTabId);
-    tabManager.setEditorContent(
-      tab.id,
-      '# XSS\\n\\n<script>window.__e2eXss = "script"<\\/script>\\n\\n<img src="x" onerror="window.__e2eXss = 1">'
-    );
-    tabManager.updatePreview(tab.id, true);
-    return true;
-  })()`);
+  await evaluate(`(() => { window.__e2eXss = undefined; return true; })()`);
+  await setEditorText(
+    '# XSS\n\n<script>window.__e2eXss = "script"<\/script>\n\n<img src="x" onerror="window.__e2eXss = 1">'
+  );
   const sanitized = await waitFor(
     () =>
       evaluate(`(() => {
@@ -278,15 +394,7 @@ async function runChecks() {
   record('preview strips <script> and onerror handlers', sanitized === true);
 
   // 3b. Mermaid diagram rendering still works in the live preview.
-  await evaluate(`(() => {
-    const tab = tabManager.tabs.get(tabManager.activeTabId);
-    tabManager.setEditorContent(
-      tab.id,
-      '# Diagram\\n\\n~~~mermaid\\ngraph TD\\n  A[Start] --> B[Finish]\\n~~~'
-    );
-    tabManager.updatePreview(tab.id, true);
-    return true;
-  })()`);
+  await setEditorText('# Diagram\n\n~~~mermaid\ngraph TD\n  A[Start] --> B[Finish]\n~~~');
   let mermaidOk = false;
   try {
     mermaidOk = await waitFor(
@@ -303,6 +411,65 @@ async function runChecks() {
     mermaidOk = false;
   }
   record('Mermaid diagram renders in the live preview', mermaidOk === true);
+
+  // 3c. KaTeX math rendering still works under strict CSP.
+  await setEditorText('# Math\n\n$$E = mc^2$$');
+  let katexOk = false;
+  try {
+    katexOk = await waitFor(
+      () =>
+        evaluate(`(() => {
+          const preview = document.querySelector('.tab-content.active .preview-content');
+          if (!preview || !/Math/.test(preview.textContent)) return false;
+          const node = preview.querySelector('.katex');
+          return Boolean(node && node.textContent.trim().length > 0);
+        })()`),
+      { label: 'KaTeX render', timeoutMs: 8000 }
+    );
+  } catch {
+    katexOk = false;
+  }
+  record('KaTeX math renders in the live preview', katexOk === true);
+
+  // 3d. Automated accessibility audit (axe-core, injected via CDP).
+  let a11yOk = false;
+  let a11yDetail = '';
+  try {
+    const axeSource = fs.readFileSync(
+      path.join(ROOT, 'node_modules', 'axe-core', 'axe.min.js'),
+      'utf8'
+    );
+    await cdpSend('Runtime.evaluate', { expression: axeSource, returnByValue: true });
+    const report = await evaluate(`(async () => {
+      const results = await window.axe.run(document, {
+        resultTypes: ['violations'],
+      });
+      const summary = results.violations.map((v) => ({
+        id: v.id,
+        impact: v.impact,
+        help: v.help,
+        nodes: v.nodes.length,
+        targets: v.nodes.slice(0, 3).map((n) => n.target && n.target.join(' ')),
+      }));
+      return {
+        violations: summary,
+        critical: summary.filter((v) => v.impact === 'critical').length,
+        serious: summary.filter((v) => v.impact === 'serious').length,
+        moderate: summary.filter((v) => v.impact === 'moderate').length,
+        minor: summary.filter((v) => v.impact === 'minor').length,
+      };
+    })()`);
+    a11yOk = report && report.critical === 0 && report.serious === 0;
+    a11yDetail = JSON.stringify(report);
+  } catch (error) {
+    a11yOk = false;
+    a11yDetail = error.message;
+  }
+  record(
+    'axe-core accessibility audit has no critical/serious violations',
+    a11yOk === true,
+    a11yDetail
+  );
 
   // 4. Preferences dialog + tools buttons
   await evaluate(`(() => { window.openPreferencesDialog(); return true; })()`);
@@ -346,15 +513,83 @@ async function runChecks() {
     throw error;
   }
   record('Preferences modal opens with loaded controls + tool buttons', prefsOpen === true);
+  await waitFor(
+    () =>
+      evaluate(`(() => {
+        const el = document.getElementById('preferences-dialog');
+        return Boolean(el && el.classList.contains('open') && getComputedStyle(el).opacity === '1');
+      })()`),
+    { label: 'preferences transition', timeoutMs: 2500 }
+  ).catch(() => {});
+  await auditOpenDialog('Preferences');
   await evaluate(`(() => {
     const cancel = document.getElementById('pref-cancel');
     if (cancel) cancel.click();
     return true;
   })()`);
-  await waitFor(() => evaluate(`!document.getElementById('preferences-dialog').classList.contains('open')`), {
-    label: 'Preferences dialog close',
-  });
+  await waitFor(
+    () => evaluate(`!document.getElementById('preferences-dialog').classList.contains('open')`),
+    {
+      label: 'Preferences dialog close',
+    }
+  );
   record('Preferences modal closes via Cancel', true);
+
+  // 4b. Locale switch translates existing/open DOM and restores English.
+  await evaluate(`(() => { window.openPreferencesDialog(); return true; })()`);
+  await waitFor(
+    () =>
+      evaluate(`(() => {
+        const d = document.getElementById('preferences-dialog');
+        const label = d && d.querySelector('label[for="pref-locale"]');
+        return Boolean(d && d.classList.contains('open') && label && label.textContent.trim() === 'Interface language');
+      })()`),
+    { label: 'preferences ready for locale check', timeoutMs: 6000 }
+  ).catch(() => {});
+  await evaluate(`window.electronAPI.invoke('preferences:update', { locale: 'hi' })`);
+  let localeHiOk = false;
+  try {
+    localeHiOk = await waitFor(
+      () =>
+        evaluate(`(() => {
+          const label = document.querySelector('#preferences-dialog label[for="pref-locale"]');
+          return document.documentElement.lang === 'hi' && Boolean(label) &&
+            label.textContent.trim() === 'इंटरफ़ेस भाषा';
+        })()`),
+      { label: 'Hindi DOM translation', timeoutMs: 5000 }
+    );
+  } catch {
+    localeHiOk = false;
+  }
+  await evaluate(`window.electronAPI.invoke('preferences:update', { locale: 'en' })`);
+  let localeEnOk = false;
+  try {
+    localeEnOk = await waitFor(
+      () =>
+        evaluate(`(() => {
+          const label = document.querySelector('#preferences-dialog label[for="pref-locale"]');
+          return document.documentElement.lang === 'en' && Boolean(label) &&
+            label.textContent.trim() === 'Interface language';
+        })()`),
+      { label: 'English DOM translation restore', timeoutMs: 5000 }
+    );
+  } catch {
+    localeEnOk = false;
+  }
+  record('Locale switch translates DOM to Hindi and restores English', localeHiOk && localeEnOk);
+  await evaluate(`(() => {
+    const cancel = document.getElementById('pref-cancel');
+    if (cancel) cancel.click();
+    return true;
+  })()`);
+  await waitFor(
+    () =>
+      evaluate(`(() => {
+        const el = document.getElementById('preferences-dialog');
+        return !el || el.classList.contains('hidden') || getComputedStyle(el).visibility === 'hidden';
+      })()`),
+    { label: 'Preferences locale check close', timeoutMs: 4000 }
+  ).catch(() => {});
 
   // 5. Keyboard Shortcuts dialog
   await evaluate(`(() => { window.openShortcutsDialog(); return true; })()`);
@@ -368,6 +603,15 @@ async function runChecks() {
     { label: 'Shortcuts dialog open + rows' }
   );
   record('Keyboard Shortcuts modal opens and lists commands', shortcutsOpen === true);
+  await waitFor(
+    () =>
+      evaluate(`(() => {
+        const el = document.getElementById('shortcuts-dialog');
+        return Boolean(el && el.classList.contains('open') && getComputedStyle(el).opacity === '1');
+      })()`),
+    { label: 'shortcuts transition', timeoutMs: 2500 }
+  ).catch(() => {});
+  await auditOpenDialog('Keyboard Shortcuts');
   await evaluate(`(() => {
     const close = document.querySelector('#shortcuts-dialog .modal-close');
     if (close) close.click();
@@ -379,43 +623,150 @@ async function runChecks() {
   );
   record('Keyboard Shortcuts modal closes', true);
 
-  // 6. Tabs: create, pin, reorder
-  const tabState = await evaluate(`(() => {
-    const beforeSize = tabManager.tabs.size;
-    tabManager.createNewTab();
-    const ids = Array.from(tabManager.tabs.keys());
-    const first = ids[0];
-    const last = ids[ids.length - 1];
-    tabManager.togglePinTab(first);
-    tabManager.reorderTab(last, first, false);
-    const after = Array.from(tabManager.tabs.keys());
-    const pinnedTab = tabManager.tabs.get(first);
-    const order = document.querySelectorAll('.tab-bar .tab');
-    return {
-      beforeSize,
-      afterSize: after.length,
-      expectedFirst: String(last),
-      actualFirst: String(after[0]),
-      pinned: Boolean(pinnedTab && pinnedTab.pinned),
-      pinnedDomCount: document.querySelectorAll('.tab--pinned').length,
-      domFirst: order.length ? order[0].dataset.tabId : null,
-    };
-  })()`);
-  const tabsOk =
-    tabState.afterSize === tabState.beforeSize + 1 &&
-    tabState.pinned === true &&
-    tabState.pinnedDomCount === 1 &&
-    tabState.actualFirst === tabState.expectedFirst &&
-    tabState.domFirst === tabState.expectedFirst;
-  record('tabs create/pin/reorder update state and DOM', tabsOk === true);
+  // 6. Tabs: create, pin, drag-reorder via the real DOM
+  const beforeTabs = await evaluate(`document.querySelectorAll('.tab-bar .tab').length`);
+  await evaluate(`document.getElementById('new-tab-btn').click()`);
+  const afterCreate = await evaluate(`document.querySelectorAll('.tab-bar .tab').length`);
+  await waitFor(
+    () => evaluate(`document.querySelectorAll('.tab-bar .tab').length === ${beforeTabs + 1}`),
+    { label: 'new tab created', timeoutMs: 4000 }
+  );
 
-  // Clean up the pinned test tab so the session is left tidy.
+  // Pin the first tab via its context menu.
   await evaluate(`(() => {
-    const ids = Array.from(tabManager.tabs.keys());
-    const first = tabManager.tabs.get(ids[0]);
-    if (first && first.pinned) tabManager.togglePinTab(ids[0]);
+    const tab = document.querySelector('.tab-bar .tab');
+    const rect = tab.getBoundingClientRect();
+    tab.dispatchEvent(new MouseEvent('contextmenu', {
+      bubbles: true,
+      cancelable: true,
+      clientX: rect.left + 10,
+      clientY: rect.top + 10,
+    }));
     return true;
   })()`);
+  const pinnedViaMenu = await evaluate(`(() => {
+    const item = Array.from(document.querySelectorAll('.tab-context-menu-item'))
+      .find((el) => /Pin tab/i.test(el.textContent || ''));
+    if (!item) return false;
+    item.click();
+    return true;
+  })()`);
+  await waitFor(() => evaluate(`document.querySelectorAll('.tab-bar .tab--pinned').length === 1`), {
+    label: 'tab pinned',
+    timeoutMs: 4000,
+  });
+
+  // Drag the last tab onto the left half of the first tab.
+  const dragState = await evaluate(`(() => {
+    const tabs = Array.from(document.querySelectorAll('.tab-bar .tab'));
+    if (tabs.length < 2) return { ok: false };
+    const first = tabs[0];
+    const last = tabs[tabs.length - 1];
+    const lastId = last.dataset.tabId;
+    const firstId = first.dataset.tabId;
+    const dt = new DataTransfer();
+    const rect = first.getBoundingClientRect();
+    last.dispatchEvent(new DragEvent('dragstart', {
+      bubbles: true, cancelable: true, dataTransfer: dt, clientX: rect.right,
+    }));
+    first.dispatchEvent(new DragEvent('dragover', {
+      bubbles: true, cancelable: true, dataTransfer: dt, clientX: rect.left + 2, clientY: rect.top + 5,
+    }));
+    first.dispatchEvent(new DragEvent('drop', {
+      bubbles: true, cancelable: true, dataTransfer: dt, clientX: rect.left + 2, clientY: rect.top + 5,
+    }));
+    const order = Array.from(document.querySelectorAll('.tab-bar .tab')).map((el) => el.dataset.tabId);
+    return { ok: true, movedId: lastId, oldFirstId: firstId, order };
+  })()`);
+  const tabsOk =
+    afterCreate === beforeTabs + 1 &&
+    pinnedViaMenu === true &&
+    dragState &&
+    dragState.ok === true &&
+    dragState.order.length === beforeTabs + 1 &&
+    dragState.order[0] === dragState.movedId &&
+    dragState.order.includes(dragState.oldFirstId);
+  record('tabs create/pin/drag-reorder update state and DOM', tabsOk === true);
+
+  // Unpin the pinned tab so the DOM is tidy for later dialog checks.
+  await evaluate(`(() => {
+    const pinned = document.querySelector('.tab-bar .tab--pinned');
+    if (!pinned) return true;
+    const rect = pinned.getBoundingClientRect();
+    pinned.dispatchEvent(new MouseEvent('contextmenu', {
+      bubbles: true, cancelable: true, clientX: rect.left + 10, clientY: rect.top + 10,
+    }));
+    const item = Array.from(document.querySelectorAll('.tab-context-menu-item'))
+      .find((el) => /Unpin tab/i.test(el.textContent || ''));
+    if (item) item.click();
+    return true;
+  })()`);
+
+  // 6b. PDF viewer: open by path through validated bridge, render with worker,
+  // extract selectable text and search.
+  await evaluate(
+    `(() => { window.electronAPI.send('open-file-path', ${JSON.stringify(pdfPath)}); return true; })()`
+  );
+  let pdfOk = false;
+  try {
+    pdfOk = await waitFor(
+      () =>
+        evaluate(`(() => {
+          const active = document.querySelector('.tab-content.active');
+          if (!active || !active.querySelector('.pdf-tab-container')) return false;
+          const canvas = active.querySelector('.pdf-canvas-container canvas');
+          const textSpans = active.querySelectorAll('.pdf-text-layer span');
+          const text = Array.from(textSpans).map((s) => s.textContent).join(' ');
+          return Boolean(
+            canvas && canvas.width > 0 &&
+            textSpans.length > 0 &&
+            /Hello PDF Viewer/.test(text) &&
+            active.querySelector('.pdf-annotate-btn') &&
+            active.querySelector('.pdf-tools-select')
+          );
+        })()`),
+      { label: 'PDF viewer render + text layer', timeoutMs: 20000 }
+    );
+  } catch {
+    pdfOk = false;
+  }
+  record('PDF viewer renders, extracts text layer and exposes tools', pdfOk === true);
+
+  let pdfFindOk = false;
+  try {
+    pdfFindOk = await evaluate(`(async () => {
+      const active = document.querySelector('.tab-content.active');
+      const input = active && active.querySelector('.pdf-find-input');
+      const button = active && active.querySelector('[data-action="find"]');
+      if (!input || !button) return false;
+      input.value = 'Hello';
+      button.click();
+      const deadline = Date.now() + 4000;
+      while (Date.now() < deadline) {
+        const status = document.getElementById('status-text');
+        if (status && /Found "Hello" on page 1/.test(status.textContent)) return true;
+        await new Promise((r) => setTimeout(r, 100));
+      }
+      return false;
+    })()`);
+  } catch {
+    pdfFindOk = false;
+  }
+  record('PDF in-document search finds page and highlights', pdfFindOk === true);
+
+  // Return to the first markdown tab for the remaining dialog checks.
+  await evaluate(`(() => {
+    const first = document.querySelector('.tab-bar .tab');
+    if (first) first.click();
+    return true;
+  })()`);
+  await waitFor(
+    () => evaluate(`Boolean(document.querySelector('.tab-content.active .cm-editor'))`),
+    {
+      label: 'markdown tab active',
+      timeoutMs: 4000,
+    }
+  ).catch(() => {});
 
   // 7. New v5 dialogs open and close cleanly against the real IPC bridge.
   async function checkDialog({
@@ -466,6 +817,35 @@ async function runChecks() {
       }
     }
     record(`${name} dialog opens`, ok === true, detail);
+    if (ok) {
+      // Let the modal's 200ms open transition finish before auditing contrast.
+      await waitFor(
+        () =>
+          evaluate(`(() => {
+            const el = document.getElementById('${id}');
+            return Boolean(el && el.classList.contains('open') && getComputedStyle(el).opacity === '1');
+          })()`),
+        { label: `${name} dialog transition`, timeoutMs: 2500 }
+      ).catch(() => {});
+      try {
+        const dialogViolations = await evaluate(`(async () => {
+          if (!window.axe) return [];
+          const results = await window.axe.run(document, { resultTypes: ['violations'] });
+          return results.violations.map((v) => ({
+            id: v.id,
+            impact: v.impact,
+            nodes: v.nodes.length,
+            targets: v.nodes.slice(0, 2).map((n) => n.target && n.target.join(' ')),
+          }));
+        })()`);
+        dialogAxeResults.push({ dialog: name, violations: dialogViolations || [] });
+      } catch (error) {
+        dialogAxeResults.push({
+          dialog: name,
+          violations: [{ id: 'axe-error', impact: 'error', nodes: 1, targets: [error.message] }],
+        });
+      }
+    }
     await evaluate(`(() => {
       const modal = document.getElementById('${id}');
       if (!modal) return true;
@@ -474,10 +854,17 @@ async function runChecks() {
       if (btn) btn.click();
       return true;
     })()`);
-    await waitFor(
-      () => evaluate(`!document.getElementById('${id}') || !document.getElementById('${id}').classList.contains('open')`),
+    const closed = await waitFor(
+      () =>
+        evaluate(`(() => {
+          const el = document.getElementById('${id}');
+          return !el || el.classList.contains('hidden') || getComputedStyle(el).visibility === 'hidden';
+        })()`),
       { label: `${name} dialog close`, timeoutMs: 5000 }
-    ).catch(() => {});
+    ).catch(() => false);
+    if (!closed) {
+      record(`${name} dialog close`, false, 'modal did not finish closing/hide');
+    }
   }
 
   await checkDialog({
@@ -552,6 +939,163 @@ async function runChecks() {
     })()`,
   });
 
+  // 7b. Template Manager Snippets tab is reachable and renders the manager.
+  await evaluate(`(() => { window.openTemplateManagerDialog(); return true; })()`);
+  let snippetsTabOk = false;
+  try {
+    await waitFor(
+      () =>
+        evaluate(`(() => {
+          const d = document.getElementById('template-manager-dialog');
+          return Boolean(d) && d.classList.contains('open') &&
+            d.querySelectorAll('.template-manager-card').length >= 10;
+        })()`),
+      { label: 'template manager ready for snippets tab', timeoutMs: 6000 }
+    );
+    snippetsTabOk = await evaluate(`(() => {
+      const d = document.getElementById('template-manager-dialog');
+      const tab = d && d.querySelector('[data-role="tab-snippets"]');
+      if (!tab) return false;
+      tab.click();
+      const panel = d.querySelector('[data-role="panel-snippets"]');
+      return Boolean(
+        panel && !panel.classList.contains('hidden') &&
+        d.querySelector('[data-role="snippet-list"]') &&
+        d.querySelector('[data-role="snippet-new"]')
+      );
+    })()`);
+  } catch {
+    snippetsTabOk = false;
+  }
+  record('Template Manager opens Snippets tab with CRUD controls', snippetsTabOk === true);
+  if (snippetsTabOk) {
+    await waitFor(
+      () =>
+        evaluate(`(() => {
+          const el = document.getElementById('template-manager-dialog');
+          return Boolean(el && el.classList.contains('open') && getComputedStyle(el).opacity === '1');
+        })()`),
+      { label: 'template manager snippets transition', timeoutMs: 2500 }
+    ).catch(() => {});
+    try {
+      const snippetViolations = await evaluate(`(async () => {
+        if (!window.axe) return [];
+        const results = await window.axe.run(document, { resultTypes: ['violations'] });
+        return results.violations.map((v) => ({
+          id: v.id,
+          impact: v.impact,
+          nodes: v.nodes.length,
+          targets: v.nodes.slice(0, 2).map((n) => n.target && n.target.join(' ')),
+        }));
+      })()`);
+      dialogAxeResults.push({
+        dialog: 'Template Manager (Snippets)',
+        violations: snippetViolations || [],
+      });
+    } catch (error) {
+      dialogAxeResults.push({
+        dialog: 'Template Manager (Snippets)',
+        violations: [{ id: 'axe-error', impact: 'serious', nodes: 1, targets: [error.message] }],
+      });
+    }
+  }
+  await evaluate(`(() => {
+    const d = document.getElementById('template-manager-dialog');
+    const close = d && (d.querySelector('[data-role="close"]') || d.querySelector('.modal-close'));
+    if (close) close.click();
+    return true;
+  })()`);
+  await waitFor(
+    () =>
+      evaluate(`(() => {
+        const el = document.getElementById('template-manager-dialog');
+        return !el || el.classList.contains('hidden') || getComputedStyle(el).visibility === 'hidden';
+      })()`),
+    { label: 'template manager close', timeoutMs: 4000 }
+  ).catch(() => {});
+
+  await checkDialog({
+    name: 'Batch Jobs',
+    openExpr: 'window.openBatchJobsDialog()',
+    id: 'batch-jobs-dialog',
+    readyExpr: `(() => {
+      const d = document.getElementById('batch-jobs-dialog');
+      if (!d || !d.classList.contains('open')) return false;
+      return Boolean(d.querySelector('[data-role="recipe"]') && d.querySelector('[data-role="jobs"]'));
+    })()`,
+  });
+
+  // 7b-2. Real batch job create/start through the persistent manager + Pandoc runner.
+  let batchJobOk = false;
+  let batchJobDetail = '';
+  try {
+    const jobState = await evaluate(`(async () => {
+      const created = await window.electronAPI.invoke('batch-jobs:create', {
+        recipeId: 'e2e-batch',
+        recipeName: 'E2E Batch',
+        format: 'html',
+        inputFolder: ${JSON.stringify(batchFixture.inputDir)},
+        outputFolder: ${JSON.stringify(batchFixture.outputDir)},
+        includeSubfolders: true,
+        concurrency: 2,
+      });
+      if (!created || created.success !== true || !created.job) {
+        return { ok: false, stage: 'create', detail: created };
+      }
+      const started = await window.electronAPI.invoke('batch-jobs:start', { id: created.job.id });
+      if (!started || started.success !== true) {
+        return { ok: false, stage: 'start', detail: started };
+      }
+      const deadline = Date.now() + 25000;
+      let job = created.job;
+      while (Date.now() < deadline) {
+        const jobs = await window.electronAPI.invoke('batch-jobs:list');
+        job = Array.isArray(jobs) ? jobs.find((entry) => entry.id === created.job.id) : null;
+        if (job && ['completed', 'failed', 'partial', 'cancelled'].includes(job.status)) break;
+        await new Promise((resolve) => setTimeout(resolve, 250));
+      }
+      return { ok: true, job };
+    })()`);
+    batchJobDetail = JSON.stringify(
+      jobState && jobState.job
+        ? {
+            status: jobState.job.status,
+            totalFiles: jobState.job.totalFiles,
+            completedFiles: jobState.job.completedFiles,
+            failedFiles: jobState.job.failedFiles,
+          }
+        : jobState && jobState.detail
+    );
+    const outOne = path.join(batchFixture.outputDir, 'one.html');
+    const outTwo = path.join(batchFixture.outputDir, 'nested', 'two.html');
+    batchJobOk =
+      Boolean(jobState && jobState.ok && jobState.job && jobState.job.status === 'completed') &&
+      fs.existsSync(outOne) &&
+      fs.existsSync(outTwo);
+  } catch (error) {
+    batchJobDetail = error.message;
+    batchJobOk = false;
+  }
+  record(
+    'persistent batch job runs real conversions and writes outputs',
+    batchJobOk === true,
+    batchJobDetail
+  );
+
+  // 7c. AI streaming IPC validates requests through the bridge.
+  const streamValidation = await evaluate(`(async () => {
+    try {
+      const result = await window.electronAPI.invoke('ai-assistant:stream-start', {
+        requestId: 'e2e-bad-request',
+        request: { messages: [] },
+      });
+      return Boolean(result && result.ok === false && result.code === 'no_messages');
+    } catch {
+      return false;
+    }
+  })()`);
+  record('AI chat streaming IPC rejects empty requests cleanly', streamValidation === true);
+
   // 8. AI Assistant settings modal exposes the built-in local GGUF provider.
   await evaluate(`(() => { window.openAISettingsModal(); return true; })()`);
   let aiSettingsOk = false;
@@ -573,6 +1117,8 @@ async function runChecks() {
     aiSettingsOk = false;
   }
   record('AI settings modal offers built-in Local GGUF provider', aiSettingsOk === true);
+  await new Promise((resolve) => setTimeout(resolve, 320));
+  await auditOpenDialog('AI settings');
   await evaluate(`(() => {
     const overlay = document.querySelector('.ai-settings-overlay');
     const cancel = overlay && overlay.querySelector('[data-role="cancel"]');
@@ -583,6 +1129,16 @@ async function runChecks() {
     label: 'AI settings modal close',
     timeoutMs: 5000,
   }).catch(() => {});
+
+  const dialogAxeViolations = dialogAxeResults.flatMap((entry) =>
+    (entry.violations || []).map((violation) => ({ dialog: entry.dialog, ...violation }))
+  );
+  record(
+    'open dialogs have no critical/serious axe violations',
+    dialogAxeViolations.filter((v) => v.impact === 'critical' || v.impact === 'serious').length ===
+      0,
+    dialogAxeViolations.length ? JSON.stringify(dialogAxeViolations) : '0 violations across dialogs'
+  );
 }
 
 async function cleanup() {
@@ -622,11 +1178,13 @@ async function main() {
     cleanup().finally(() => process.exit(2));
   }, TIMEOUT_MS);
   try {
+    const pdfPath = await createTestPdf();
+    const batchFixture = createBatchFixture();
     const launch = await launchElectron();
     launchRef = launch;
     const target = await findPageTarget();
     ws = await connectCdp(target.webSocketDebuggerUrl);
-    await runChecks();
+    await runChecks(pdfPath, batchFixture);
     clearTimeout(timeout);
     const failed = results.filter((entry) => !entry.ok);
     console.log(`\n[e2e] ${results.length - failed.length}/${results.length} checks passed`);
