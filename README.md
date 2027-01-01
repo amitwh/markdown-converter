@@ -38,7 +38,7 @@ A local-first Markdown studio, AI writing workspace, PDF toolkit and universal d
 - **Quick Switcher (Ctrl+P)** — fuzzy search across open tabs, recent files and (when a folder context is available) workspace Markdown files.
 - **Command Palette (Ctrl+Shift+P)** — run any registered command by name: editor actions, dialogs, tools, panel toggles and AI commands.
 - **37 editor themes** — light, dark and high-contrast themes; the app shell (header, toolbar, tabs, sidebar, dialogs, status bar) independently follows **View → Appearance → Light / Dark / Follow System** and persists the choice.
-- **Colour-coded Lucide sidebar icons** — every rail function (Explorer, Git, Snippets, Templates, Outline, Backlinks, History, Search & Ask, Daily Notes, AI Chat, Comments, Writing Studio and more) uses a Lucide icon with its own colour outline and stroke, a solid accent chip when active, an accessible name and a tooltip in both light and dark shells.
+- **Colour-coded Lucide sidebar icons** — every rail function (Explorer, Git, Snippets, Templates, Outline, Backlinks, History, Search & Ask, Daily Notes, AI Chat, Comments, Writing Studio and more) uses a colour-stroked Lucide icon with no border or pill background, a heavier stroke with a soft glow when active, an accessible name and a tooltip in both light and dark shells.
 - **Preferences (Ctrl+,)** — app appearance, editor theme, monospace font (JetBrains Mono / Fira Code) and ligatures, interface language, Vim keybindings, scroll sync, spell check, writing goal, AI metadata cleaning on export, plus shortcuts and AI settings shortcuts.
 - **Autosave & crash recovery** — 30-second autosave; after an unexpected exit the app offers to restore open tabs and unsaved buffers.
 - **Find & Replace** — plain-text search with next/previous navigation, replace-one and replace-all as a single undoable edit.
@@ -256,7 +256,7 @@ Planned work lives in [`docs/plans/`](docs/plans/) so it can be reviewed before 
 
 ## Appearance
 
-The application shell — header, toolbar, tabs, sidebar, dialogs and status bar — follows the CAMS2 design system: brand `#e5461f`, warm ConcreteInfo gray scale, **Inter** UI type, 8–16 px radii and **Lucide** icons. Sidebar rail icons use distinct per-function accent colours with outline and active states; dialogs keep a light, form-friendly surface in both app appearances while accents, shadows and backdrop follow the active theme.
+The application shell — header, toolbar, tabs, sidebar, dialogs and status bar — follows the CAMS2 design system: brand `#e5461f`, warm ConcreteInfo gray scale, **Inter** UI type, 8–16 px radii and **Lucide** icons. Sidebar rail icons use distinct per-function icon colours with a subtle glow for the active state (no borders or pill backgrounds); dialogs keep a light, form-friendly surface in both app appearances while accents, shadows and backdrop follow the active theme.
 
 - **View → Appearance → Light / Dark / Follow System** switches the shell independently of the document theme; persisted as `appTheme`.
 - **View → Editor Theme** keeps the 37 CodeMirror/preview themes independent. When the shell is dark and the editor is on a light theme, the editor temporarily moves to One Dark and restores on return to light (unless the user has picked another theme meanwhile).

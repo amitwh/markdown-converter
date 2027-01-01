@@ -50,7 +50,7 @@ No axe violations remain across the main workspace or any audited dialog (critic
 | Modal focus trap (Shift+Tab wraps first → last), Escape close, focus restoration | PASS   | Publish dialog: `focusedFirst=true`, `wrappedToLast=true`, `closedByEscape=true`, `focusRestored=true`           |
 | Quick Note preload bridge on sandboxed data-URL window                           | PASS   | Electron probe: `window.electronAPI` object/`invoke`/`send` present; `window.require`/`window.process` undefined |
 | Dynamic Hindi status translation and English restore                             | PASS   | `preferences-status` "No changes to save." ↔ "सहेजने के लिए कोई बदलाव नहीं।" via E2E                                 |
-| Sidebar rail icons use Lucide SVGs with accessible labels and distinct colour outlines | PASS   | E2E: 20/20 icons are `svg.lucide`, 19 distinct accent colours/outlines, every button labelled                             |
+| Sidebar rail icons use borderless/pill-free Lucide SVGs with accessible labels and distinct colours | PASS   | E2E: 20/20 icons are `svg.lucide`, 19 distinct accent colours, transparent background/no border, every button labelled |
 | AI chat panel renders with no critical/serious axe violations                   | PASS   | Scoped axe run on `.ai-chat-panel`: 0 violations; attachment/folder controls present                                        |
 
 ## 3. Fixes applied

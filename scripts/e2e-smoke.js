@@ -385,7 +385,10 @@ async function runChecks(pdfPath, batchFixture) {
       const icons = Array.from(document.querySelectorAll('.sidebar-icons .sidebar-icon'));
       const svgIcons = icons.filter((btn) => btn.querySelector('svg.lucide'));
       const colours = new Set(icons.map((btn) => getComputedStyle(btn).color));
-      const outlines = new Set(icons.map((btn) => getComputedStyle(btn).borderTopColor));
+      const noPills = icons.every((btn) => {
+        const style = getComputedStyle(btn);
+        return style.backgroundColor === 'rgba(0, 0, 0, 0)' && parseFloat(style.borderTopWidth) === 0;
+      });
       const labelled = icons.every((btn) => {
         const label = btn.getAttribute('aria-label') || btn.getAttribute('title') || '';
         return label.trim().length > 0;
@@ -394,7 +397,7 @@ async function runChecks(pdfPath, batchFixture) {
         count: icons.length,
         lucide: svgIcons.length,
         distinctColours: colours.size,
-        distinctOutlines: outlines.size,
+        noPills,
         labelled,
       };
     })()`);
@@ -402,14 +405,14 @@ async function runChecks(pdfPath, batchFixture) {
     sidebarCheck = { error: error.message };
   }
   record(
-    'Sidebar icons are Lucide SVGs with per-function colour outlines and labels',
+    'Sidebar icons are borderless/pill-free Lucide SVGs with per-function colours and labels',
     Boolean(
       sidebarCheck &&
         !sidebarCheck.error &&
         sidebarCheck.count >= 9 &&
         sidebarCheck.lucide === sidebarCheck.count &&
         sidebarCheck.distinctColours >= 5 &&
-        sidebarCheck.distinctOutlines >= 5 &&
+        sidebarCheck.noPills &&
         sidebarCheck.labelled
     ),
     JSON.stringify(sidebarCheck)

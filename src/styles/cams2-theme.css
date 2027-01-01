@@ -336,27 +336,29 @@ body[data-app-theme] .sidebar-icon {
   width: 36px;
   height: 36px;
   border-radius: 10px;
-  border: 1.5px solid var(--sidebar-outline);
-  background: var(--sidebar-tint);
+  border: 0;
+  background: transparent;
   color: var(--sidebar-accent);
   transition:
-    background 140ms ease,
     color 140ms ease,
-    border-color 140ms ease,
-    box-shadow 140ms ease;
+    transform 140ms ease,
+    filter 140ms ease;
 }
 body[data-app-theme] .sidebar-icon:hover {
-  background: color-mix(in srgb, var(--sidebar-accent) 18%, transparent);
-  border-color: var(--sidebar-accent);
+  background: transparent;
   color: var(--sidebar-accent);
-  box-shadow: 0 2px 8px color-mix(in srgb, var(--sidebar-accent) 26%, transparent);
+  filter: brightness(1.15);
+  transform: scale(1.08);
 }
 body[data-app-theme] .sidebar-icon.active,
 body[data-app-theme] .sidebar-icon[aria-pressed='true'] {
-  background: var(--sidebar-accent);
-  border-color: var(--sidebar-accent);
-  color: #ffffff;
-  box-shadow: 0 3px 10px color-mix(in srgb, var(--sidebar-accent) 40%, transparent);
+  background: transparent;
+  color: var(--sidebar-accent);
+  filter: drop-shadow(0 0 6px color-mix(in srgb, var(--sidebar-accent) 55%, transparent));
+}
+body[data-app-theme] .sidebar-icon.active svg.lucide,
+body[data-app-theme] .sidebar-icon[aria-pressed='true'] svg.lucide {
+  stroke-width: 2.5;
 }
 body[data-app-theme] .sidebar-icon:focus-visible,
 body[data-app-theme] .sidebar-panel-close:focus-visible {
@@ -440,15 +442,16 @@ body[data-app-theme='dark'] .sidebar-icon {
   color: var(--sidebar-accent);
 }
 body[data-app-theme='dark'] .sidebar-icon:hover {
-  background: color-mix(in srgb, var(--sidebar-accent) 26%, transparent);
-  border-color: var(--sidebar-accent);
+  background: transparent;
   color: var(--sidebar-accent);
+  filter: brightness(1.15);
+  transform: scale(1.08);
 }
 body[data-app-theme='dark'] .sidebar-icon.active,
 body[data-app-theme='dark'] .sidebar-icon[aria-pressed='true'] {
-  background: var(--sidebar-accent);
-  border-color: var(--sidebar-accent);
-  color: #0d0b09;
+  background: transparent;
+  color: var(--sidebar-accent);
+  filter: drop-shadow(0 0 6px color-mix(in srgb, var(--sidebar-accent) 65%, transparent));
 }
 body[data-app-theme] .sidebar-panel {
   background: var(--cams-surface);

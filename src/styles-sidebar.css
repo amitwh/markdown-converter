@@ -32,31 +32,28 @@
   align-items: center;
 }
 
-/* Per-function sidebar accents: distinct colour outlines + strokes so every
-   rail icon is recognisable at a glance. Dark tones are lighter for contrast
-   on the dark shell; the active state flips to a solid accent chip. */
+/* Per-function sidebar accents: only the icon stroke is coloured, with no
+   border or pill background. Dark tones are lighter for contrast on the dark
+   shell; the active state thickens the stroke and adds a soft glow. */
 .sidebar-icon {
   --sidebar-accent-light: #475569;
   --sidebar-accent-dark: #94a3b8;
   --sidebar-accent: var(--sidebar-accent-light);
-  --sidebar-tint: color-mix(in srgb, var(--sidebar-accent) 10%, transparent);
-  --sidebar-outline: color-mix(in srgb, var(--sidebar-accent) 42%, transparent);
   position: relative;
   width: 36px;
   height: 36px;
   display: flex;
   align-items: center;
   justify-content: center;
-  border: 1.5px solid var(--sidebar-outline);
-  background: var(--sidebar-tint);
+  border: 0;
+  background: transparent;
   border-radius: 10px;
   cursor: pointer;
   color: var(--sidebar-accent);
   transition:
-    background 140ms ease,
     color 140ms ease,
-    border-color 140ms ease,
-    box-shadow 140ms ease;
+    transform 140ms ease,
+    filter 140ms ease;
 }
 
 .sidebar-icon[data-panel='explorer'] {
@@ -141,18 +138,22 @@
 }
 
 .sidebar-icon:hover {
-  background: color-mix(in srgb, var(--sidebar-accent) 18%, transparent);
-  border-color: var(--sidebar-accent);
+  background: transparent;
   color: var(--sidebar-accent);
-  box-shadow: 0 2px 8px color-mix(in srgb, var(--sidebar-accent) 26%, transparent);
+  filter: brightness(1.15);
+  transform: scale(1.08);
 }
 
 .sidebar-icon.active,
 .sidebar-icon[aria-pressed='true'] {
-  background: var(--sidebar-accent);
-  border-color: var(--sidebar-accent);
-  color: #ffffff;
-  box-shadow: 0 3px 10px color-mix(in srgb, var(--sidebar-accent) 40%, transparent);
+  background: transparent;
+  color: var(--sidebar-accent);
+  filter: drop-shadow(0 0 6px color-mix(in srgb, var(--sidebar-accent) 55%, transparent));
+}
+
+.sidebar-icon.active svg.lucide,
+.sidebar-icon[aria-pressed='true'] svg.lucide {
+  stroke-width: 2.5;
 }
 
 .sidebar-icon:focus-visible {
@@ -226,16 +227,15 @@ body[class*='dark'] .sidebar-panel {
 body[data-app-theme='dark'] .sidebar-icon,
 body[class*='dark']:not([data-app-theme='light']) .sidebar-icon {
   --sidebar-accent: var(--sidebar-accent-dark, #94a3b8);
-  --sidebar-tint: color-mix(in srgb, var(--sidebar-accent) 16%, transparent);
-  --sidebar-outline: color-mix(in srgb, var(--sidebar-accent) 52%, transparent);
   color: var(--sidebar-accent);
 }
 
 body[data-app-theme='dark'] .sidebar-icon:hover,
 body[class*='dark']:not([data-app-theme='light']) .sidebar-icon:hover {
-  background: color-mix(in srgb, var(--sidebar-accent) 26%, transparent);
-  border-color: var(--sidebar-accent);
+  background: transparent;
   color: var(--sidebar-accent);
+  filter: brightness(1.15);
+  transform: scale(1.08);
 }
 
 body[data-app-theme='dark'] .sidebar-icon.active,
@@ -243,10 +243,9 @@ body[data-app-theme='dark'] .sidebar-icon[aria-pressed='true'],
 body[class*='dark']:not([data-app-theme='light']) .sidebar-icon.active,
 body[class*='dark']:not([data-app-theme='light'])
   .sidebar-icon[aria-pressed='true'] {
-  background: var(--sidebar-accent);
-  border-color: var(--sidebar-accent);
-  color: #0d0b09;
-  box-shadow: 0 3px 10px color-mix(in srgb, var(--sidebar-accent) 45%, transparent);
+  background: transparent;
+  color: var(--sidebar-accent);
+  filter: drop-shadow(0 0 6px color-mix(in srgb, var(--sidebar-accent) 65%, transparent));
 }
 
 body[data-app-theme='light'] .sidebar-icon {
