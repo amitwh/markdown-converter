@@ -405,8 +405,6 @@ Amit Haridas (amit.wh@gmail.com)
 Other open-source projects by ConcreteInfo:
 
 - [ConcreteInfo CurveStudio](https://github.com/amitwh/ConcreteInfo_CurveStudio) — curve fitting & statistics for research
-- [PDF Editor](https://github.com/amitwh/pdfeditor) — open-source PDF editor
-- [LinOffice](https://github.com/amitwh/linoffice) — Microsoft Office launcher for Linux
 - [GitHub Desktop Linux](https://github.com/amitwh/GitHubDesktopLinux) — Linux build of GitHub Desktop
 - [PC Power Calculator](https://github.com/amitwh/pc-power-calculator) — PC power consumption & electricity cost calculator
 - [Snakes & Ladders](https://github.com/amitwh/snakes-ladders) — 2D Snakes & Ladders game (Vite + React + Electron)
