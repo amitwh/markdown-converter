@@ -16,55 +16,121 @@ const FONT_STACK = "'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif";
 const REQUIRED_TOOLS = [
   {
     name: 'Pandoc',
-    desc: 'Universal document converter. Required for most export formats (PDF, DOCX, LaTeX, EPUB).',
+    desc: 'Universal document converter bundled with release builds (source checkouts can run npm run download-tools). Required for most export formats and document imports; falls back to system Pandoc on PATH.',
     href: 'https://pandoc.org/installing.html',
+  },
+  {
+    name: 'FFmpeg',
+    desc: 'Bundled via ffmpeg-static. Powers audio/video conversion, probing and processing.',
+    href: 'https://ffmpeg.org/download.html',
   },
 ];
 
 const OPTIONAL_TOOLS = [
   {
-    name: 'FFmpeg',
-    desc: 'Required for audio/video conversion and processing.',
-    href: 'https://ffmpeg.org/download.html',
-  },
-  {
-    name: 'ImageMagick',
-    desc: 'Required for image format conversion and processing.',
-    href: 'https://imagemagick.org/script/download.php',
-  },
-  {
     name: 'LibreOffice',
-    desc: 'Required for enhanced document conversion (Office formats).',
+    desc: 'Optional for best-fidelity Office conversion. Local Office preview, native ODP export and the DOCX→PDF fallback work without it.',
     href: 'https://www.libreoffice.org/download/download/',
   },
   {
     name: 'MiKTeX / TeX Live',
-    desc: 'Required for PDF export via LaTeX (higher quality PDFs).',
+    desc: 'Optional for PDF export via LaTeX (higher-quality typesetting); the built-in renderer is used when TeX is absent.',
     href: 'https://miktex.org/download',
   },
   {
     name: 'MarkItDown',
-    desc: 'Microsoft\'s any-file-to-Markdown importer (PDF, DOCX, PPTX, XLSX, Outlook .msg, EPUB, images, ZIP). Install with: pip install "markitdown[all]"',
+    desc: "Microsoft's any-file-to-Markdown importer. Bundled in release builds when its PyInstaller bundle is present; otherwise the app uses a system markitdown. Install markitdown[all] for audio transcription and OCR.",
     href: 'https://github.com/microsoft/markitdown',
+  },
+  {
+    name: 'ImageMagick',
+    desc: 'Optional for extra image format conversion and processing.',
+    href: 'https://imagemagick.org/script/download.php',
+  },
+  {
+    name: 'PlantUML + Java',
+    desc: 'Optional for local PlantUML diagram rendering. Remote rendering is opt-in via Tools → Allow Remote PlantUML Rendering (sent to plantuml.com).',
+    href: 'https://plantuml.com/download',
+  },
+  {
+    name: 'Calibre',
+    desc: 'Optional for MOBI e-book export; the EPUB copy is kept when Calibre is not installed.',
+    href: 'https://calibre-ebook.com/download',
   },
 ];
 
 const BUNDLED_LIBRARIES = [
   {
-    name: '@cantoo/pdf-lib',
-    desc: 'PDF manipulation library for merge, split, watermark, and encryption features.',
+    name: 'Electron',
+    desc: 'Desktop runtime (Chromium + Node.js) for the sandboxed app windows. MIT.',
   },
   {
-    name: 'marked',
-    desc: 'Markdown parser for preview rendering.',
+    name: 'CodeMirror 6 + Vim',
+    desc: 'Markdown editor core, search, autocomplete, folding, language modes and Vim keybindings (@codemirror/*, @replit/codemirror-vim). MIT.',
+  },
+  {
+    name: 'marked + marked-highlight + marked-footnote',
+    desc: 'Markdown parser, syntax-highlight bridge and footnote support for live preview. MIT.',
   },
   {
     name: 'highlight.js',
-    desc: 'Syntax highlighting for code blocks.',
+    desc: 'Syntax highlighting for code blocks. BSD-3-Clause.',
   },
   {
     name: 'DOMPurify',
-    desc: 'HTML sanitization for security.',
+    desc: 'HTML sanitization for preview security. MPL-2.0 or Apache-2.0.',
+  },
+  {
+    name: 'KaTeX',
+    desc: 'Fast math typesetting for inline and block equations (updated to 0.19.8). MIT.',
+  },
+  {
+    name: 'Mermaid',
+    desc: 'Diagram rendering for flowcharts, sequence, class and state diagrams. MIT.',
+  },
+  {
+    name: 'pdfjs-dist',
+    desc: 'PDF rendering and text-layer extraction for the built-in viewer and OCR/text tools. Apache-2.0.',
+  },
+  {
+    name: '@cantoo/pdf-lib',
+    desc: 'PDF manipulation: merge, split, rotate, watermark, redaction, forms and encryption. MIT.',
+  },
+  {
+    name: 'JSZip & PizZip',
+    desc: 'ZIP handling for DOCX/EPUB/ODP/VSDX export, templates and Office preview. MIT.',
+  },
+  {
+    name: 'simple-git',
+    desc: 'Git panel status, staging, commits, branches, conflict resolution and history graph. MIT.',
+  },
+  {
+    name: '@maxgraph/core',
+    desc: 'Visio-style flowchart editor canvas, shapes, connectors and export. Apache-2.0.',
+  },
+  {
+    name: 'Lucide',
+    desc: 'Bundled icon set powering app chrome and colour-coded sidebar icons. ISC.',
+  },
+  {
+    name: 'node-llama-cpp',
+    desc: 'Built-in Local GGUF AI engine with Metal/Vulkan/CPU acceleration, chat streaming and embeddings. MIT.',
+  },
+  {
+    name: 'mammoth',
+    desc: 'DOCX to HTML conversion for Office preview and Markdown/HTML export. BSD-2-Clause.',
+  },
+  {
+    name: 'sharp + libvips',
+    desc: 'Image resize, compression, WebP conversion, cropping and redaction rasterisation. Apache-2.0 / LGPL-2.1+.',
+  },
+  {
+    name: 'figlet',
+    desc: 'FIGlet fonts and text rendering for the ASCII Art Studio. MIT.',
+  },
+  {
+    name: 'electron-updater',
+    desc: 'Auto-update checks and downloads from GitHub Releases. MIT.',
   },
 ];
 
@@ -192,7 +258,7 @@ function buildDependenciesHtml() {
 </head>
 <body>
   <h1>Dependencies &amp; Requirements</h1>
-  <p class="subtitle">Tools that power conversion and export, and the open-source libraries bundled inside the app.</p>
+  <p class="subtitle">Tools that power conversion and export, and the open-source libraries and runtime bundled inside the app.</p>
 
   <h2>Required tools</h2>
 ${requiredCards}

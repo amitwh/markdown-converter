@@ -26,7 +26,7 @@ const ImageImport = require('./main/ImageImport');
 const AudioOperations = require('./main/AudioOperations');
 const VideoOperations = require('./main/VideoOperations');
 const { buildAboutHtml } = require('./main/AboutDialog');
-const { buildHelpGuideHtml } = require('./main/HelpGuide');
+const { buildHelpGuideHtml, GUIDE_IMAGES } = require('./main/HelpGuide');
 const { buildDependenciesHtml } = require('./main/DependenciesDialog');
 const { buildNoticesHtml } = require('./main/NoticesDialog');
 const { collectFilesByExtension } = require('./main/collectFilesByExtension');
@@ -1138,6 +1138,13 @@ function hardenWindowNavigation(win, allowedFile = null) {
   if (!win || !win.webContents) return;
   win.webContents.on('will-navigate', (event, targetUrl) => {
     if (allowedFile && isAllowedLocalFileUrl(targetUrl, allowedFile)) return;
+    // Allow same-document fragment navigation (in-page anchors in the User
+    // Guide and other static windows) without opening the target externally.
+    const currentUrl = typeof win.webContents.getURL === 'function' ? win.webContents.getURL() : '';
+    if (currentUrl && targetUrl) {
+      const base = currentUrl.split('#')[0];
+      if (targetUrl === `${base}#` || targetUrl.startsWith(`${base}#`)) return;
+    }
     event.preventDefault();
     openExternalSafely(targetUrl);
   });
@@ -2272,6 +2279,23 @@ function showAboutDialog() {
 }
 
 // Show the in-app User Guide & Features window (Help menu)
+function loadHelpGuideImages() {
+  const images = {};
+  const imageDir = path.join(__dirname, '../assets/help');
+  for (const [key, meta] of Object.entries(GUIDE_IMAGES)) {
+    try {
+      const filePath = path.join(imageDir, meta.file);
+      const bytes = fs.readFileSync(filePath);
+      const ext = path.extname(meta.file).slice(1).toLowerCase();
+      const mime = ext === 'webp' ? 'image/webp' : ext === 'jpg' || ext === 'jpeg' ? 'image/jpeg' : 'image/png';
+      images[key] = `data:${mime};base64,${bytes.toString('base64')}`;
+    } catch {
+      // Optional image missing — the guide still renders without it.
+    }
+  }
+  return images;
+}
+
 function showHelpGuideWindow() {
   const guideWindow = new BrowserWindow({
     width: 900,
@@ -2289,8 +2313,18 @@ function showHelpGuideWindow() {
   });
   hardenWindowNavigation(guideWindow);
   guideWindow.setMenuBarVisibility(false);
-  const html = buildHelpGuideHtml({ version: app.getVersion() });
-  guideWindow.loadURL('data:text/html;charset=utf-8,' + encodeURIComponent(html));
+  const html = buildHelpGuideHtml({ version: app.getVersion(), images: loadHelpGuideImages() });
+  // Load from a local file rather than a data URL so in-page anchor links
+  // (table of contents / category links) navigate natively. The file stays
+  // inside the app's userData directory and is overwritten on each open.
+  try {
+    const guidePath = path.join(app.getPath('userData'), 'help-guide.html');
+    fs.mkdirSync(path.dirname(guidePath), { recursive: true });
+    fs.writeFileSync(guidePath, html, 'utf8');
+    guideWindow.loadFile(guidePath);
+  } catch {
+    guideWindow.loadURL('data:text/html;charset=utf-8,' + encodeURIComponent(html));
+  }
 }
 
 // Show Dependencies Dialog

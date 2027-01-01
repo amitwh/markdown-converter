@@ -795,6 +795,8 @@ function enableTaskListCheckboxes(root) {
   });
 }
 
+const { tabAccentForId } = require('./utils/tab-accent');
+
 // Tab Management
 class TabManager {
   constructor() {
@@ -1486,6 +1488,7 @@ class TabManager {
       tabElement.className = `tab ${typeClass} ${tab.id === this.activeTabId ? 'active' : ''}${tab.pinned ? ' tab--pinned' : ''}`;
       tabElement.dataset.tabId = tab.id;
       tabElement.dataset.tabType = tab.type || 'markdown';
+      tabElement.style.setProperty('--tab-accent', tabAccentForId(tab.id));
       tabElement.draggable = true;
       const rawTitle = tab.filePath ? tab.filePath.split(/[\\/]/).pop() : tab.title;
       const title = this.escapeTabText(rawTitle || 'Untitled');

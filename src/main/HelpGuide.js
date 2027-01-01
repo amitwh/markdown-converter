@@ -15,10 +15,64 @@
 const FONT_STACK = "'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif";
 const MONO_STACK = "'JetBrains Mono', 'Fira Code', 'SF Mono', Consolas, monospace";
 
+/** Help-centre images generated from docs/screenshots by scripts/build-help-images.js. */
+const GUIDE_IMAGES = {
+  editor: {
+    file: 'editor-light.webp',
+    alt: 'MarkdownConverter editor with live preview, rich-text toolbar and colour-coded Lucide sidebar icons',
+    caption: 'Editor — live preview, rich-text toolbar and colour-coded sidebar icons.',
+  },
+  'ai-chat-light': {
+    file: 'ai-chat-light.webp',
+    alt: 'AI Chat in light appearance with folder chip, image attachment, streaming conversation and composer',
+    caption:
+      'AI Chat (light) — folder context, image attachments, streaming replies and quick controls.',
+  },
+  'ai-chat-dark': {
+    file: 'ai-chat-dark.webp',
+    alt: 'AI Chat in dark app appearance',
+    caption:
+      'AI Chat (dark) — the shell follows Light / Dark / Follow System independently of the editor theme.',
+  },
+  preferences: {
+    file: 'preferences.webp',
+    alt: 'Preferences dialog with appearance, editor, privacy and tools sections',
+    caption: 'Preferences — appearance, editor behaviour, privacy, shortcuts and AI settings.',
+  },
+  'batch-jobs': {
+    file: 'batch-jobs.webp',
+    alt: 'Batch Jobs dialog with recipe, format, folders and Create & Start controls',
+    caption: 'Batch Jobs — persistent background conversion queue with progress and retry.',
+  },
+  'template-manager': {
+    file: 'template-manager.webp',
+    alt: 'Template Manager dialog open on the Snippets tab with JSON import and export buttons',
+    caption: 'Template Manager — Templates and Snippets tabs with JSON import/export.',
+  },
+  flowchart: {
+    file: 'flowchart.webp',
+    alt: 'Visio-style flowchart editor built with maxGraph',
+    caption:
+      'Flowchart editor — maxGraph canvas, connector tool and SVG/PNG/JPG/VSDX export/import.',
+  },
+  'pdf-editor': {
+    file: 'pdf-editor.webp',
+    alt: 'PDF editor toolkit dialog with merge, split, rotate, watermark and security operations',
+    caption:
+      'PDF toolkit — merge, split, compress, rotate, watermark, annotate, redact and encrypt.',
+  },
+};
+
 const GUIDE_SECTIONS = [
   {
     id: 'getting-started',
     title: 'Getting started',
+    images: ['editor'],
+    related: [
+      { href: '#writing', label: 'Writing, rich text & knowledge' },
+      { href: '#ai', label: 'AI Assistant & local models' },
+      { href: '#export', label: 'Export, conversion & publishing' },
+    ],
     intro:
       'MarkdownConverter is a local-first Markdown studio, document converter and PDF toolkit. Everything below is reachable from the menus, the toolbar, the Command Palette (Ctrl+Shift+P) or the Quick Switcher (Ctrl+P).',
     items: [
@@ -43,6 +97,10 @@ const GUIDE_SECTIONS = [
         text: 'Ctrl+, opens Preferences: app appearance, editor theme, monospace font and ligatures, interface language, Vim keybindings, scroll sync, spell check, writing goal, AI metadata cleaning on export, and shortcut/AI settings buttons.',
       },
       {
+        label: 'Per-tab accent colours',
+        text: 'Each new tab gets its own faint background accent colour so multiple open tabs are visually distinguishable at a glance while staying readable in light and dark app appearances.',
+      },
+      {
         label: 'Resizable sidebar',
         text: 'Drag the sidebar panel’s right edge to widen or narrow it (handy for longer AI chats and code-heavy panels). With the handle focused, Left/Right adjust by 16 px and Home/End jump to the limits; double-click resets to 280 px. The width is remembered and clamped so the editor always keeps room.',
       },
@@ -51,6 +109,10 @@ const GUIDE_SECTIONS = [
   {
     id: 'writing',
     title: 'Writing, rich text & knowledge',
+    related: [
+      { href: '#workflow', label: 'Workflow, templates & diagnostics' },
+      { href: '#shortcuts', label: 'Keyboard shortcuts' },
+    ],
     items: [
       {
         label: 'Rich text syntax',
@@ -93,6 +155,11 @@ const GUIDE_SECTIONS = [
   {
     id: 'ai',
     title: 'AI Assistant & local models',
+    images: ['ai-chat-light', 'ai-chat-dark'],
+    related: [
+      { href: '#security', label: 'Security & privacy' },
+      { href: '#workflow', label: 'Prompt library & diagnostics' },
+    ],
     intro:
       'All AI traffic is proxied by the main process, so provider keys never enter the renderer and the strict Content-Security-Policy stays closed to AI endpoints.',
     subsections: [
@@ -189,6 +256,11 @@ const GUIDE_SECTIONS = [
   {
     id: 'export',
     title: 'Export, conversion & publishing',
+    images: ['batch-jobs'],
+    related: [
+      { href: '#pdf-office', label: 'PDF viewer, editor & office documents' },
+      { href: '#shortcuts', label: 'Keyboard shortcuts' },
+    ],
     items: [
       {
         label: 'Export formats',
@@ -231,6 +303,11 @@ const GUIDE_SECTIONS = [
   {
     id: 'pdf-office',
     title: 'PDF viewer, editor & office documents',
+    images: ['pdf-editor'],
+    related: [
+      { href: '#export', label: 'Export, conversion & publishing' },
+      { href: '#flowchart', label: 'Flowchart editor' },
+    ],
     items: [
       {
         label: 'PDF viewer',
@@ -253,6 +330,11 @@ const GUIDE_SECTIONS = [
   {
     id: 'flowchart',
     title: 'Flowchart editor',
+    images: ['flowchart'],
+    related: [
+      { href: '#export', label: 'Export formats & ASCII Art Studio' },
+      { href: '#writing', label: 'Markdown & Mermaid interop' },
+    ],
     items: [
       {
         label: 'Visio-style canvas',
@@ -271,6 +353,11 @@ const GUIDE_SECTIONS = [
   {
     id: 'workflow',
     title: 'Workflow, templates & diagnostics',
+    images: ['template-manager'],
+    related: [
+      { href: '#getting-started', label: 'Getting started' },
+      { href: '#accessibility', label: 'Accessibility, languages & customization' },
+    ],
     items: [
       {
         label: 'Git panel',
@@ -297,6 +384,11 @@ const GUIDE_SECTIONS = [
   {
     id: 'accessibility',
     title: 'Accessibility, languages & customization',
+    images: ['preferences'],
+    related: [
+      { href: '#shortcuts', label: 'Keyboard shortcuts' },
+      { href: '#getting-started', label: 'Appearance & Preferences' },
+    ],
     items: [
       {
         label: 'Keyboard & focus',
@@ -323,6 +415,10 @@ const GUIDE_SECTIONS = [
   {
     id: 'security',
     title: 'Security & privacy',
+    related: [
+      { href: '#ai', label: 'AI Assistant & local models' },
+      { href: '#accessibility', label: 'Accessibility & customization' },
+    ],
     items: [
       {
         label: 'Sandboxed windows',
@@ -394,24 +490,69 @@ function renderItems(items) {
     .join('\n');
 }
 
-function renderSection(section) {
+function slugify(text) {
+  return String(text || '')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '');
+}
+
+function subsectionId(sectionId, heading, index) {
+  return `${sectionId}-${slugify(heading) || index + 1}`;
+}
+
+function renderFigures(keys, images) {
+  if (!Array.isArray(keys) || !keys.length) return '';
+  const available = keys.filter(
+    (key) => GUIDE_IMAGES[key] && images && typeof images[key] === 'string' && images[key]
+  );
+  if (!available.length) return '';
+  const figures = available
+    .map((key) => {
+      const meta = GUIDE_IMAGES[key];
+      return `          <figure class="guide-figure">
+            <img src="${escapeHtml(images[key])}" alt="${escapeHtml(meta.alt)}" />
+            <figcaption>${escapeHtml(meta.caption)}</figcaption>
+          </figure>`;
+    })
+    .join('\n');
+  const gridClass = available.length > 1 ? 'guide-figures guide-figures-grid' : 'guide-figures';
+  return `        <div class="${gridClass}">\n${figures}\n        </div>`;
+}
+
+function renderRelated(related) {
+  if (!Array.isArray(related) || !related.length) return '';
+  const links = related
+    .map((item) => `<a href="${escapeHtml(item.href)}">${escapeHtml(item.label)}</a>`)
+    .join(' · ');
+  return `        <p class="related"><strong>Related:</strong> ${links}</p>`;
+}
+
+function renderSection(section, images) {
   const parts = [];
   parts.push(`      <section class="section" id="${escapeHtml(section.id)}">`);
   parts.push(`        <h2>${escapeHtml(section.title)}</h2>`);
   if (section.intro) parts.push(`        <p class="intro">${escapeHtml(section.intro)}</p>`);
+  const figures = renderFigures(section.images, images);
+  if (figures) parts.push(figures);
   if (Array.isArray(section.items)) {
     parts.push('        <ul>');
     parts.push(renderItems(section.items));
     parts.push('        </ul>');
   }
   if (Array.isArray(section.subsections)) {
-    for (const sub of section.subsections) {
-      parts.push(`        <h3>${escapeHtml(sub.heading)}</h3>`);
+    section.subsections.forEach((sub, index) => {
+      parts.push(
+        `        <h3 id="${escapeHtml(subsectionId(section.id, sub.heading, index))}">${escapeHtml(sub.heading)}</h3>`
+      );
       parts.push('        <ul>');
       parts.push(renderItems(sub.items));
       parts.push('        </ul>');
-    }
+    });
   }
+  const related = renderRelated(section.related);
+  if (related) parts.push(related);
+  parts.push('        <a class="back-top" href="#top">↑ Back to top</a>');
   parts.push('      </section>');
   return parts.join('\n');
 }
@@ -419,14 +560,23 @@ function renderSection(section) {
 /**
  * @param {object} [info]
  * @param {string} [info.version] app version shown in the header pill
+ * @param {Object<string,string>} [info.images] map of image key -> data URI
  * @returns {string} complete HTML document
  */
-function buildHelpGuideHtml({ version = '' } = {}) {
-  const tocItems = GUIDE_SECTIONS.map(
-    (section) =>
-      `        <li><a href="#${escapeHtml(section.id)}">${escapeHtml(section.title)}</a></li>`
-  ).join('\n');
-  const sections = GUIDE_SECTIONS.map(renderSection).join('\n');
+function buildHelpGuideHtml({ version = '', images = {} } = {}) {
+  const tocItems = GUIDE_SECTIONS.map((section) => {
+    const subLinks =
+      Array.isArray(section.subsections) && section.subsections.length
+        ? `\n          <ul class="toc-sub">\n${section.subsections
+            .map(
+              (sub, index) =>
+                `            <li><a href="#${escapeHtml(subsectionId(section.id, sub.heading, index))}">${escapeHtml(sub.heading)}</a></li>`
+            )
+            .join('\n')}\n          </ul>`
+        : '';
+    return `        <li><a href="#${escapeHtml(section.id)}">${escapeHtml(section.title)}</a>${subLinks}</li>`;
+  }).join('\n');
+  const sections = GUIDE_SECTIONS.map((section) => renderSection(section, images)).join('\n');
   const shortcutRows = SHORTCUTS.map(
     ([action, keys]) =>
       `            <tr><td>${escapeHtml(action)}</td><td><kbd>${escapeHtml(keys)}</kbd></td></tr>`
@@ -485,13 +635,30 @@ function buildHelpGuideHtml({ version = '' } = {}) {
     }
     nav.toc ol {
       list-style: none;
-      display: flex;
-      flex-wrap: wrap;
-      gap: 6px 14px;
       columns: 2;
+      column-gap: 24px;
+    }
+    nav.toc ol > li {
+      break-inside: avoid;
+      margin-bottom: 6px;
+      font-size: 12.5px;
+      line-height: 1.4;
     }
     nav.toc a { color: #c93a18; text-decoration: none; font-size: 12.5px; font-weight: 600; }
     nav.toc a:hover { text-decoration: underline; }
+    nav.toc .toc-sub {
+      list-style: none;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 3px 10px;
+      margin: 4px 0 2px;
+      padding-left: 9px;
+      border-left: 2px solid #f1e0d8;
+    }
+    nav.toc .toc-sub a { color: #5e646b; font-size: 11.5px; font-weight: 500; }
+    @media (max-width: 620px) {
+      nav.toc ol { columns: 1; }
+    }
     .section {
       background: #ffffff;
       border: 1px solid #e3e6ea;
@@ -499,7 +666,9 @@ function buildHelpGuideHtml({ version = '' } = {}) {
       padding: 16px 18px;
       margin: 14px 0;
       box-shadow: 0 1px 2px rgba(13, 11, 9, 0.04);
+      scroll-margin-top: 18px;
     }
+    h3[id] { scroll-margin-top: 18px; }
     h2 {
       font-size: 16px;
       font-weight: 750;
@@ -518,6 +687,47 @@ function buildHelpGuideHtml({ version = '' } = {}) {
       margin: 12px 0 8px;
     }
     .intro { color: #3b4147; font-size: 12.5px; margin-bottom: 10px; }
+    .guide-figures {
+      display: grid;
+      grid-template-columns: 1fr;
+      gap: 12px;
+      margin: 10px 0 14px;
+    }
+    .guide-figures-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    @media (max-width: 620px) {
+      .guide-figures-grid { grid-template-columns: 1fr; }
+    }
+    .guide-figure { margin: 0; }
+    .guide-figure img {
+      display: block;
+      width: 100%;
+      height: auto;
+      border-radius: 10px;
+      border: 1px solid #e3e6ea;
+      box-shadow: 0 2px 10px rgba(13, 11, 9, 0.07);
+      background: #ffffff;
+    }
+    .guide-figure figcaption {
+      margin-top: 5px;
+      font-size: 11px;
+      line-height: 1.45;
+      color: #5e646b;
+    }
+    .related {
+      margin-top: 12px;
+      padding-top: 10px;
+      border-top: 1px solid #eceef1;
+      font-size: 12px;
+      line-height: 1.6;
+      color: #3b4147;
+    }
+    .related a, .back-top {
+      color: #c93a18;
+      font-weight: 600;
+      text-decoration: none;
+    }
+    .related a:hover, .back-top:hover { text-decoration: underline; }
+    .back-top { display: inline-block; margin-top: 8px; font-size: 11.5px; }
     ul { padding-left: 18px; }
     li { font-size: 12.5px; line-height: 1.65; color: #3b4147; margin-bottom: 6px; }
     li strong { color: #1f2429; font-weight: 650; }
@@ -552,11 +762,11 @@ function buildHelpGuideHtml({ version = '' } = {}) {
   </style>
 </head>
 <body>
-  <div class="wrap">
+  <div class="wrap" id="top">
     <header>
       <div class="brand-bar"></div>
       <h1>MarkdownConverter — User Guide &amp; Features</h1>${versionPill}
-      <p class="lede">A complete map of the editor, AI assistant, converters, PDF and office tools, publishing, accessibility, security and customization. See the README in the repository for the latest screenshots and release notes.</p>
+      <p class="lede">A complete map of the editor, AI assistant, converters, PDF and office tools, publishing, accessibility, security and customization. Use the clickable contents below to jump to any section or category; screenshots illustrate the main surfaces. See the README in the repository for the latest release notes.</p>
     </header>
 
     <nav class="toc" aria-label="Guide sections">
@@ -579,6 +789,8 @@ ${sections}
 ${shortcutRows}
           </tbody>
         </table>
+        <p class="related"><strong>Related:</strong> <a href="#accessibility">Accessibility, languages &amp; customization</a> · <a href="#ai">AI Assistant &amp; local models</a></p>
+        <a class="back-top" href="#top">↑ Back to top</a>
       </section>
       <section class="section" id="troubleshooting">
         <h2>Troubleshooting &amp; support</h2>
@@ -588,6 +800,8 @@ ${shortcutRows}
           <li><strong>MarkItDown import:</strong> bundled when available; otherwise install markitdown on PATH. Audio transcriptions and OCR need markitdown[all] plus its model downloads.</li>
           <li><strong>Something failed:</strong> Tools → Diagnostics &amp; Error Reports… captures a redacted local report (opt-in, never uploaded automatically) that you can attach to an issue.</li>
         </ul>
+        <p class="related"><strong>Related:</strong> <a href="#workflow">Workflow, templates &amp; diagnostics</a> · <a href="#ai">AI Assistant &amp; local models</a></p>
+        <a class="back-top" href="#top">↑ Back to top</a>
       </section>
     </main>
 
@@ -599,4 +813,4 @@ ${shortcutRows}
 </html>`;
 }
 
-module.exports = { buildHelpGuideHtml };
+module.exports = { buildHelpGuideHtml, GUIDE_IMAGES };

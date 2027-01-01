@@ -113488,6 +113488,40 @@ ${n}</ol>
     }
   });
 
+  // src/utils/tab-accent.js
+  var require_tab_accent = __commonJS({
+    "src/utils/tab-accent.js"(exports, module) {
+      var TAB_ACCENTS = Object.freeze([
+        "#2563eb",
+        // blue
+        "#b45309",
+        // amber
+        "#6d28d9",
+        // violet
+        "#0f766e",
+        // teal
+        "#15803d",
+        // green
+        "#be123c",
+        // rose
+        "#a21caf",
+        // fuchsia
+        "#0e7490",
+        // cyan
+        "#c2410c",
+        // orange
+        "#4338ca"
+        // indigo
+      ]);
+      function tabAccentForId2(tabId) {
+        const numeric2 = Number(tabId);
+        const index = Number.isFinite(numeric2) && numeric2 >= 1 ? (Math.floor(numeric2) - 1) % TAB_ACCENTS.length : 0;
+        return TAB_ACCENTS[index];
+      }
+      module.exports = { TAB_ACCENTS, tabAccentForId: tabAccentForId2 };
+    }
+  });
+
   // src/renderer/shims/path.js
   var require_path = __commonJS({
     "src/renderer/shims/path.js"(exports, module) {
@@ -338439,6 +338473,7 @@ fn fs_main(in : VertexOutput) -> @location(0) vec4<f32> {
       box3.disabled = false;
     });
   }
+  var { tabAccentForId } = require_tab_accent();
   var TabManager = class {
     constructor() {
       this.tabs = /* @__PURE__ */ new Map();
@@ -339057,6 +339092,7 @@ fn fs_main(in : VertexOutput) -> @location(0) vec4<f32> {
         tabElement.className = `tab ${typeClass} ${tab.id === this.activeTabId ? "active" : ""}${tab.pinned ? " tab--pinned" : ""}`;
         tabElement.dataset.tabId = tab.id;
         tabElement.dataset.tabType = tab.type || "markdown";
+        tabElement.style.setProperty("--tab-accent", tabAccentForId(tab.id));
         tabElement.draggable = true;
         const rawTitle = tab.filePath ? tab.filePath.split(/[\\/]/).pop() : tab.title;
         const title = this.escapeTabText(rawTitle || "Untitled");

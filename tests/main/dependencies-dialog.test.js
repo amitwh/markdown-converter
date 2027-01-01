@@ -35,26 +35,55 @@ describe('buildDependenciesHtml', () => {
       'https://miktex.org/download',
       'MarkItDown',
       'https://github.com/microsoft/markitdown',
+      'PlantUML + Java',
+      'https://plantuml.com/download',
+      'Calibre',
+      'https://calibre-ebook.com/download',
     ].forEach((text) => {
       expect(html).toContain(text);
     });
     expect(html).toContain('Required');
     expect(html).toContain('Optional');
+    expect(html).toContain('bundled with release builds');
+    expect(html).toContain('ffmpeg-static');
   });
 
-  test('lists the bundled libraries', () => {
-    ['@cantoo/pdf-lib', 'marked', 'highlight.js', 'DOMPurify'].forEach((name) => {
+  test('lists the current bundled libraries and runtime', () => {
+    [
+      'Electron',
+      'CodeMirror 6 + Vim',
+      'marked + marked-highlight + marked-footnote',
+      'highlight.js',
+      'DOMPurify',
+      'KaTeX',
+      '0.19.8',
+      'Mermaid',
+      'pdfjs-dist',
+      '@cantoo/pdf-lib',
+      'JSZip &amp; PizZip',
+      'simple-git',
+      '@maxgraph/core',
+      'Lucide',
+      'node-llama-cpp',
+      'mammoth',
+      'sharp + libvips',
+      'figlet',
+      'electron-updater',
+    ].forEach((name) => {
       expect(html).toContain(name);
     });
-    expect(html).toContain('PDF manipulation library');
+    expect(html).toContain('PDF manipulation');
     expect(html).toContain('Markdown parser');
     expect(html).toContain('Syntax highlighting');
     expect(html).toContain('HTML sanitization');
+    expect(html).toContain('Local GGUF AI engine');
+    expect(html).toContain('Visio-style flowchart editor');
+    expect(html).toContain('colour-coded sidebar');
   });
 
   test('links open externally and safely', () => {
     const anchors = html.match(/<a\s[^>]*>/g) || [];
-    expect(anchors.length).toBe(6);
+    expect(anchors.length).toBe(8);
     anchors.forEach((anchor) => {
       expect(anchor).toContain('target="_blank"');
       expect(anchor).toContain('rel="noopener"');

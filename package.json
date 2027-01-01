@@ -35,7 +35,8 @@
     "generate-icons": "node scripts/generate-icons.js",
     "build:icons": "node scripts/build-icons.js",
     "test:e2e": "node scripts/e2e-smoke.js",
-    "build:renderer": "node scripts/build-renderer.js"
+    "build:renderer": "node scripts/build-renderer.js",
+    "build:help-images": "node scripts/build-help-images.js"
   },
   "keywords": [
     "markdown",

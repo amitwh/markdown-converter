@@ -917,7 +917,17 @@ async function runChecks(pdfPath, batchFixture) {
       bubbles: true, cancelable: true, dataTransfer: dt, clientX: rect.left + 2, clientY: rect.top + 5,
     }));
     const order = Array.from(document.querySelectorAll('.tab-bar .tab')).map((el) => el.dataset.tabId);
-    return { ok: true, movedId: lastId, oldFirstId: firstId, order };
+    const tabEls = Array.from(document.querySelectorAll('.tab-bar .tab'));
+    const accents = tabEls.map((el) => getComputedStyle(el).getPropertyValue('--tab-accent').trim());
+    const backgrounds = tabEls.map((el) => getComputedStyle(el).backgroundColor);
+    return {
+      ok: true,
+      movedId: lastId,
+      oldFirstId: firstId,
+      order,
+      distinctAccents: new Set(accents).size,
+      distinctBackgrounds: new Set(backgrounds).size,
+    };
   })()`);
   const tabsOk =
     afterCreate === beforeTabs + 1 &&
@@ -926,8 +936,17 @@ async function runChecks(pdfPath, batchFixture) {
     dragState.ok === true &&
     dragState.order.length === beforeTabs + 1 &&
     dragState.order[0] === dragState.movedId &&
-    dragState.order.includes(dragState.oldFirstId);
-  record('tabs create/pin/drag-reorder update state and DOM', tabsOk === true);
+    dragState.order.includes(dragState.oldFirstId) &&
+    dragState.distinctAccents >= 2 &&
+    dragState.distinctBackgrounds >= 2;
+  record(
+    'tabs create/pin/drag-reorder and faint per-tab accents update state and DOM',
+    tabsOk === true,
+    JSON.stringify({
+      distinctAccents: dragState.distinctAccents,
+      distinctBackgrounds: dragState.distinctBackgrounds,
+    })
+  );
 
   // Unpin the pinned tab so the DOM is tidy for later dialog checks.
   await evaluate(`(() => {

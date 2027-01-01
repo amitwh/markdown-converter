@@ -12,6 +12,7 @@ Scripts in this directory support packaging, tool acquisition, and asset generat
 | `build-icons.js` | `npm run build:icons` | Tree-shakes the selected Lucide icons from `src/icons/lucide-entry.js` into `src/renderer/lucide-icons.bundle.js` (exposes `window.Lucide`). |
 | `generate-icons.js` | `npm run generate-icons` | Rasterizes `assets/markdown-converter-assets/app-icon.svg` into the platform icon set via `sharp`. |
 | `create-selfsigned-cert.ps1` | `npm run create-cert` (Windows) | Creates a self-signed code-signing certificate for local Windows builds. |
+| `build-help-images.js` | `npm run build:help-images` | Compresses `docs/screenshots/*.png` into `assets/help/*.webp` embedded by the in-app User Guide. |
 
 ## Optional CI / release helpers
 

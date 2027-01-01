@@ -27,7 +27,7 @@ A local-first Markdown studio, AI writing workspace, PDF toolkit and universal d
 | ![About window](docs/screenshots/about.png)                                                                 | ![Dependencies & Requirements dialog](docs/screenshots/dependencies.png)                 |
 | **About** — version, runtime/build metadata, links and ConcreteInfo projects                                | **Dependencies & Requirements** — required, optional and bundled tools                   |
 
-**In-app help:** Help → **User Guide & Features** opens a complete offline guide covering every area below; Help → **Documentation (README)** opens this file on GitHub. Help → **About**, **Dependencies & Requirements**, **Third-Party Notices & Licenses**, **Report Issue** and **Check for Updates** round out the menu.
+**In-app help:** Help → **User Guide & Features** opens a complete offline guide covering every area below, with clickable contents and category links plus embedded screenshots of the main surfaces; Help → **Documentation (README)** opens this file on GitHub. Help → **About**, **Dependencies & Requirements** (tools plus the full bundled library/runtime list), **Third-Party Notices & Licenses**, **Report Issue** and **Check for Updates** round out the menu.
 
 ## Features
 
@@ -39,6 +39,7 @@ A local-first Markdown studio, AI writing workspace, PDF toolkit and universal d
 - **Command Palette (Ctrl+Shift+P)** — run any registered command by name: editor actions, dialogs, tools, panel toggles and AI commands.
 - **37 editor themes** — light, dark and high-contrast themes; the app shell (header, toolbar, tabs, sidebar, dialogs, status bar) independently follows **View → Appearance → Light / Dark / Follow System** and persists the choice.
 - **Colour-coded Lucide sidebar icons** — every rail function (Explorer, Git, Snippets, Templates, Outline, Backlinks, History, Search & Ask, Daily Notes, AI Chat, Comments, Writing Studio and more) uses a colour-stroked Lucide icon with no border or pill background, a heavier stroke with a soft glow when active, an accessible name and a tooltip in both light and dark shells.
+- **Per-tab accent colours** — each new tab gets a distinct faint background accent colour so open tabs are easy to tell apart, with readable contrast in light and dark appearances.
 - **Resizable sidebar** — drag the sidebar panel's right edge (or focus the handle and use Left/Right/Home/End) to widen or narrow it; especially useful for the AI chat. Double-click resets to 280 px; width persists across restarts and stays clamped so the editor keeps usable space.
 - **Preferences (Ctrl+,)** — app appearance, editor theme, monospace font (JetBrains Mono / Fira Code) and ligatures, interface language, Vim keybindings, scroll sync, spell check, writing goal, AI metadata cleaning on export, plus shortcuts and AI settings shortcuts.
 - **Autosave & crash recovery** — 30-second autosave; after an unexpected exit the app offers to restore open tabs and unsaved buffers.
@@ -221,7 +222,7 @@ Build output goes to `dist/`. Linux produces deb + AppImage + snap; Windows prod
 ## Development
 
 ```bash
-npm test                        # Jest — 193 suites, 4,042 tests (2 skipped)
+npm test                        # Jest — 194 suites, 4,048 tests (2 skipped)
 npm run test:e2e                # Electron E2E under Xvfb — 34 checks incl. axe-core, AX-tree, keyboard, Hindi, chat & sidebar resize
 npm run test:watch | test:coverage
 npm run lint                    # ESLint (flat config)
@@ -229,6 +230,7 @@ npm run format                  # Prettier
 npm run build:renderer          # esbuild bundle src/renderer.js → src/renderer/app.bundle.js
 npm run build:flowchart-editor  # bundle the maxGraph flowchart editor
 npm run build:icons             # bundle the selected Lucide icons
+npm run build:help-images       # compress docs/screenshots into assets/help for the User Guide
 npm run dist                    # electron-builder for the current platform
 npm run build:deb:local         # bump + stamp buildInfo + build a local deb only
 ```

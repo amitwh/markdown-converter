@@ -74,7 +74,7 @@ body {
   display: flex;
   align-items: center;
   padding: 6px 12px;
-  background: var(--gray-200, #e8e8e8);
+  background: color-mix(in srgb, var(--tab-accent, #64748b) 9%, var(--gray-200, #e8e8e8));
   border: 1px solid var(--border-color-strong, #ccc);
   border-bottom: none;
   border-radius: 6px 6px 0 0;
@@ -86,8 +86,8 @@ body {
 }
 
 .tab.active {
-  background: var(--bg-primary, #fff);
-  border-color: var(--gray-500, #999);
+  background: color-mix(in srgb, var(--tab-accent, #64748b) 12%, var(--bg-primary, #fff));
+  border-color: color-mix(in srgb, var(--tab-accent, #64748b) 42%, var(--gray-500, #999));
   z-index: 1;
 }
 
