@@ -332,61 +332,84 @@ The selected theme persists in `<userData>/settings.json` (key `theme`, default 
 
 ## Bundled Dependencies, Legal Notices & Credits
 
-PageWeaver ships as a self-contained package. Everything needed for the core workflows is **bundled**; a few large optional tools are detected from the system when present.
+ConcreteInfo PageWeaver's own application code is **MIT-licensed**. The app ships as a self-contained package: the libraries and tools below are bundled or linked into the app, and the remaining large tools are detected from the system when installed. Full license texts and GPL source offers are in [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md), [SOURCES.md](SOURCES.md) and `third-party-licenses/`, also available in-app under **Help → Third-Party Notices & Licenses**.
 
-### Bundled with the app
+### Bundled external tools & runtime
 
-| Component                                                                                                                                                                  | License                            | Role                                                                     |
-| -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------- | ------------------------------------------------------------------------ |
-| [Pandoc](https://pandoc.org) 3.9.0.2                                                                                                                                       | GPL-2.0+ (separate process)        | 25+ export/import formats                                                |
-| [FFmpeg](https://ffmpeg.org) (via ffmpeg-static)                                                                                                                           | GPL-3.0+ build (separate process)  | audio/video tools                                                        |
-| [MarkItDown](https://github.com/microsoft/markitdown) (MIT) + embedded Python runtime (PSF)                                                                                | MIT / PSF                          | any-file → Markdown import (PDF/DOCX/PPTX/XLSX/Outlook/EPUB/images/ZIP)  |
-| [sharp](https://sharp.pixelplumbing.com) + libvips                                                                                                                         | Apache-2.0 / LGPL-2.1+ (dynamic)   | image tools                                                              |
-| [KaTeX](https://katex.org), [marked](https://marked.js.org), [highlight.js], [DOMPurify], [mermaid], [CodeMirror 6], pdf-lib (@cantoo fork), pdfjs-dist, JSZip, simple-git, maxGraph, Lucide, node-llama-cpp | MIT / Apache-2.0 / BSD-3 / MPL-2.0 / ISC | editor, preview, PDF, Git, flowchart, icons, local AI                    |
-| JetBrains Mono & Fira Code fonts                                                                                                                                           | SIL OFL 1.1                        | editor typography                                                        |
+| Component | Version | License | Author / maintainer | Role |
+| --- | --- | --- | --- | --- |
+| [Pandoc](https://pandoc.org) | 3.9.0.2 | GPL-2.0-or-later (separate process) | John MacFarlane and Pandoc contributors | 25+ export/import formats |
+| [FFmpeg](https://ffmpeg.org) (via ffmpeg-static) | ffmpeg-static 5.3.0 | GPL-3.0-or-later build (separate process) | FFmpeg team | audio/video conversion and processing |
+| [MarkItDown](https://github.com/microsoft/markitdown) + embedded CPython | 0.1.7 / PSF Python runtime | MIT / PSF | Microsoft and contributors | any-file → Markdown import (optional; falls back to system MarkItDown) |
+| [Electron](https://www.electronjs.org) | 45.8.3 | MIT (Chromium BSD-style, Node.js MIT, OpenSSL Apache-2.0) | Electron contributors and OpenJS Foundation | desktop runtime for all app windows |
+| [sharp](https://sharp.pixelplumbing.com) + [libvips](https://www.libvips.org) | 0.35.6 | Apache-2.0 / LGPL-2.1-or-later (dynamic libvips) | Lovell Fuller, sharp contributors; John Cupitt, libvips contributors | image resize/compression, WebP, cropping, redaction rasterisation |
+| [Inter](https://rsms.me/inter/), [JetBrains Mono](https://www.jetbrains.com/lp/mono/), [Fira Code](https://github.com/tonsky/FiraCode) | bundled fonts | SIL OFL 1.1 | Rasmus Andersson; JetBrains; Nikita Prokopov (tonsky) | UI and editor typography; embedded monospace in exports |
 
-GPL-licensed tools run as **separate processes** (never linked into the app) and their complete corresponding sources are offered in [SOURCES.md](SOURCES.md). Full details: [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md), also available inside the app under **Help → Third-Party Notices & Licenses**.
+### Bundled JavaScript libraries
 
-### Not bundled (used when installed)
+Direct runtime libraries bundled into the app/renderer bundles. Transitive dependencies carry their own licence files inside each package and are summarised in [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).
 
-LibreOffice (best-fidelity Office conversion), MiKTeX/TeX Live (LaTeX PDF), ImageMagick (extra image formats), PlantUML + Java (local diagrams), Calibre (MOBI), MarkItDown `[all]` extras (audio transcription / OCR).
+| Library | Version | License | Author / maintainer | Used for |
+| --- | --- | --- | --- | --- |
+| [@cantoo/pdf-lib](https://github.com/cantoo-scribe/pdf-lib) | 2.11.1 | MIT | Andrew Dillon and pdf-lib contributors; cantoo fork maintainers | PDF merge/split/rotate/watermark/forms/redaction/encryption |
+| [@codemirror/autocomplete](https://codemirror.net), commands, lang-css, lang-html, lang-javascript, lang-json, lang-markdown, lang-python, language, search, state, theme-one-dark, view | 6.x | MIT | Marijn Haverbeke and CodeMirror contributors | editor core, Markdown/language modes, search, folding, One Dark theme |
+| [@replit/codemirror-vim](https://github.com/replit/codemirror-vim) | 6.4.0 | MIT | Replit and contributors | Vim keybindings |
+| [DOMPurify](https://github.com/cure53/DOMPurify) | 3.5.3 | MPL-2.0 OR Apache-2.0 | Dr.-Ing. Mario Heiderich, Cure53 | HTML sanitisation for preview security |
+| [electron-updater](https://github.com/electron-userland/electron-builder) | 6.8.11 | MIT | Vladimir Krivosheev and contributors | auto-update from GitHub Releases |
+| [figlet](https://github.com/patorjk/figlet.js) | 1.13.3 | MIT | Patrick Gillespie (patorjk) | FIGlet ASCII fonts |
+| [highlight.js](https://highlightjs.org) | 11.13.0 | BSD-3-Clause | Josh Goebel and contributors | syntax highlighting |
+| [JSZip](https://stuk.github.io/jszip/) | 3.10.2 | MIT OR GPL-3.0-or-later | Stuart Knightley and contributors | ZIP handling for DOCX/EPUB/VSDX/ODP |
+| [KaTeX](https://katex.org) | 0.19.8 | MIT | Khan Academy and KaTeX contributors | math typesetting |
+| [Lucide](https://lucide.dev) | 1.98.0 | ISC | Lucide contributors | bundled icon set (toolbar, sidebar, dialogs) |
+| [mammoth](https://github.com/mwilliamson/mammoth.js) | 1.13.1 | BSD-2-Clause | Michael Williamson | DOCX → HTML/text preview and export |
+| [marked](https://marked.js.org) | 18.4.5 | MIT | Christopher Jeffrey and marked contributors | Markdown parser |
+| [marked-footnote](https://github.com/bent10/marked-extensions) | 1.4.0 | MIT | Beni Arisandi | footnotes |
+| [marked-highlight](https://github.com/bent10/marked-extensions) | 2.2.4 | MIT | Tony Brix | highlight.js integration |
+| [maxGraph](https://maxgraph.github.io/maxGraph/) (`@maxgraph/core`) | 0.25.4 | Apache-2.0 | maxGraph contributors | Visio-style flowchart editor canvas/shapes |
+| [Mermaid](https://mermaid.js.org) | 13.0.0 | MIT | Knut Sveidqvist and Mermaid contributors | diagram rendering in preview |
+| [node-llama-cpp](https://github.com/withcatai/node-llama-cpp) | 3.22.5 | MIT | Gilad S. and node-llama-cpp contributors; llama.cpp by Georgi Gerganov and contributors | built-in Local GGUF AI, Vulkan/Metal/CPU backends, embeddings |
+| [pdfjs-dist](https://mozilla.github.io/pdf.js/) | 6.5.438 | Apache-2.0 | Mozilla Foundation and PDF.js contributors | PDF rendering, text layer and text extraction |
+| [PizZip](https://github.com/open-xml-templating/pizzip) | 3.3.0 | MIT OR GPL-3.0 | Edgar Hipp | DOCX template ZIP manipulation |
+| [simple-git](https://github.com/steveukx/git-js) | 4.3.0 | MIT | Steve King and contributors | Git panel status/stage/commit/branch/conflict support |
 
-### Credits
+### Optional external tools (not bundled)
 
-Built on open source: [Electron], [CodeMirror], [marked], [KaTeX], [highlight.js], [DOMPurify](https://github.com/cure53/DOMPurify), [mermaid](https://mermaid.js.org), [pdf-lib], [pdf.js](https://mozilla.github.io/pdf.js/), [sharp]/libvips, [Pandoc], [FFmpeg], [MarkItDown] by Microsoft, [simple-git], [JSZip], [maxGraph], [Lucide], [node-llama-cpp], [JetBrains Mono], [Fira Code]. Thank you to all their authors and maintainers.
+Detected and used when installed by the user; no copy is distributed with the app.
 
-[Electron]: https://www.electronjs.org
-[CodeMirror]: https://codemirror.net
-[marked]: https://marked.js.org
-[KaTeX]: https://katex.org
-[highlight.js]: https://highlightjs.org
-[pdf-lib]: https://pdf-lib.js.org
-[sharp]: https://sharp.pixelplumbing.com
-[Pandoc]: https://pandoc.org
-[FFmpeg]: https://ffmpeg.org
-[MarkItDown]: https://github.com/microsoft/markitdown
-[simple-git]: https://github.com/steveukx/git-js
-[JSZip]: https://stuk.github.io/jszip/
-[maxGraph]: https://maxgraph.github.io/maxGraph/
-[Lucide]: https://lucide.dev
-[node-llama-cpp]: https://github.com/withcatai/node-llama-cpp
-[JetBrains Mono]: https://www.jetbrains.com/lp/mono/
-[Fira Code]: https://github.com/tonsky/FiraCode
+| Tool | License | Author / maintainer | Role |
+| --- | --- | --- | --- |
+| [LibreOffice](https://www.libreoffice.org) | MPL-2.0 | The Document Foundation | best-fidelity Office conversion (built-in preview/ODP/DOCX→PDF fallback work without it) |
+| [MiKTeX](https://miktex.org) / [TeX Live](https://tug.org/texlive/) | LPPL/GPL per component | Christian Schenk; TeX Live team | LaTeX PDF export |
+| [ImageMagick](https://imagemagick.org) | Apache-2.0-style | ImageMagick Studio LLC | extra image format conversion |
+| [PlantUML](https://plantuml.com) + Java runtime | GPL-3.0 / GPL-2.0-CPE | Arnaud Roques; OpenJDK contributors | local diagram rendering |
+| [Calibre](https://calibre-ebook.com) | GPL-3.0 | Kovid Goyal and contributors | MOBI export |
+| MarkItDown `[all]` extras | MIT + component licences | Microsoft and model authors | audio transcription / OCR |
+
+### Development & build toolchain (not shipped with the app)
+
+| Tool | Version | License | Author / maintainer |
+| --- | --- | --- | --- |
+| [electron-builder](https://www.electron.build) | 26.18.0 | MIT | Vladimir Krivosheev and contributors |
+| [esbuild](https://esbuild.github.io) | 0.28.2 | MIT | Evan Wallace and contributors |
+| [ESLint](https://eslint.org) | 10.17.0 | MIT | Nicholas C. Zakas and ESLint contributors |
+| [eslint-config-prettier](https://github.com/prettier/eslint-config-prettier) | 10.3.0 | MIT | Simon Lydell |
+| [eslint-plugin-prettier](https://github.com/prettier/eslint-plugin-prettier) | 5.5.7 | MIT | Teddy Katz |
+| [Prettier](https://prettier.io) | 3.10.3 | MIT | James Long and Prettier contributors |
+| [Jest](https://jestjs.io) + jest-environment-jsdom | 30.5.2 | MIT | Meta Platforms and Jest contributors |
+| [axe-core](https://github.com/dequelabs/axe-core) | 4.14.1 | MPL-2.0 | Deque Systems |
+| [cross-env](https://github.com/kentcdodds/cross-env) | 10.1.0 | MIT | Kent C. Dodds |
+
+### GPL source availability
+
+GPL-licensed tools run as **separate processes** (never linked into the app). Complete corresponding sources for every GPL binary are offered in [SOURCES.md](SOURCES.md) and available on written request.
+
+### Thank you to the authors and maintainers
+
+ConcreteInfo PageWeaver exists because of the open-source community. Our sincere thanks to **Marijn Haverbeke** and the CodeMirror contributors; **Christopher Jeffrey** and the marked maintainers; **Khan Academy** and the KaTeX team; **Josh Goebel** and highlight.js contributors; **Mario Heiderich** and Cure53 for DOMPurify; **Knut Sveidqvist** and the Mermaid team; **Mozilla** and the PDF.js contributors; **Andrew Dillon** and the pdf-lib / cantoo fork maintainers; **Lovell Fuller** and the sharp contributors, and **John Cupitt** and the libvips team; **Steve King** and simple-git contributors; **Stuart Knightley** and JSZip, and **Edgar Hipp** and PizZip; **Patrick Gillespie** and figlet; **Michael Williamson** and mammoth; **Gilad S.**, **Georgi Gerganov** and the node-llama-cpp / llama.cpp communities; the maxGraph and Lucide teams; the Electron, OpenJS, Chromium and Node.js communities; **Rasmus Andersson** (Inter), **JetBrains** (JetBrains Mono) and **Nikita Prokopov** (Fira Code); **John MacFarlane** and the Pandoc contributors; the FFmpeg team; **Microsoft** and the MarkItDown contributors; **Deque Systems** for axe-core; and the maintainers and contributors of every transitive dependency that ships inside the application. Thank you for your craft, your patience and your generous licensing.
 
 ## Open Source
 
-PageWeaver's application code is MIT-licensed. Third-party components keep their own licenses; the GPL-licensed tools (Pandoc, FFmpeg) run as separate processes and their sources are offered in [SOURCES.md](SOURCES.md). Main components:
-
-- **Electron** — MIT License
-- **pdf-lib** (`@cantoo` fork) — MIT License
-- **pdfjs-dist** — Apache 2.0 License
-- **marked** — MIT License
-- **highlight.js** — BSD 3-Clause License
-- **DOMPurify** — Apache 2.0/MIT License
-- **JSZip** — MIT or GPLv3 License
-- **maxGraph** — Apache 2.0 License
-- **Lucide** — ISC License
-- **node-llama-cpp** — MIT License
+ConcreteInfo PageWeaver's application code is MIT-licensed. Third-party components keep their own licences; the GPL-licensed tools (Pandoc, FFmpeg) run as separate processes and their complete corresponding sources are offered in [SOURCES.md](SOURCES.md). A complete component-by-component inventory with versions, licences and authors is in [Bundled Dependencies, Legal Notices & Credits](#bundled-dependencies-legal-notices--credits) above; detailed notices ship in [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md), [SOURCES.md](SOURCES.md) and `third-party-licenses/`, and inside the app under **Help → Third-Party Notices & Licenses**.
 
 ## License
 

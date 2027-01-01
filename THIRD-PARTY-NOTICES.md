@@ -14,7 +14,7 @@ per each license's terms.
 
 ## 1. This application
 
-**PageWeaver** — Copyright (C) 2024-2025 ConcreteInfo (Amit Haridas) —
+**ConcreteInfo PageWeaver** — Copyright (C) 2024-2026 ConcreteInfo (Amit Haridas) —
 MIT License. See the repository `LICENSE` file.
 
 ---
@@ -29,10 +29,10 @@ with literal argv (never a shell, never linked into the app).
 | Pandoc | 3.9.0.2 | GPL-2.0-or-later | Downloaded at build time by `scripts/download-tools.js` (SHA-256 pinned); license: [GPL-2.0](third-party-licenses/GPL-2.0.txt) |
 | FFmpeg | bundled by `ffmpeg-static` 5.3.0 | **GPL-3.0-or-later build** (`--enable-gpl --enable-libx264/x265`) | License text: <https://ffmpeg.org/legal.html>; source offer below |
 | MarkItDown | 0.1.7 (+ Python deps) | MIT | Microsoft's any-file→Markdown importer, frozen with PyInstaller by `scripts/bundle-markitdown.js`; includes an embedded CPython runtime (PSF license) |
-| sharp / libvips prebuilt binaries | 0.35.4 | Apache-2.0 / **LGPL-2.1-or-later** (libvips) | Dynamically loaded native addon; LGPL compliance: this app's full MIT source is public, enabling relinking; license: [LGPL-2.1](third-party-licenses/LGPL-2.1.txt) |
-| KaTeX (CSS + fonts) | 0.19.1 | MIT | `assets/katex/` |
+| sharp / libvips prebuilt binaries | 0.35.6 | Apache-2.0 / **LGPL-2.1-or-later** (libvips) | Dynamically loaded native addon; LGPL compliance: this app's full MIT source is public, enabling relinking; license: [LGPL-2.1](third-party-licenses/LGPL-2.1.txt) |
+| KaTeX (CSS + fonts) | 0.19.8 | MIT | `assets/katex/` |
 | JetBrains Mono, Fira Code, Inter fonts | — | SIL OFL 1.1 | `assets/fonts/`; license: [OFL-1.1](third-party-licenses/OFL-1.1.txt) |
-| Electron | 45.x | MIT | and its bundled Chromium (BSD-style licenses) / Node.js (MIT) / OpenSSL (Apache-2.0) — see <https://www.electronjs.org/blog/electron-licensing> |
+| Electron | 45.8.3 | MIT | and its bundled Chromium (BSD-style licenses) / Node.js (MIT) / OpenSSL (Apache-2.0) — see <https://www.electronjs.org/blog/electron-licensing> |
 
 ### GPL source availability (GPL §3 offer)
 
@@ -59,23 +59,25 @@ Packaging, six, click, chardet (LGPL — dynamically loadable Python module).
 | Package | Version | License |
 |---|---|---|
 | @cantoo/pdf-lib | 2.11.1 | MIT |
-| @maxgraph/core | 0.25.2 | Apache-2.0 (bundled into the flowchart editor) |
+| @maxgraph/core | 0.25.4 | Apache-2.0 (bundled into the flowchart editor) |
 | @codemirror/* (autocomplete, commands, lang-*, language, search, state, theme-one-dark, view) | 6.x | MIT |
 | @replit/codemirror-vim | 6.4.0 | MIT |
-| dompurify | 3.4.18 | (MPL-2.0 OR Apache-2.0) |
+| dompurify | 3.5.3 | (MPL-2.0 OR Apache-2.0) |
+| electron-updater | 6.8.11 | MIT |
 | ffmpeg-static | 5.3.0 | GPL-3.0-or-later (binary; see §2) |
-| highlight.js | 11.12.0 | BSD-3-Clause |
+| figlet | 1.13.3 | MIT |
+| highlight.js | 11.13.0 | BSD-3-Clause |
 | jszip | 3.10.2 | (MIT OR GPL-3.0-or-later) |
-| katex | 0.19.1 | MIT |
-| lucide | 1.77.0 | ISC (bundled into the renderer icon set) |
+| katex | 0.19.8 | MIT |
+| lucide | 1.98.0 | ISC (bundled into the renderer icon set) |
 | mammoth | 1.13.1 | BSD-2-Clause (DOCX → HTML/text preview; MIT/BSD transitive deps) |
-| marked, marked-footnote, marked-highlight | 18.x / 1.4 / 2.2 | MIT |
-| mermaid | 12.3.0 | MIT |
+| marked, marked-footnote, marked-highlight | 18.4.5 / 1.4.0 / 2.2.4 | MIT |
+| mermaid | 13.0.0 | MIT |
 | node-llama-cpp | 3.22.5 | MIT (+ @node-llama-cpp/* prebuilt llama.cpp native libraries, MIT; Vulkan/Metal/CPU builds shipped, CUDA builds omitted to keep packages lean) |
 | pdfjs-dist | 6.5.438 | Apache-2.0 |
 | pizzip | 3.3.0 | (MIT OR GPL-3.0) |
-| sharp | 0.35.5 | Apache-2.0 (+ LGPL libvips binaries; see §2) |
-| simple-git | 4.1.0 | MIT |
+| sharp | 0.35.6 | Apache-2.0 (+ LGPL libvips binaries; see §2) |
+| simple-git | 4.3.0 | MIT |
 
 (Development-only dependencies — electron, electron-builder, esbuild, eslint,
 prettier, jest, cross-env — are not distributed with the application.
