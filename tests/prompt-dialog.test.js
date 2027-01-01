@@ -234,6 +234,23 @@ describe('showConfirmDialog', () => {
     expect(currentModal()).toBeNull();
   });
 
+  test('renders password fields as masked inputs', async () => {
+    const promise = showFormDialog({
+      title: 'Password Required',
+      fields: [{ name: 'password', label: 'Enter PDF password', type: 'password' }],
+      confirmLabel: 'Unlock PDF',
+    });
+    const modal = currentModal();
+    const input = modal.querySelector('input[type="password"]');
+    const firstInput = modal.querySelector('.modal-body input');
+    expect(input).toBe(firstInput);
+    expect(input).not.toBeNull();
+    expect(input.type).toBe('password');
+    input.value = 's3cret';
+    primaryButton(modal).click();
+    await expect(promise).resolves.toEqual({ password: 's3cret' });
+  });
+
   test('resolves false when cancelled', async () => {
     const promise = showConfirmDialog({ title: 'Run?', message: 'Side effects' });
     secondaryButton(currentModal()).click();

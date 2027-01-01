@@ -30,6 +30,7 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const { execFile } = require('child_process');
+const crypto = require('crypto');
 const {
   PDFDocument,
   PDFName,
@@ -1005,9 +1006,12 @@ async function redactPdfFile(data = {}) {
       sharp: data.sharp,
     });
     fs.writeFileSync(outputPath, result.bytes);
+    const verification = await runRedactionVerification(bytes, result.bytes, data);
     return {
       success: true,
       trueRemoval: result.trueRemoval,
+      verified: verification.verified,
+      verification,
       message: result.message,
       outputPath,
     };
@@ -1149,7 +1153,8 @@ async function applyAnnotations(data = {}) {
       }
       case 'redact': {
         const outputPath = resolveOutputPath(data);
-        const result = await redactAreaDetailed(inputBytes(), {
+        const originalBytes = inputBytes();
+        const result = await redactAreaDetailed(originalBytes, {
           page: data.page,
           x: data.x,
           y: data.y,
@@ -1161,10 +1166,13 @@ async function applyAnnotations(data = {}) {
           sharp: data.sharp,
         });
         fs.writeFileSync(outputPath, result.bytes);
+        const verification = await runRedactionVerification(originalBytes, result.bytes, data);
         return {
           success: true,
           outputPath,
           trueRemoval: result.trueRemoval,
+          verified: verification.verified,
+          verification,
           message: result.message,
         };
       }
@@ -1173,6 +1181,414 @@ async function applyAnnotations(data = {}) {
     }
   } catch (error) {
     return { success: false, error: error.message };
+  }
+}
+
+// ---------------------------------------------------------------------------
+// 7. Redaction verification report
+// ---------------------------------------------------------------------------
+
+function verificationTimestamp(date = new Date()) {
+  const shifted = new Date(date.getTime() + 330 * 60 * 1000);
+  const dd = String(shifted.getUTCDate()).padStart(2, '0');
+  const mm = String(shifted.getUTCMonth() + 1).padStart(2, '0');
+  const yyyy = shifted.getUTCFullYear();
+  const hh = String(shifted.getUTCHours()).padStart(2, '0');
+  const min = String(shifted.getUTCMinutes()).padStart(2, '0');
+  return `${dd}/${mm}/${yyyy} ${hh}:${min} (IST)`;
+}
+
+async function loadPdfjsForVerification() {
+  return import('pdfjs-dist/legacy/build/pdf.mjs');
+}
+
+function standardFontDataUrlForVerification() {
+  const dir = path.join(path.dirname(require.resolve('pdfjs-dist/package.json')), 'standard_fonts');
+  const url = require('url').pathToFileURL(dir);
+  return url.href.endsWith('/') ? url.href : `${url.href}/`;
+}
+
+async function extractPageInfoWithPdfjs(pdfBytes, pageNumber) {
+  const pdfjsLib = await loadPdfjsForVerification();
+  const data = new Uint8Array(asPdfBytes(pdfBytes));
+  const pdf = await pdfjsLib.getDocument({
+    data,
+    standardFontDataUrl: standardFontDataUrlForVerification(),
+  }).promise;
+  try {
+    if (!Number.isInteger(pageNumber) || pageNumber < 1 || pageNumber > pdf.numPages) {
+      throw new Error(`Page ${pageNumber} is outside the document (1-${pdf.numPages})`);
+    }
+    const page = await pdf.getPage(pageNumber);
+    const content = await page.getTextContent();
+    const items = [];
+    for (const item of content.items) {
+      if (typeof item.str !== 'string') continue;
+      const tr = Array.isArray(item.transform) ? item.transform : [1, 0, 0, 1, 0, 0];
+      items.push({
+        str: item.str,
+        x: Number(tr[4]) || 0,
+        y: Number(tr[5]) || 0,
+        width: Number(item.width) || 0,
+        height: Number(item.height) || Math.abs(Number(tr[3])) || 10,
+      });
+    }
+    let hasImages = false;
+    try {
+      const operatorList = await page.getOperatorList();
+      const OPS = pdfjsLib.OPS || {};
+      const imageOps = [
+        OPS.paintImageXObject,
+        OPS.paintInlineImageXObject,
+        OPS.paintImageXObjectRepeat,
+        OPS.paintImageMaskXObject,
+      ].filter((value) => value !== undefined);
+      hasImages = operatorList.fnArray.some((fn) => imageOps.includes(fn));
+    } catch {
+      hasImages = false;
+    }
+    return {
+      text: items.map((item) => item.str).join(' '),
+      items,
+      hasImages,
+      rotation: Number(page.rotate) || 0,
+    };
+  } finally {
+    try {
+      await pdf.destroy();
+    } catch {
+      // ignore cleanup failures
+    }
+  }
+}
+
+function tokenizeForVerification(text) {
+  return String(text || '')
+    .toLowerCase()
+    .split(/[^\p{L}\p{N}]+/u)
+    .filter(Boolean);
+}
+
+function hashTokenForVerification(token) {
+  return crypto.createHash('sha256').update(token).digest('hex').slice(0, 16);
+}
+
+function countTokenMap(tokens) {
+  const counts = new Map();
+  for (const token of tokens) counts.set(token, (counts.get(token) || 0) + 1);
+  return counts;
+}
+
+function itemOverlapsRect(item, rect, tolerance = 1) {
+  if (!item || typeof item.str !== 'string' || !item.str.trim()) return false;
+  const width = Math.max(Number(item.width) || 0, 1);
+  const height = Math.max(Number(item.height) || 0, 1);
+  const x0 = Number(item.x) || 0;
+  const y0 = Number(item.y) || 0;
+  const x1 = x0 + width;
+  const y1 = y0 + height;
+  const rx0 = rect.x - tolerance;
+  const rx1 = rect.x + rect.width + tolerance;
+  const ry0 = rect.y - tolerance;
+  const ry1 = rect.y + rect.height + tolerance;
+  const overlapX = Math.min(x1, rx1) - Math.max(x0, rx0);
+  const overlapY = Math.min(y1, ry1) - Math.max(y0, ry0);
+  if (overlapX > 0 && overlapY > 0) return true;
+  const cx = x0 + width / 2;
+  const cy = y0 + height / 2;
+  return cx >= rx0 && cx <= rx1 && cy >= ry0 && cy <= ry1;
+}
+
+function selectItemsInRect(items, rect, rotation) {
+  const list = Array.isArray(items) ? items : [];
+  const meaningful = list.filter((item) => typeof item.str === 'string' && item.str.trim());
+  if (rotation && rotation % 360 !== 0) {
+    // Rotated pages: text item transforms are page-relative; treat the whole
+    // page as in-scope so verification fails conservatively instead of passing.
+    return meaningful;
+  }
+  return meaningful.filter((item) => itemOverlapsRect(item, rect));
+}
+
+function verifyGeometryForRedaction(pdfBytes, pageNumber) {
+  return PDFDocument.load(asPdfBytes(pdfBytes)).then((doc) => {
+    const count = doc.getPageCount();
+    if (!Number.isInteger(pageNumber) || pageNumber < 1 || pageNumber > count) {
+      throw new Error(`Page ${pageNumber} is outside the document (1-${count})`);
+    }
+    const { width, height } = doc.getPage(pageNumber - 1).getSize();
+    return { pageCount: count, width, height };
+  });
+}
+
+function makeVerificationReport(fields) {
+  return {
+    verified: fields.verified === true,
+    method: fields.method || 'unknown',
+    page: fields.page,
+    rect: fields.rect,
+    summary: fields.summary || '',
+    checks: Array.isArray(fields.checks) ? fields.checks : [],
+    removedTokenCount: fields.removedTokenCount || 0,
+    leakedTokenCount: fields.leakedTokenCount || 0,
+    removedTokenHashes: fields.removedTokenHashes || [],
+    leakedTokenHashes: fields.leakedTokenHashes || [],
+    generatedAt: fields.generatedAt || verificationTimestamp(),
+    ...(fields.error ? { error: fields.error } : {}),
+    ...(fields.originalPageTextItems !== undefined
+      ? { originalPageTextItems: fields.originalPageTextItems }
+      : {}),
+    ...(fields.outputPageTextItems !== undefined
+      ? { outputPageTextItems: fields.outputPageTextItems }
+      : {}),
+  };
+}
+
+/**
+ * Independently inspect a redacted PDF output and report whether the redacted
+ * area's text is actually gone.
+ *
+ * This is deliberately conservative:
+ *  - A page that still has a selectable text layer is reported as
+ *    `cover-only` and never as verified, even if the selected rectangle is
+ *    painted over.
+ *  - Verification is only marked `verified: true` when the output page has no
+ *    text layer, contains an image (rasterized replacement), the original page
+ *    had a text layer, no text items remain inside the redacted area, and no
+ *    token from the area can be extracted from the output text layer.
+ *  - Token values are hashed in the report so the verification report itself
+ *    does not re-expose the redacted content.
+ *
+ * @param {{ inputBytes?: Buffer|Uint8Array, inputPath?: string,
+ *           outputBytes?: Buffer|Uint8Array, outputPath?: string,
+ *           page: number, x: number, y: number, width: number, height: number,
+ *           extractPageInfo?: Function }} options
+ * @returns {Promise<object>} verification report
+ */
+async function verifyRedaction(options = {}) {
+  const page = options.page;
+  if (!Number.isInteger(page) || page < 1) {
+    throw new Error('page must be a positive integer');
+  }
+  const x = Number(options.x);
+  const y = Number(options.y);
+  const width = Number(options.width);
+  const height = Number(options.height);
+  if (![x, y, width, height].every(Number.isFinite) || width <= 0 || height <= 0) {
+    throw new Error('x, y, width and height must be finite numbers with width and height greater than 0');
+  }
+  const rect = { x, y, width, height };
+  let originalBytes = options.inputBytes;
+  if (!originalBytes && options.inputPath) originalBytes = readInputBytes(options.inputPath);
+  let outputBytes = options.outputBytes;
+  if (!outputBytes && options.outputPath) outputBytes = readInputBytes(options.outputPath);
+  if (!originalBytes) throw new Error('Original PDF bytes or inputPath is required');
+  if (!outputBytes) throw new Error('Redacted PDF bytes or outputPath is required');
+
+  const extractor =
+    typeof options.extractPageInfo === 'function'
+      ? options.extractPageInfo
+      : (bytes, pageNumber) => extractPageInfoWithPdfjs(bytes, pageNumber);
+
+  try {
+    const [originalGeometry, outputGeometry] = await Promise.all([
+      verifyGeometryForRedaction(originalBytes, page),
+      verifyGeometryForRedaction(outputBytes, page),
+    ]);
+    const [originalInfo, outputInfo] = await Promise.all([
+      extractor(originalBytes, page),
+      extractor(outputBytes, page),
+    ]);
+    const originalItems = Array.isArray(originalInfo.items) ? originalInfo.items : [];
+    const outputItems = Array.isArray(outputInfo.items) ? outputInfo.items : [];
+    const rotation = Number(originalInfo.rotation) || 0;
+
+    const areaItems = selectItemsInRect(originalItems, rect, rotation);
+    const areaItemSet = new Set(areaItems);
+    const outsideItems = originalItems.filter((item) => !areaItemSet.has(item));
+    const wholeAreaFallback = rotation % 360 !== 0;
+    const outputItemsInArea = wholeAreaFallback
+      ? outputItems.filter((item) => typeof item.str === 'string' && item.str.trim())
+      : outputItems.filter((item) => itemOverlapsRect(item, rect));
+
+    const areaTokens = tokenizeForVerification(areaItems.map((item) => item.str).join(' '));
+    const outsideCounts = countTokenMap(
+      tokenizeForVerification(outsideItems.map((item) => item.str).join(' '))
+    );
+    const outputTokens = tokenizeForVerification(outputInfo.text);
+    const outputCounts = countTokenMap(outputTokens);
+    const leakedTokens = [];
+    const seenLeaked = new Set();
+    for (const token of areaTokens) {
+      const availableOutside = outsideCounts.get(token) || 0;
+      const extracted = outputCounts.get(token) || 0;
+      if (extracted > availableOutside && !seenLeaked.has(token)) {
+        seenLeaked.add(token);
+        leakedTokens.push(token);
+      }
+    }
+
+    const originalHasText = originalItems.some((item) => typeof item.str === 'string' && item.str.trim());
+    const outputHasText = outputItems.some((item) => typeof item.str === 'string' && item.str.trim());
+    const outputHasImage = Boolean(outputInfo.hasImages) || Boolean(outputInfo.imageOps > 0);
+    const textInsideAreaRemains = outputItemsInArea.length > 0;
+
+    const checks = [];
+    checks.push({
+      id: 'area-text-removable',
+      label: 'No selectable text remains inside the redacted area',
+      status: textInsideAreaRemains ? 'fail' : 'pass',
+      detail: textInsideAreaRemains
+        ? `${outputItemsInArea.length} selectable text item(s) still extract from the output inside the redacted area.`
+        : 'No selectable text extracts from the output inside the redacted area.',
+    });
+    checks.push({
+      id: 'removed-tokens-absent',
+      label: 'Tokens from the redacted area are absent from the output text layer',
+      status: leakedTokens.length === 0 ? 'pass' : 'fail',
+      detail:
+        leakedTokens.length === 0
+          ? `${areaTokens.length} token(s) from the original area were checked; none are extractable from the output.`
+          : `${leakedTokens.length} of ${areaTokens.length} token(s) from the redacted area are still extractable from the output.`,
+    });
+
+    let method = 'unknown';
+    let rasterizedStatus = 'warn';
+    let rasterizedDetail = 'Could not determine whether the page was rasterized.';
+    if (outputHasText) {
+      method = 'cover-only';
+      rasterizedStatus = 'fail';
+      rasterizedDetail =
+        'The output page still contains a selectable text layer, so the page was not rasterized.';
+    } else if (outputHasImage) {
+      if (originalHasText) {
+        method = 'rasterized';
+        rasterizedStatus = 'pass';
+        rasterizedDetail =
+          'The output page has no selectable text layer and contains an image, while the original page had selectable text.';
+      } else {
+        method = 'unverified';
+        rasterizedStatus = 'warn';
+        rasterizedDetail =
+          'The output page has no selectable text and contains an image, but the original page also had no selectable text; text extraction cannot distinguish rasterization from a visual cover on an image-only page.';
+      }
+    } else {
+      method = 'unknown';
+      rasterizedStatus = 'warn';
+      rasterizedDetail =
+        'The output page has neither a selectable text layer nor an embedded image, so rasterization could not be confirmed.';
+    }
+    checks.push({
+      id: 'page-rasterized',
+      label: 'Page was replaced by a rasterized image',
+      status: rasterizedStatus,
+      detail: rasterizedDetail,
+    });
+
+    const geometryMatches =
+      Math.abs(originalGeometry.width - outputGeometry.width) <= 1 &&
+      Math.abs(originalGeometry.height - outputGeometry.height) <= 1;
+    checks.push({
+      id: 'page-geometry-preserved',
+      label: 'Page dimensions are unchanged',
+      status: geometryMatches ? 'pass' : 'fail',
+      detail: geometryMatches
+        ? `Page size ${originalGeometry.width} × ${originalGeometry.height} pt is unchanged.`
+        : `Page size changed from ${originalGeometry.width} × ${originalGeometry.height} pt to ${outputGeometry.width} × ${outputGeometry.height} pt.`,
+    });
+
+    if (rotation % 360 !== 0) {
+      checks.push({
+        id: 'page-rotation',
+        label: 'Rotated page coordinate verification',
+        status: 'warn',
+        detail:
+          'The page is rotated; text items were treated as wholly in the redacted area, so verification is conservative.',
+      });
+    }
+
+    const uniqueAreaTokens = [...new Set(areaTokens)];
+    const verified = method === 'rasterized' && checks.every((check) => check.status === 'pass');
+    let summary;
+    if (verified) {
+      summary = `TRUE REDACTION VERIFIED — page ${page} was rasterized; no selectable text remains and none of the ${areaTokens.length} token(s) from the redacted area were found in the output text layer.`;
+    } else if (method === 'cover-only') {
+      summary = `VISUAL COVER ONLY — NOT A SECURE REDACTION. The output page still has a selectable text layer; ${leakedTokens.length} token(s) from the redacted area remain extractable.`;
+    } else if (method === 'unverified') {
+      summary = `UNVERIFIED — the output page has no text layer, but the original page had no selectable text either; image-only removal cannot be confirmed by text extraction alone.`;
+    } else {
+      summary = `NOT VERIFIED — rasterization of page ${page} could not be confirmed in the output PDF.`;
+    }
+
+    return makeVerificationReport({
+      verified,
+      method,
+      page,
+      rect,
+      summary,
+      checks,
+      removedTokenCount: areaTokens.length,
+      leakedTokenCount: leakedTokens.length,
+      removedTokenHashes: uniqueAreaTokens.slice(0, 200).map(hashTokenForVerification),
+      leakedTokenHashes: [...new Set(leakedTokens)].slice(0, 200).map(hashTokenForVerification),
+      originalPageTextItems: originalItems.filter((item) => item.str && item.str.trim()).length,
+      outputPageTextItems: outputItems.filter((item) => item.str && item.str.trim()).length,
+    });
+  } catch (error) {
+    return makeVerificationReport({
+      verified: false,
+      method: 'unknown',
+      page,
+      rect,
+      summary: `VERIFICATION FAILED — could not inspect the output PDF: ${error.message}`,
+      checks: [
+        {
+          id: 'inspect-pdf',
+          label: 'Inspect original and output PDF pages',
+          status: 'fail',
+          detail: error.message,
+        },
+      ],
+      error: error.message,
+    });
+  }
+}
+
+function failedVerificationFallback(page, rect, error) {
+  return makeVerificationReport({
+    verified: false,
+    method: 'unknown',
+    page,
+    rect,
+    summary: `VERIFICATION FAILED — could not inspect the output PDF: ${error.message}`,
+    checks: [
+      {
+        id: 'inspect-pdf',
+        label: 'Inspect original and output PDF pages',
+        status: 'fail',
+        detail: error.message,
+      },
+    ],
+    error: error.message,
+  });
+}
+
+async function runRedactionVerification(inputBytes, outputBytes, data) {
+  const rect = { x: data.x, y: data.y, width: data.width, height: data.height };
+  try {
+    return await verifyRedaction({
+      inputBytes,
+      outputBytes,
+      page: data.page,
+      x: data.x,
+      y: data.y,
+      width: data.width,
+      height: data.height,
+      extractPageInfo:
+        typeof data.extractPageInfo === 'function' ? data.extractPageInfo : undefined,
+    });
+  } catch (error) {
+    return failedVerificationFallback(data.page, rect, error);
   }
 }
 
@@ -1190,5 +1606,7 @@ module.exports = {
   canRasterizeRedaction,
   redactPdfFile,
   applyAnnotations,
+  verifyRedaction,
+  extractPageInfoWithPdfjs,
   formatIstDate,
 };

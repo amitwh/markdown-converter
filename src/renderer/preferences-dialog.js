@@ -57,17 +57,19 @@ function normalizeDeps(deps = {}) {
   const safe = deps && typeof deps === 'object' ? deps : {};
   return {
     getPreferences: typeof safe.getPreferences === 'function' ? safe.getPreferences : () => ({}),
-    applyPreferences: typeof safe.applyPreferences === 'function' ? safe.applyPreferences : () => {},
+    applyPreferences:
+      typeof safe.applyPreferences === 'function' ? safe.applyPreferences : () => {},
     openShortcuts: typeof safe.openShortcuts === 'function' ? safe.openShortcuts : null,
     openAISettings: typeof safe.openAISettings === 'function' ? safe.openAISettings : null,
     openLocalModels: typeof safe.openLocalModels === 'function' ? safe.openLocalModels : null,
-    openPromptLibrary:
-      typeof safe.openPromptLibrary === 'function' ? safe.openPromptLibrary : null,
+    openPromptLibrary: typeof safe.openPromptLibrary === 'function' ? safe.openPromptLibrary : null,
     openTemplateManager:
       typeof safe.openTemplateManager === 'function' ? safe.openTemplateManager : null,
-    openPluginManager:
-      typeof safe.openPluginManager === 'function' ? safe.openPluginManager : null,
+    openPluginManager: typeof safe.openPluginManager === 'function' ? safe.openPluginManager : null,
     openDiagnostics: typeof safe.openDiagnostics === 'function' ? safe.openDiagnostics : null,
+    getBackupStatus: typeof safe.getBackupStatus === 'function' ? safe.getBackupStatus : null,
+    exportBackup: typeof safe.exportBackup === 'function' ? safe.exportBackup : null,
+    restoreBackup: typeof safe.restoreBackup === 'function' ? safe.restoreBackup : null,
     notify: typeof safe.notify === 'function' ? safe.notify : null,
   };
 }
@@ -102,13 +104,11 @@ function normalizePreferences(raw) {
     writingGoal: Number.isFinite(goal) && goal > 0 ? Math.floor(goal) : 0,
     stripMetadataOnExport: data.stripMetadataOnExport !== false,
     localOnlyMode: data.localOnlyMode === true,
-    ragEmbeddingBackend:
-      data.ragEmbeddingBackend === 'local-gguf' ? 'local-gguf' : 'local-hash',
+    ragEmbeddingBackend: data.ragEmbeddingBackend === 'local-gguf' ? 'local-gguf' : 'local-hash',
     ragExcludePatterns:
       typeof data.ragExcludePatterns === 'string' ? data.ragExcludePatterns.slice(0, 20000) : '',
     allowRemotePlantUml: data.allowRemotePlantUml === true,
-    keyStorage:
-      data.keyStorage && typeof data.keyStorage === 'object' ? data.keyStorage : null,
+    keyStorage: data.keyStorage && typeof data.keyStorage === 'object' ? data.keyStorage : null,
   };
 }
 
@@ -227,6 +227,16 @@ function buildDialogDom() {
         </div>
 
         <div class="export-section preferences-section">
+          <h3 class="preferences-section-title">Backup &amp; portable data</h3>
+          <p class="preferences-note" id="pref-backup-status" role="status"></p>
+          <p class="preferences-note">Exports settings (including the AI prompt library, export presets and shortcuts), snippets, custom templates, quick/daily notes and logos as a ZIP archive. Encrypted API keys restore only for the same OS user and machine. Restoring replaces the backed-up folders; a pre-restore rollback backup is saved in your data directory, and PageWeaver must be restarted afterwards.</p>
+          <div class="preferences-tool-buttons">
+            <button type="button" class="btn btn-secondary" id="pref-backup-export">Export Backup…</button>
+            <button type="button" class="btn btn-secondary" id="pref-backup-restore">Restore Backup…</button>
+          </div>
+        </div>
+
+        <div class="export-section preferences-section">
           <h3 class="preferences-section-title">Tools &amp; diagnostics</h3>
           <div class="preferences-tool-buttons">
             <button type="button" class="btn btn-secondary" id="pref-open-ai">AI Assistant Settings…</button>
@@ -292,6 +302,9 @@ function buildDialogDom() {
     openTemplateManager: modalEl.querySelector('#pref-open-template-manager'),
     openPluginManager: modalEl.querySelector('#pref-open-plugin-manager'),
     openDiagnostics: modalEl.querySelector('#pref-open-diagnostics'),
+    backupStatus: modalEl.querySelector('#pref-backup-status'),
+    backupExport: modalEl.querySelector('#pref-backup-export'),
+    backupRestore: modalEl.querySelector('#pref-backup-restore'),
     reset: modalEl.querySelector('#pref-reset'),
     save: modalEl.querySelector('#pref-save'),
     cancel: modalEl.querySelector('#pref-cancel'),
@@ -340,6 +353,8 @@ function buildDialogDom() {
   bindToolButton(els.openTemplateManager, 'openTemplateManager', 'Template Manager');
   bindToolButton(els.openPluginManager, 'openPluginManager', 'Plugin Manager');
   bindToolButton(els.openDiagnostics, 'openDiagnostics', 'Diagnostics & Error Reports');
+  if (els.backupExport) els.backupExport.addEventListener('click', handleExportBackup);
+  if (els.backupRestore) els.backupRestore.addEventListener('click', handleRestoreBackup);
 
   modalEl.addEventListener('modal:close', () => {
     busy = false;
@@ -367,6 +382,114 @@ function populateThemes(themes) {
     option.value = theme.id;
     option.textContent = theme.label || theme.id;
     select.appendChild(option);
+  }
+}
+
+function renderBackupStatus(status) {
+  if (!els || !els.backupStatus) return;
+  if (!status || status.success !== true) {
+    els.backupStatus.textContent =
+      status && typeof status.error === 'string' && status.error.trim()
+        ? status.error.trim()
+        : 'Backup status is unavailable in this window.';
+    els.backupStatus.classList.add('preferences-note--warn');
+    return;
+  }
+  const counts = status.counts && typeof status.counts === 'object' ? status.counts : {};
+  const present = [
+    counts.settings ? 'settings' : '',
+    counts.snippets ? 'snippets' : '',
+    counts.templates ? 'templates' : '',
+    counts.notes ? `${counts.notes} note file(s)` : '',
+    counts.logos ? `${counts.logos} logo file(s)` : '',
+  ].filter(Boolean);
+  const location = status.portable
+    ? `portable data directory (${status.source || 'custom'})`
+    : 'default data directory';
+  const parts = [
+    `Data directory: ${status.dataDir || '(unknown)'} — ${location}.`,
+    present.length ? `Current data: ${present.join(', ')}.` : 'No user data exists yet.',
+    status.encryptedKeysPresent
+      ? 'Encrypted API-key envelopes are present in settings (portable only on the same OS user and machine).'
+      : '',
+    status.warning || '',
+  ].filter(Boolean);
+  els.backupStatus.textContent = parts.join(' ');
+  els.backupStatus.classList.toggle('preferences-note--warn', Boolean(status.warning));
+}
+
+async function loadBackupStatus() {
+  if (!currentDeps || typeof currentDeps.getBackupStatus !== 'function') return;
+  try {
+    const status = await Promise.resolve(currentDeps.getBackupStatus());
+    if (!modalEl || !modalEl.classList.contains('open')) return;
+    renderBackupStatus(status);
+  } catch (error) {
+    if (!modalEl || !modalEl.classList.contains('open')) return;
+    renderBackupStatus({ success: false, error: error && error.message });
+  }
+}
+
+async function handleExportBackup() {
+  if (!currentDeps || typeof currentDeps.exportBackup !== 'function' || !els) return;
+  els.backupExport.disabled = true;
+  setStatus('Exporting backup…');
+  try {
+    const result = await Promise.resolve(currentDeps.exportBackup({ includeKeys: true }));
+    if (result && result.canceled === true) {
+      setStatus('Backup export cancelled.');
+      return;
+    }
+    if (!result || result.success !== true) {
+      setStatus(sanitizeError(result && result.error, 'Could not export the backup.'), 'error');
+      return;
+    }
+    const warningText =
+      Array.isArray(result.warnings) && result.warnings.length
+        ? ` Warnings: ${result.warnings.join(' ')}`
+        : '';
+    const message = `Backup exported to ${result.path} (${result.fileCount || 0} file(s)).${warningText}`;
+    setStatus(message, 'success');
+    if (currentDeps && typeof currentDeps.notify === 'function') {
+      currentDeps.notify('Backup exported.', 'success');
+    }
+  } catch (error) {
+    setStatus(sanitizeError(error && error.message, 'Could not export the backup.'), 'error');
+  } finally {
+    if (els) els.backupExport.disabled = false;
+  }
+}
+
+async function handleRestoreBackup() {
+  if (!currentDeps || typeof currentDeps.restoreBackup !== 'function' || !els) return;
+  els.backupRestore.disabled = true;
+  setStatus('Restoring backup…');
+  try {
+    const result = await Promise.resolve(currentDeps.restoreBackup({ mode: 'replace' }));
+    if (result && result.canceled === true) {
+      setStatus('Backup restore cancelled.');
+      return;
+    }
+    if (!result || result.success !== true) {
+      setStatus(sanitizeError(result && result.error, 'Could not restore the backup.'), 'error');
+      return;
+    }
+    const rollback = result.rollbackBackupPath
+      ? ` Rollback backup: ${result.rollbackBackupPath}.`
+      : '';
+    const message = `Backup restored (${result.restoredFiles || 0} file(s)). Restart PageWeaver to apply the restored settings.${rollback}`;
+    setStatus(message, 'success');
+    if (currentDeps && typeof currentDeps.notify === 'function') {
+      currentDeps.notify(
+        'Backup restored. Restart PageWeaver to apply the restored settings.',
+        'success'
+      );
+    }
+    await loadBackupStatus();
+  } catch (error) {
+    setStatus(sanitizeError(error && error.message, 'Could not restore the backup.'), 'error');
+  } finally {
+    if (els) els.backupRestore.disabled = false;
   }
 }
 
@@ -404,11 +527,7 @@ async function loadAndPopulate() {
 async function handleSave() {
   if (busy || !loadedPreferences) return;
   const next = readFormValues();
-  if (
-    !Number.isInteger(next.writingGoal) ||
-    next.writingGoal < 0 ||
-    next.writingGoal > 10000000
-  ) {
+  if (!Number.isInteger(next.writingGoal) || next.writingGoal < 0 || next.writingGoal > 10000000) {
     setStatus('Writing goal must be a whole number between 0 and 10,000,000.', 'error');
     return;
   }
@@ -490,6 +609,13 @@ function showPreferencesDialog(deps = {}) {
   toggle(els.openTemplateManager, 'openTemplateManager');
   toggle(els.openPluginManager, 'openPluginManager');
   toggle(els.openDiagnostics, 'openDiagnostics');
+  toggle(els.backupExport, 'exportBackup');
+  toggle(els.backupRestore, 'restoreBackup');
+  if (els.backupStatus) {
+    els.backupStatus.textContent =
+      typeof currentDeps.getBackupStatus === 'function' ? 'Reading backup status…' : '';
+    els.backupStatus.classList.remove('preferences-note--warn');
+  }
   modalManager.open();
   setStatus('Loading preferences…');
   loadAndPopulate()
@@ -501,6 +627,7 @@ function showPreferencesDialog(deps = {}) {
         els.save.disabled = false;
         els.reset.disabled = false;
       }
+      return loadBackupStatus();
     })
     .catch((error) => {
       setStatus(sanitizeError(error && error.message, 'Could not load preferences.'), 'error');

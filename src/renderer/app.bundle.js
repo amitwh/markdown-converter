@@ -106871,7 +106871,8 @@ Please report this to https://github.com/markedjs/marked.`;
       var { ipcRenderer: ipcRenderer2 } = require_electron();
       var { getFilePath: getFilePath2 } = require_file_path();
       var { computeLineDiff } = require_line_diff();
-      var COMPARE_ACCEPT = ".md,.markdown,.txt,.text,.log,.json,.xml,.yml,.yaml,.csv";
+      var COMPARE_ACCEPT = ".md,.markdown,.txt,.text,.log,.json,.xml,.yml,.yaml,.csv,.docx,.odt,.pptx,.xlsx,.pdf";
+      var REVIEW_EXTENSIONS = /\.(docx|odt|pptx|xlsx|pdf)$/i;
       var GIT_DIFF_ROW_CLASS = [
         { prefix: "@@", className: "diff-hunk" },
         { prefix: "+++", className: "diff-context" },
@@ -106883,6 +106884,7 @@ Please report this to https://github.com/markedjs/marked.`;
       var modalManager = null;
       var els = null;
       var currentFilePath = null;
+      var reviewState = null;
       function buildDialogDom() {
         modalEl = document.createElement("div");
         modalEl.id = "document-compare-dialog";
@@ -106901,7 +106903,8 @@ Please report this to https://github.com/markedjs/marked.`;
         <div class="export-section">
           <label for="compare-mode-select">Mode:</label>
           <select id="compare-mode-select">
-            <option value="local">Compare Two Files</option>
+            <option value="local">Compare Two Files (line diff)</option>
+            <option value="review">Structured Document Review (Markdown, DOCX, PDF)</option>
             <option value="git">Compare Current File with Git HEAD</option>
           </select>
           <small id="compare-git-hint" class="hidden"></small>
@@ -106932,6 +106935,8 @@ Please report this to https://github.com/markedjs/marked.`;
         <div id="compare-result" class="diff-view hidden"></div>
       </div>
       <div class="modal-footer">
+        <button id="compare-export-report" class="btn btn-secondary hidden" type="button">Export Review Report\u2026</button>
+        <button id="compare-export-merged" class="btn btn-secondary hidden" type="button">Save Reviewed Copy\u2026</button>
         <button id="document-compare-cancel" class="btn btn-secondary" data-close>Close</button>
         <button id="document-compare-run" class="btn btn-primary">Compare</button>
       </div>
@@ -106951,13 +106956,17 @@ Please report this to https://github.com/markedjs/marked.`;
           status: modalEl.querySelector("#compare-status-message"),
           result: modalEl.querySelector("#compare-result"),
           runBtn: modalEl.querySelector("#document-compare-run"),
-          cancelBtn: modalEl.querySelector("#document-compare-cancel")
+          cancelBtn: modalEl.querySelector("#document-compare-cancel"),
+          exportReport: modalEl.querySelector("#compare-export-report"),
+          exportMerged: modalEl.querySelector("#compare-export-merged")
         };
         els.modeSelect.addEventListener("change", updateModeSections);
         els.fileABrowse.addEventListener("click", () => chooseFile(els.fileAInput));
         els.fileBBrowse.addEventListener("click", () => chooseFile(els.fileBInput));
         els.runBtn.addEventListener("click", handleCompare);
         els.cancelBtn.addEventListener("click", hideDialog);
+        els.exportReport.addEventListener("click", () => exportReview("report"));
+        els.exportMerged.addEventListener("click", () => exportReview("merged"));
         modalManager = new window.ModalManager(modalEl);
         modalEl.addEventListener("modal:close", () => {
           clearStatus();
@@ -106976,8 +106985,13 @@ Please report this to https://github.com/markedjs/marked.`;
         fileInput.onchange = (e) => {
           const file = e.target.files[0];
           if (file) {
-            input.value = getFilePath2(file);
+            const filePath = getFilePath2(file);
+            input.value = filePath;
             clearResult();
+            if (REVIEW_EXTENSIONS.test(filePath || "") && els.modeSelect.value === "local") {
+              els.modeSelect.value = "review";
+              updateModeSections();
+            }
           }
         };
         fileInput.click();
@@ -106995,6 +107009,9 @@ Please report this to https://github.com/markedjs/marked.`;
         els.status.classList.add(`${type}-message`);
       }
       function clearResult() {
+        reviewState = null;
+        if (els && els.exportReport) els.exportReport.classList.add("hidden");
+        if (els && els.exportMerged) els.exportMerged.classList.add("hidden");
         if (!els.result) return;
         els.result.innerHTML = "";
         els.result.classList.add("hidden");
@@ -107092,9 +107109,302 @@ Please report this to https://github.com/markedjs/marked.`;
       async function handleCompare() {
         if (els.modeSelect.value === "git") {
           await compareWithGitHead();
+        } else if (els.modeSelect.value === "review") {
+          await compareForReview();
         } else {
           await compareLocalFiles();
         }
+      }
+      function baseName(filePath) {
+        const name = String(filePath || "").split(/[\\/]/).pop() || "document";
+        return name.replace(/\.[^.]+$/, "") || "document";
+      }
+      function appendElement(parent, tag, className, text7) {
+        const el2 = document.createElement(tag);
+        if (className) el2.className = className;
+        if (text7 !== void 0 && text7 !== null) el2.textContent = text7;
+        parent.appendChild(el2);
+        return el2;
+      }
+      function decisionLabel(decision) {
+        if (decision === "accept") return "Accepted";
+        if (decision === "reject") return "Rejected";
+        return "Pending";
+      }
+      function updateChangeDecision(card, decision) {
+        const id = card.dataset.changeId;
+        if (!reviewState || !id) return;
+        if (reviewState.decisions[id] === decision) {
+          delete reviewState.decisions[id];
+        } else {
+          reviewState.decisions[id] = decision;
+        }
+        const current = reviewState.decisions[id];
+        card.dataset.decision = current || "";
+        card.classList.toggle("is-accepted", current === "accept");
+        card.classList.toggle("is-rejected", current === "reject");
+        const status2 = card.querySelector(".review-change-status");
+        if (status2) status2.textContent = decisionLabel(current);
+        for (const button of card.querySelectorAll(".review-decision")) {
+          const buttonDecision = button.dataset.decision;
+          const active = buttonDecision === current;
+          button.classList.toggle("is-active", active);
+          button.setAttribute("aria-pressed", active ? "true" : "false");
+        }
+      }
+      function buildChangeCard(change) {
+        const card = document.createElement("div");
+        card.className = `review-change review-change--${change.type}`;
+        if (change.id) card.dataset.changeId = change.id;
+        const head4 = document.createElement("div");
+        head4.className = "review-change-head";
+        const typeLabel2 = change.type === "changed" ? "Changed" : change.type === "added" ? "Added" : change.type === "removed" ? "Removed" : "Moved";
+        appendElement(head4, "span", "review-change-id", change.id || "");
+        appendElement(
+          head4,
+          "span",
+          "review-change-type",
+          `${typeLabel2}${change.kind || change.oldLevel ? ` \xB7 ${change.kind || "heading"}` : ""}`
+        );
+        const lineInfo = [];
+        if (Number.isFinite(change.oldLine)) lineInfo.push(`A line ${change.oldLine}`);
+        if (Number.isFinite(change.newLine)) lineInfo.push(`B line ${change.newLine}`);
+        if (Number.isFinite(change.fromLine)) lineInfo.push(`from line ${change.fromLine}`);
+        if (Number.isFinite(change.toLine)) lineInfo.push(`to line ${change.toLine}`);
+        if (lineInfo.length) appendElement(head4, "span", "review-change-lines", lineInfo.join(" \u2192 "));
+        appendElement(head4, "span", "review-change-status", decisionLabel(void 0));
+        card.appendChild(head4);
+        if (change.type === "changed" || change.type === "removed") {
+          if (Number.isFinite(change.oldLevel) && Number.isFinite(change.newLevel) && change.type === "changed") {
+            appendElement(card, "p", "review-change-note", `Heading level ${change.oldLevel} \u2192 ${change.newLevel}`);
+          }
+          appendElement(card, "p", "review-change-label", "Original");
+          appendElement(card, "pre", "review-change-text review-change-old", change.oldText || "");
+        }
+        if (change.type === "changed" || change.type === "added") {
+          appendElement(card, "p", "review-change-label", "Revised");
+          appendElement(card, "pre", "review-change-text review-change-new", change.newText || "");
+        }
+        if (change.type === "moved") {
+          appendElement(card, "pre", "review-change-text review-change-moved", change.text || "");
+        }
+        if (change.kind === "table" && change.type === "changed") {
+          appendElement(
+            card,
+            "p",
+            "review-change-note",
+            `Rows added: ${change.rowsAdded || 0} \xB7 rows removed: ${change.rowsRemoved || 0} \xB7 rows changed: ${change.rowsChanged || 0} \xB7 cells changed: ${(change.cellChanges || []).length}`
+          );
+          const cells = Array.isArray(change.cellChanges) ? change.cellChanges : [];
+          if (cells.length) {
+            const table33 = document.createElement("table");
+            table33.className = "review-cell-table";
+            const thead = document.createElement("thead");
+            const headRow = document.createElement("tr");
+            for (const label12 of ["Row", "Column", "Original", "Revised"]) {
+              appendElement(headRow, "th", "", label12);
+            }
+            thead.appendChild(headRow);
+            table33.appendChild(thead);
+            const tbody = document.createElement("tbody");
+            for (const cell6 of cells) {
+              const row3 = document.createElement("tr");
+              appendElement(row3, "td", "", String(cell6.row));
+              appendElement(row3, "td", "", String(cell6.column));
+              appendElement(row3, "td", "review-cell-old", String(cell6.oldCell ?? ""));
+              appendElement(row3, "td", "review-cell-new", String(cell6.newCell ?? ""));
+              tbody.appendChild(row3);
+            }
+            table33.appendChild(tbody);
+            card.appendChild(table33);
+          }
+        }
+        const actions = document.createElement("div");
+        actions.className = "review-change-actions";
+        for (const [decision, label12] of [
+          ["accept", "Accept"],
+          ["reject", "Reject"]
+        ]) {
+          const button = document.createElement("button");
+          button.type = "button";
+          button.className = "btn btn-secondary review-decision";
+          button.dataset.decision = decision;
+          button.textContent = label12;
+          button.setAttribute("aria-pressed", "false");
+          button.addEventListener("click", () => updateChangeDecision(card, decision));
+          actions.appendChild(button);
+        }
+        card.appendChild(actions);
+        return card;
+      }
+      function buildReviewGroup(title, changes) {
+        if (!Array.isArray(changes) || changes.length === 0) return null;
+        const group3 = document.createElement("section");
+        group3.className = "review-group";
+        appendElement(group3, "h4", "review-group-title", `${title} (${changes.length})`);
+        for (const change of changes) group3.appendChild(buildChangeCard(change));
+        return group3;
+      }
+      function renderReview(result) {
+        clearResult();
+        reviewState = {
+          pathA: els.fileAInput.value.trim(),
+          pathB: els.fileBInput.value.trim(),
+          decisions: {},
+          result
+        };
+        const summary = document.createElement("section");
+        summary.className = "review-summary";
+        appendElement(summary, "h4", "review-group-title", "Review summary");
+        const files = result.files || { a: {}, b: {} };
+        const fileList = document.createElement("p");
+        fileList.className = "review-files";
+        fileList.textContent = `A: ${files.a.name || "document"} (${files.a.kind || "file"}, ${files.a.words ?? 0} words${files.a.pages ? `, ${files.a.pages} pages` : ""}) \xB7 B: ${files.b.name || "document"} (${files.b.kind || "file"}, ${files.b.words ?? 0} words${files.b.pages ? `, ${files.b.pages} pages` : ""})`;
+        summary.appendChild(fileList);
+        const counts = result.summary || {};
+        const headings2 = counts.headings || {};
+        const paragraphs = counts.paragraphs || {};
+        const tables = counts.tables || {};
+        const statList = document.createElement("ul");
+        statList.className = "review-stats";
+        const statLines = [
+          `Headings: +${headings2.added || 0} / -${headings2.removed || 0} / ~${headings2.changed || 0}`,
+          `Paragraphs & blocks: +${paragraphs.added || 0} / -${paragraphs.removed || 0} / ~${paragraphs.changed || 0} / moved ${paragraphs.moved || 0}`,
+          `Tables: +${tables.added || 0} / -${tables.removed || 0} / ~${tables.changed || 0} / cells changed ${tables.cellsChanged || 0}`,
+          `Moved sections: ${counts.movedSections || 0}`
+        ];
+        for (const line5 of statLines) appendElement(statList, "li", "", line5);
+        summary.appendChild(statList);
+        if (Array.isArray(result.metadataChanges) && result.metadataChanges.length) {
+          const metaList = document.createElement("ul");
+          metaList.className = "review-metadata";
+          for (const change of result.metadataChanges) {
+            appendElement(metaList, "li", "", `${change.label}: ${change.oldValue} \u2192 ${change.newValue}`);
+          }
+          summary.appendChild(metaList);
+        }
+        if (Array.isArray(result.sectionsMoved) && result.sectionsMoved.length) {
+          const movedList = document.createElement("ul");
+          movedList.className = "review-moved-sections";
+          for (const section of result.sectionsMoved) {
+            appendElement(
+              movedList,
+              "li",
+              "",
+              `Section \u201C${section.heading}\u201D moved from position ${section.oldPosition} to ${section.newPosition}`
+            );
+          }
+          summary.appendChild(movedList);
+        }
+        if (result.approximate) {
+          appendElement(
+            summary,
+            "p",
+            "review-note",
+            "Large documents: changed regions were aligned with an approximate matching strategy."
+          );
+        }
+        if (result.truncated) {
+          appendElement(
+            summary,
+            "p",
+            "review-note review-note--warn",
+            "One document exceeds the comparison block limit; only the first 4,000 blocks were compared."
+          );
+        }
+        if (result.identical) {
+          appendElement(summary, "p", "review-identical", "No differences were found between the two documents.");
+        }
+        els.result.appendChild(summary);
+        const movedNonHeading = Array.isArray(result.moved) ? result.moved : [];
+        const groups2 = [
+          buildReviewGroup("Heading changes", result.headings || []),
+          buildReviewGroup("Moved blocks", movedNonHeading),
+          buildReviewGroup("Paragraph changes", result.paragraphs || []),
+          buildReviewGroup("Table changes", result.tables || [])
+        ].filter(Boolean);
+        for (const group3 of groups2) els.result.appendChild(group3);
+        els.result.classList.remove("hidden");
+        els.exportReport.classList.remove("hidden");
+        els.exportMerged.classList.remove("hidden");
+      }
+      async function compareForReview() {
+        const pathA = els.fileAInput.value.trim();
+        const pathB = els.fileBInput.value.trim();
+        if (!pathA || !pathB) {
+          showStatus("Choose both files to compare.", "warning");
+          return;
+        }
+        clearStatus();
+        clearResult();
+        let result;
+        try {
+          result = await ipcRenderer2.invoke("compare-documents", { pathA, pathB });
+        } catch (err) {
+          showStatus(`Comparison failed: ${err.message}`, "warning");
+          return;
+        }
+        if (!result || result.success !== true) {
+          showStatus(
+            result && typeof result.error === "string" && result.error.trim() ? result.error.trim() : "Comparison failed.",
+            "warning"
+          );
+          return;
+        }
+        renderReview(result);
+        if (result.identical) {
+          showStatus("No differences were found between the two documents.", "info");
+        } else {
+          const total = result.summary && Number.isFinite(result.summary.totalChanges) ? result.summary.totalChanges : 0;
+          showStatus(`${total} change(s) found. Mark Accept or Reject on each change, then export the review report.`, "success");
+        }
+      }
+      async function exportReview(kind) {
+        if (!reviewState) return;
+        if (!currentDepsInvokeAvailable()) {
+          showStatus("Exporting review results is unavailable in this window.", "warning");
+          return;
+        }
+        try {
+          const result = await ipcRenderer2.invoke("compare-documents", {
+            pathA: reviewState.pathA,
+            pathB: reviewState.pathB,
+            decisions: reviewState.decisions,
+            includeReport: kind === "report"
+          });
+          if (!result || result.success !== true) {
+            showStatus(
+              result && typeof result.error === "string" && result.error.trim() ? result.error.trim() : "Could not build the review export.",
+              "warning"
+            );
+            return;
+          }
+          const content2 = kind === "report" ? result.reportMarkdown : result.mergedMarkdown;
+          if (typeof content2 !== "string" || !content2.trim()) {
+            showStatus("Nothing to export from this review.", "warning");
+            return;
+          }
+          const base2 = baseName(reviewState.pathB || reviewState.pathA);
+          const saved = await ipcRenderer2.invoke("save-text-file", {
+            content: content2,
+            defaultName: kind === "report" ? `${base2}-review-report.md` : `${base2}-reviewed.md`,
+            title: kind === "report" ? "Save Document Review Report" : "Save Reviewed Copy",
+            filters: [
+              { name: "Markdown", extensions: ["md"] },
+              { name: "Text", extensions: ["txt"] }
+            ]
+          });
+          if (saved && saved.canceled === true) return;
+          showStatus(
+            kind === "report" ? "Review report saved." : "Reviewed copy saved.",
+            "success"
+          );
+        } catch (err) {
+          showStatus(`Export failed: ${err.message}`, "warning");
+        }
+      }
+      function currentDepsInvokeAvailable() {
+        return Boolean(typeof ipcRenderer2.invoke === "function");
       }
       async function refreshGitModeAvailability() {
         const gitOption = els.modeSelect.querySelector('option[value="git"]');
@@ -107134,10 +107444,11 @@ Please report this to https://github.com/markedjs/marked.`;
       function showDocumentCompareDialog2({ filePath = null } = {}) {
         ensureDialog();
         currentFilePath = filePath;
+        reviewState = null;
         els.fileAInput.value = filePath || "";
         els.fileBInput.value = "";
         els.gitFile.textContent = filePath || "(unsaved document)";
-        els.modeSelect.value = "local";
+        els.modeSelect.value = REVIEW_EXTENSIONS.test(filePath || "") ? "review" : "local";
         updateModeSections();
         refreshGitModeAvailability();
         modalManager.open();
@@ -109426,7 +109737,7 @@ Please report this to https://github.com/markedjs/marked.`;
           control3.value = field3.value !== void 0 && field3.value !== null ? String(field3.value) : "";
         } else {
           control3 = document.createElement("input");
-          control3.type = type === "number" ? "number" : "text";
+          control3.type = type === "number" ? "number" : type === "password" ? "password" : "text";
           control3.value = field3.value !== void 0 && field3.value !== null ? String(field3.value) : "";
         }
         control3.id = inputId;
@@ -284838,6 +285149,9 @@ ${appended}` : appended,
           openTemplateManager: typeof safe.openTemplateManager === "function" ? safe.openTemplateManager : null,
           openPluginManager: typeof safe.openPluginManager === "function" ? safe.openPluginManager : null,
           openDiagnostics: typeof safe.openDiagnostics === "function" ? safe.openDiagnostics : null,
+          getBackupStatus: typeof safe.getBackupStatus === "function" ? safe.getBackupStatus : null,
+          exportBackup: typeof safe.exportBackup === "function" ? safe.exportBackup : null,
+          restoreBackup: typeof safe.restoreBackup === "function" ? safe.restoreBackup : null,
           notify: typeof safe.notify === "function" ? safe.notify : null
         };
       }
@@ -284982,6 +285296,16 @@ ${appended}` : appended,
         </div>
 
         <div class="export-section preferences-section">
+          <h3 class="preferences-section-title">Backup &amp; portable data</h3>
+          <p class="preferences-note" id="pref-backup-status" role="status"></p>
+          <p class="preferences-note">Exports settings (including the AI prompt library, export presets and shortcuts), snippets, custom templates, quick/daily notes and logos as a ZIP archive. Encrypted API keys restore only for the same OS user and machine. Restoring replaces the backed-up folders; a pre-restore rollback backup is saved in your data directory, and PageWeaver must be restarted afterwards.</p>
+          <div class="preferences-tool-buttons">
+            <button type="button" class="btn btn-secondary" id="pref-backup-export">Export Backup\u2026</button>
+            <button type="button" class="btn btn-secondary" id="pref-backup-restore">Restore Backup\u2026</button>
+          </div>
+        </div>
+
+        <div class="export-section preferences-section">
           <h3 class="preferences-section-title">Tools &amp; diagnostics</h3>
           <div class="preferences-tool-buttons">
             <button type="button" class="btn btn-secondary" id="pref-open-ai">AI Assistant Settings\u2026</button>
@@ -285045,6 +285369,9 @@ ${appended}` : appended,
           openTemplateManager: modalEl.querySelector("#pref-open-template-manager"),
           openPluginManager: modalEl.querySelector("#pref-open-plugin-manager"),
           openDiagnostics: modalEl.querySelector("#pref-open-diagnostics"),
+          backupStatus: modalEl.querySelector("#pref-backup-status"),
+          backupExport: modalEl.querySelector("#pref-backup-export"),
+          backupRestore: modalEl.querySelector("#pref-backup-restore"),
           reset: modalEl.querySelector("#pref-reset"),
           save: modalEl.querySelector("#pref-save"),
           cancel: modalEl.querySelector("#pref-cancel")
@@ -285092,6 +285419,8 @@ ${appended}` : appended,
         bindToolButton(els.openTemplateManager, "openTemplateManager", "Template Manager");
         bindToolButton(els.openPluginManager, "openPluginManager", "Plugin Manager");
         bindToolButton(els.openDiagnostics, "openDiagnostics", "Diagnostics & Error Reports");
+        if (els.backupExport) els.backupExport.addEventListener("click", handleExportBackup);
+        if (els.backupRestore) els.backupRestore.addEventListener("click", handleRestoreBackup);
         modalEl.addEventListener("modal:close", () => {
           busy = false;
           loadedPreferences = null;
@@ -285117,6 +285446,101 @@ ${appended}` : appended,
           option2.value = theme41.id;
           option2.textContent = theme41.label || theme41.id;
           select.appendChild(option2);
+        }
+      }
+      function renderBackupStatus(status2) {
+        if (!els || !els.backupStatus) return;
+        if (!status2 || status2.success !== true) {
+          els.backupStatus.textContent = status2 && typeof status2.error === "string" && status2.error.trim() ? status2.error.trim() : "Backup status is unavailable in this window.";
+          els.backupStatus.classList.add("preferences-note--warn");
+          return;
+        }
+        const counts = status2.counts && typeof status2.counts === "object" ? status2.counts : {};
+        const present = [
+          counts.settings ? "settings" : "",
+          counts.snippets ? "snippets" : "",
+          counts.templates ? "templates" : "",
+          counts.notes ? `${counts.notes} note file(s)` : "",
+          counts.logos ? `${counts.logos} logo file(s)` : ""
+        ].filter(Boolean);
+        const location = status2.portable ? `portable data directory (${status2.source || "custom"})` : "default data directory";
+        const parts2 = [
+          `Data directory: ${status2.dataDir || "(unknown)"} \u2014 ${location}.`,
+          present.length ? `Current data: ${present.join(", ")}.` : "No user data exists yet.",
+          status2.encryptedKeysPresent ? "Encrypted API-key envelopes are present in settings (portable only on the same OS user and machine)." : "",
+          status2.warning || ""
+        ].filter(Boolean);
+        els.backupStatus.textContent = parts2.join(" ");
+        els.backupStatus.classList.toggle("preferences-note--warn", Boolean(status2.warning));
+      }
+      async function loadBackupStatus() {
+        if (!currentDeps || typeof currentDeps.getBackupStatus !== "function") return;
+        try {
+          const status2 = await Promise.resolve(currentDeps.getBackupStatus());
+          if (!modalEl || !modalEl.classList.contains("open")) return;
+          renderBackupStatus(status2);
+        } catch (error) {
+          if (!modalEl || !modalEl.classList.contains("open")) return;
+          renderBackupStatus({ success: false, error: error && error.message });
+        }
+      }
+      async function handleExportBackup() {
+        if (!currentDeps || typeof currentDeps.exportBackup !== "function" || !els) return;
+        els.backupExport.disabled = true;
+        setStatus("Exporting backup\u2026");
+        try {
+          const result = await Promise.resolve(currentDeps.exportBackup({ includeKeys: true }));
+          if (result && result.canceled === true) {
+            setStatus("Backup export cancelled.");
+            return;
+          }
+          if (!result || result.success !== true) {
+            setStatus(
+              sanitizeError(result && result.error, "Could not export the backup."),
+              "error"
+            );
+            return;
+          }
+          const warningText = Array.isArray(result.warnings) && result.warnings.length ? ` Warnings: ${result.warnings.join(" ")}` : "";
+          const message = `Backup exported to ${result.path} (${result.fileCount || 0} file(s)).${warningText}`;
+          setStatus(message, "success");
+          if (currentDeps && typeof currentDeps.notify === "function") {
+            currentDeps.notify("Backup exported.", "success");
+          }
+        } catch (error) {
+          setStatus(sanitizeError(error && error.message, "Could not export the backup."), "error");
+        } finally {
+          if (els) els.backupExport.disabled = false;
+        }
+      }
+      async function handleRestoreBackup() {
+        if (!currentDeps || typeof currentDeps.restoreBackup !== "function" || !els) return;
+        els.backupRestore.disabled = true;
+        setStatus("Restoring backup\u2026");
+        try {
+          const result = await Promise.resolve(currentDeps.restoreBackup({ mode: "replace" }));
+          if (result && result.canceled === true) {
+            setStatus("Backup restore cancelled.");
+            return;
+          }
+          if (!result || result.success !== true) {
+            setStatus(
+              sanitizeError(result && result.error, "Could not restore the backup."),
+              "error"
+            );
+            return;
+          }
+          const rollback = result.rollbackBackupPath ? ` Rollback backup: ${result.rollbackBackupPath}.` : "";
+          const message = `Backup restored (${result.restoredFiles || 0} file(s)). Restart PageWeaver to apply the restored settings.${rollback}`;
+          setStatus(message, "success");
+          if (currentDeps && typeof currentDeps.notify === "function") {
+            currentDeps.notify("Backup restored. Restart PageWeaver to apply the restored settings.", "success");
+          }
+          await loadBackupStatus();
+        } catch (error) {
+          setStatus(sanitizeError(error && error.message, "Could not restore the backup."), "error");
+        } finally {
+          if (els) els.backupRestore.disabled = false;
         }
       }
       async function loadAndPopulate() {
@@ -285224,6 +285648,12 @@ ${appended}` : appended,
         toggle(els.openTemplateManager, "openTemplateManager");
         toggle(els.openPluginManager, "openPluginManager");
         toggle(els.openDiagnostics, "openDiagnostics");
+        toggle(els.backupExport, "exportBackup");
+        toggle(els.backupRestore, "restoreBackup");
+        if (els.backupStatus) {
+          els.backupStatus.textContent = typeof currentDeps.getBackupStatus === "function" ? "Reading backup status\u2026" : "";
+          els.backupStatus.classList.remove("preferences-note--warn");
+        }
         modalManager.open();
         setStatus("Loading preferences\u2026");
         loadAndPopulate().then(() => {
@@ -285234,6 +285664,7 @@ ${appended}` : appended,
             els.save.disabled = false;
             els.reset.disabled = false;
           }
+          return loadBackupStatus();
         }).catch((error) => {
           setStatus(sanitizeError(error && error.message, "Could not load preferences."), "error");
         });
@@ -287354,6 +287785,85 @@ ${appended}` : appended,
           warning.textContent = TRUE_REDACTION_FALLBACK_WARNING;
           els.results.appendChild(warning);
         }
+        if (action === "redact" && result.verification && typeof result.verification === "object" && !Array.isArray(result.verification)) {
+          els.results.appendChild(buildVerificationCard(result.verification));
+        }
+      }
+      function buildVerificationCard(verification) {
+        const verified = verification.verified === true;
+        const card = document.createElement("div");
+        card.className = `pdf-annotations-verification ${verified ? "is-verified" : "is-unverified"}`;
+        card.setAttribute("role", "status");
+        const title = document.createElement("p");
+        title.className = "pdf-annotations-verification-title";
+        title.textContent = verified ? "True redaction verified" : "Not verified \u2014 not a secure redaction";
+        card.appendChild(title);
+        const summary = document.createElement("p");
+        summary.className = "pdf-annotations-verification-summary";
+        summary.textContent = typeof verification.summary === "string" && verification.summary.trim() ? verification.summary.trim() : verified ? "No selectable text remains in the redacted area." : "The redacted content could not be verified as removed.";
+        card.appendChild(summary);
+        const meta = document.createElement("p");
+        meta.className = "pdf-annotations-verification-meta";
+        const method2 = typeof verification.method === "string" && verification.method ? verification.method : "unknown";
+        const removed = Number.isFinite(verification.removedTokenCount) ? verification.removedTokenCount : 0;
+        const leaked = Number.isFinite(verification.leakedTokenCount) ? verification.leakedTokenCount : 0;
+        meta.textContent = `Method: ${method2} \xB7 Area tokens checked: ${removed} \xB7 Extractable in output: ${leaked}`;
+        card.appendChild(meta);
+        const checks = Array.isArray(verification.checks) ? verification.checks : [];
+        if (checks.length) {
+          const list = document.createElement("ul");
+          list.className = "pdf-annotations-verification-checks";
+          for (const check6 of checks) {
+            const item = document.createElement("li");
+            const status2 = check6 && (check6.status === "pass" || check6.status === "fail" || check6.status === "warn") ? check6.status : "warn";
+            item.className = `pdf-annotations-verification-check is-${status2}`;
+            const label12 = check6 && typeof check6.label === "string" && check6.label.trim() ? check6.label.trim() : check6 && check6.id ? String(check6.id) : "Check";
+            const detail = check6 && typeof check6.detail === "string" ? check6.detail.trim() : "";
+            item.textContent = `${label12}${detail ? ` \u2014 ${detail}` : ""}`;
+            list.appendChild(item);
+          }
+          card.appendChild(list);
+        }
+        if (typeof verification.generatedAt === "string" && verification.generatedAt.trim()) {
+          const stamp = document.createElement("p");
+          stamp.className = "pdf-annotations-verification-stamp";
+          stamp.textContent = `Report generated: ${verification.generatedAt.trim()}`;
+          card.appendChild(stamp);
+        }
+        const save = document.createElement("button");
+        save.type = "button";
+        save.className = "btn btn-secondary pdf-annotations-verification-save";
+        save.textContent = "Save verification report\u2026";
+        save.disabled = !currentDeps || typeof currentDeps.invoke !== "function";
+        save.addEventListener("click", async () => {
+          if (!currentDeps || typeof currentDeps.invoke !== "function") return;
+          const pageNumber = Number.isFinite(verification.page) ? verification.page : 1;
+          save.disabled = true;
+          try {
+            const response = await currentDeps.invoke("save-text-file", {
+              content: JSON.stringify(verification, null, 2),
+              defaultName: `redaction-verification-page-${pageNumber}.json`,
+              title: "Save Redaction Verification Report",
+              filters: [
+                { name: "JSON Report", extensions: ["json"] },
+                { name: "Text", extensions: ["txt"] }
+              ]
+            });
+            if (response && response.canceled === true) {
+              safeNotify("Verification report was not saved.", "info");
+            } else {
+              safeNotify("Redaction verification report saved.", "success");
+            }
+          } catch (err) {
+            const message = sanitizeError(errorMessage(err), "Could not save verification report.");
+            setStatus(message, "error");
+            safeNotify(message, "error");
+          } finally {
+            save.disabled = false;
+          }
+        });
+        card.appendChild(save);
+        return card;
       }
       function handleResult(session, action, result) {
         if (!isCurrent(session)) return;
@@ -288360,6 +288870,277 @@ ${appended}` : appended,
         showOfficePreviewDialog,
         closeOfficePreviewDialog,
         isOfficePreviewDialogOpen
+      };
+    }
+  });
+
+  // src/renderer/web-capture-dialog.js
+  var require_web_capture_dialog = __commonJS({
+    "src/renderer/web-capture-dialog.js"(exports, module) {
+      var modalEl = null;
+      var modalManager = null;
+      var els = null;
+      var currentDeps = null;
+      var busy = false;
+      var state2 = {
+        markdown: "",
+        title: ""
+      };
+      function getModalManager() {
+        if (typeof window !== "undefined" && window.ModalManager) return window.ModalManager;
+        return require_ModalManager().ModalManager;
+      }
+      function normalizeDeps(deps = {}) {
+        const safe = deps && typeof deps === "object" ? deps : {};
+        return {
+          invoke: typeof safe.invoke === "function" ? safe.invoke : null,
+          insertMarkdown: typeof safe.insertMarkdown === "function" ? safe.insertMarkdown : null,
+          notify: typeof safe.notify === "function" ? safe.notify : null
+        };
+      }
+      function setStatus(message, type = "") {
+        if (!els || !els.status) return;
+        els.status.textContent = message || "";
+        els.status.classList.toggle("web-capture-status--error", type === "error");
+        els.status.classList.toggle("web-capture-status--success", type === "success");
+        els.status.classList.toggle("hidden", !message);
+      }
+      function safeNotify(message, type) {
+        if (!currentDeps || typeof currentDeps.notify !== "function") return;
+        try {
+          currentDeps.notify(message, type);
+        } catch {
+        }
+      }
+      function setBusy(value2) {
+        busy = value2;
+        if (!els) return;
+        els.url.disabled = value2;
+        els.run.disabled = value2;
+        els.importBookmarks.disabled = value2;
+        els.insert.disabled = value2 || !state2.markdown;
+      }
+      function clearPreview() {
+        state2.markdown = "";
+        state2.title = "";
+        if (!els) return;
+        els.preview.textContent = "";
+        els.meta.textContent = "";
+        els.previewWrap.classList.add("hidden");
+        els.insert.disabled = true;
+      }
+      function showPreview(markdown, metaText, title) {
+        state2.markdown = typeof markdown === "string" ? markdown : "";
+        state2.title = typeof title === "string" ? title : "";
+        if (!els) return;
+        els.meta.textContent = metaText;
+        els.preview.textContent = state2.markdown;
+        els.previewWrap.classList.remove("hidden");
+        els.insert.disabled = !state2.markdown;
+      }
+      function buildDialogDom() {
+        modalEl = document.createElement("div");
+        modalEl.id = "web-capture-dialog";
+        modalEl.className = "modal hidden";
+        modalEl.setAttribute("role", "dialog");
+        modalEl.setAttribute("aria-modal", "true");
+        modalEl.setAttribute("aria-labelledby", "web-capture-title");
+        modalEl.innerHTML = `
+    <div class="modal-backdrop" data-close></div>
+    <div class="modal-content large web-capture-dialog-content">
+      <div class="modal-header">
+        <h2 id="web-capture-title">Capture Web Page to Markdown</h2>
+        <button type="button" class="modal-close" id="web-capture-close" aria-label="Close"><i data-lucide="x"></i></button>
+      </div>
+      <div class="modal-body">
+        <div class="export-section web-capture-section">
+          <label for="web-capture-url">Page URL</label>
+          <div class="web-capture-url-row">
+            <input type="url" id="web-capture-url" placeholder="https://example.com/article" autocomplete="off" spellcheck="false" />
+            <button type="button" class="btn btn-primary" id="web-capture-run">Capture</button>
+          </div>
+          <p class="web-capture-hint">Fetches the page, extracts the readable article and converts it to clean Markdown with a YAML front matter header (title, source, captured time, excerpt). Only http/https URLs are fetched.</p>
+        </div>
+
+        <div class="export-section web-capture-section">
+          <button type="button" class="btn btn-secondary" id="web-capture-import">Import Browser Bookmarks\u2026</button>
+          <span class="web-capture-hint web-capture-hint--inline">Reads a Netscape-format bookmark export (HTML) and turns it into a grouped Markdown list.</span>
+        </div>
+
+        <div id="web-capture-status" class="web-capture-status hidden" role="status" aria-live="polite"></div>
+
+        <div id="web-capture-preview-wrap" class="web-capture-preview-wrap hidden">
+          <p id="web-capture-meta" class="web-capture-meta"></p>
+          <pre id="web-capture-preview" class="web-capture-preview" tabindex="0"></pre>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-secondary" id="web-capture-cancel" data-close>Close</button>
+        <button type="button" class="btn btn-primary" id="web-capture-insert" disabled>Insert into New Tab</button>
+      </div>
+    </div>
+  `;
+        document.body.appendChild(modalEl);
+        els = {
+          url: modalEl.querySelector("#web-capture-url"),
+          run: modalEl.querySelector("#web-capture-run"),
+          importBookmarks: modalEl.querySelector("#web-capture-import"),
+          status: modalEl.querySelector("#web-capture-status"),
+          previewWrap: modalEl.querySelector("#web-capture-preview-wrap"),
+          meta: modalEl.querySelector("#web-capture-meta"),
+          preview: modalEl.querySelector("#web-capture-preview"),
+          insert: modalEl.querySelector("#web-capture-insert"),
+          cancel: modalEl.querySelector("#web-capture-cancel"),
+          close: modalEl.querySelector("#web-capture-close")
+        };
+        els.run.addEventListener("click", handleCapture);
+        els.importBookmarks.addEventListener("click", handleImportBookmarks);
+        els.insert.addEventListener("click", handleInsert);
+        els.url.addEventListener("keydown", (event) => {
+          if (event.key === "Enter") {
+            event.preventDefault();
+            handleCapture();
+          }
+        });
+        modalManager = new (getModalManager())(modalEl, { focusFirst: false });
+        modalEl.addEventListener("modal:close", () => {
+          busy = false;
+          clearPreview();
+          setStatus("");
+          if (els) {
+            els.url.value = "";
+            els.url.disabled = false;
+            els.run.disabled = false;
+            els.importBookmarks.disabled = false;
+          }
+        });
+      }
+      function ensureDialog() {
+        if (!modalEl || !modalEl.isConnected) {
+          modalEl = null;
+          els = null;
+          modalManager = null;
+          buildDialogDom();
+        }
+      }
+      async function handleCapture() {
+        if (busy || !els) return;
+        const url = els.url.value.trim();
+        if (!/^https?:\/\//i.test(url)) {
+          setStatus("Enter a valid http:// or https:// URL.", "error");
+          return;
+        }
+        if (!currentDeps || typeof currentDeps.invoke !== "function") {
+          setStatus("Web capture is unavailable in this window.", "error");
+          return;
+        }
+        clearPreview();
+        setStatus("Fetching page\u2026");
+        setBusy(true);
+        try {
+          const result = await currentDeps.invoke("web-capture:url", { url });
+          if (!result || result.success !== true) {
+            setStatus(
+              result && typeof result.error === "string" && result.error.trim() ? result.error.trim() : "Capture failed.",
+              "error"
+            );
+            return;
+          }
+          const bytes = (result.document || result.markdown || "").length;
+          const metaParts = [
+            result.title ? `Title: ${result.title}` : "",
+            result.siteName ? `Site: ${result.siteName}` : "",
+            result.capturedAt ? `Captured: ${result.capturedAt}` : "",
+            `${bytes.toLocaleString("en-IN")} chars`
+          ].filter(Boolean);
+          showPreview(result.document || result.markdown || "", metaParts.join(" \xB7 "), result.title || "");
+          setStatus("Page captured. Review the Markdown, then insert it into a new tab.", "success");
+        } catch (error) {
+          setStatus(`Capture failed: ${error && error.message ? error.message : "unknown error"}`, "error");
+        } finally {
+          setBusy(false);
+        }
+      }
+      async function handleImportBookmarks() {
+        if (busy || !els) return;
+        if (!currentDeps || typeof currentDeps.invoke !== "function") {
+          setStatus("Bookmark import is unavailable in this window.", "error");
+          return;
+        }
+        clearPreview();
+        setBusy(true);
+        try {
+          const result = await currentDeps.invoke("web-capture:import-bookmarks");
+          if (result && result.canceled === true) {
+            setStatus("");
+            return;
+          }
+          if (!result || result.success !== true) {
+            setStatus(
+              result && typeof result.error === "string" && result.error.trim() ? result.error.trim() : "Bookmark import failed.",
+              "error"
+            );
+            return;
+          }
+          showPreview(
+            result.markdown || "",
+            `${result.count || 0} bookmark(s) from ${result.fileName || "bookmark export"} \xB7 ${(result.markdown || "").length.toLocaleString("en-IN")} chars`,
+            "Imported bookmarks"
+          );
+          setStatus("Bookmarks imported. Review the Markdown, then insert it into a new tab.", "success");
+        } catch (error) {
+          setStatus(
+            `Bookmark import failed: ${error && error.message ? error.message : "unknown error"}`,
+            "error"
+          );
+        } finally {
+          setBusy(false);
+        }
+      }
+      function handleInsert() {
+        if (busy || !els || !state2.markdown) return;
+        if (!currentDeps || typeof currentDeps.insertMarkdown !== "function") {
+          setStatus("Inserting captured Markdown is unavailable in this window.", "error");
+          return;
+        }
+        try {
+          currentDeps.insertMarkdown(state2.markdown, state2.title);
+          safeNotify("Captured Markdown inserted into a new tab.", "success");
+          hideDialog();
+        } catch (error) {
+          setStatus(
+            `Could not insert captured Markdown: ${error && error.message ? error.message : "unknown error"}`,
+            "error"
+          );
+        }
+      }
+      function hideDialog() {
+        if (modalManager) modalManager.close();
+      }
+      function showWebCaptureDialog(deps = {}) {
+        currentDeps = normalizeDeps(deps);
+        ensureDialog();
+        clearPreview();
+        setStatus("");
+        busy = false;
+        els.url.value = "";
+        els.url.disabled = false;
+        els.run.disabled = false;
+        els.importBookmarks.disabled = false;
+        els.insert.disabled = true;
+        modalManager.open();
+        if (typeof els.url.focus === "function") els.url.focus();
+      }
+      function closeWebCaptureDialog() {
+        if (modalManager) modalManager.close();
+      }
+      function isWebCaptureDialogOpen() {
+        return Boolean(modalEl && modalEl.isConnected && modalEl.classList.contains("open"));
+      }
+      module.exports = {
+        showWebCaptureDialog,
+        closeWebCaptureDialog,
+        isWebCaptureDialogOpen
       };
     }
   });
@@ -338899,6 +339680,79 @@ fn fs_main(in : VertexOutput) -> @location(0) vec4<f32> {
     }
   });
 
+  // src/renderer/pdf-password.js
+  var require_pdf_password = __commonJS({
+    "src/renderer/pdf-password.js"(exports, module) {
+      var MAX_PASSWORD_ATTEMPTS = 5;
+      function isPdfPasswordError(error) {
+        if (!error) return false;
+        if (error.name === "PasswordException") return true;
+        const message = String(error.message || "");
+        return /no password given|incorrect password|password required|password is incorrect/i.test(
+          message
+        );
+      }
+      function isIncorrectPasswordError(error) {
+        if (!error) return false;
+        if (error.code === 2) return true;
+        return /incorrect password|password is incorrect/i.test(String(error.message || ""));
+      }
+      function cancelledPasswordError(message) {
+        const error = new Error(message || "Password entry was cancelled.");
+        error.code = "PDF_PASSWORD_CANCELLED";
+        return error;
+      }
+      async function openPdfDocumentWithPassword(options = {}) {
+        const {
+          loadTaskFactory,
+          filePath,
+          readBytes,
+          askPassword,
+          maxAttempts = MAX_PASSWORD_ATTEMPTS
+        } = options;
+        if (typeof loadTaskFactory !== "function") throw new Error("loadTaskFactory is required");
+        if (typeof readBytes !== "function") throw new Error("readBytes is required");
+        if (typeof askPassword !== "function") throw new Error("askPassword is required");
+        const raw = await readBytes(filePath);
+        const data2 = raw instanceof Uint8Array ? raw : new Uint8Array(raw || []);
+        let password;
+        let attempts = 0;
+        for (; ; ) {
+          const taskOptions = { data: data2 };
+          if (password !== void 0 && password !== null) taskOptions.password = password;
+          let task;
+          try {
+            task = loadTaskFactory(taskOptions);
+            const document2 = await task.promise;
+            return { document: document2, password: password !== void 0 ? password : null, attempts };
+          } catch (error) {
+            try {
+              if (task && typeof task.destroy === "function") await task.destroy();
+            } catch {
+            }
+            if (!isPdfPasswordError(error)) throw error;
+            attempts++;
+            if (attempts > maxAttempts) {
+              throw cancelledPasswordError("Too many incorrect password attempts.");
+            }
+            const incorrect = attempts > 1 || isIncorrectPasswordError(error);
+            const answer = await askPassword({ attempt: attempts, incorrect, error });
+            if (answer === null || answer === void 0) {
+              throw cancelledPasswordError("Password entry was cancelled.");
+            }
+            password = String(answer);
+          }
+        }
+      }
+      module.exports = {
+        MAX_PASSWORD_ATTEMPTS,
+        isPdfPasswordError,
+        isIncorrectPasswordError,
+        openPdfDocumentWithPassword
+      };
+    }
+  });
+
   // src/renderer.js
   var { ipcRenderer, webUtils } = require_electron();
   var { installDomTranslator } = require_i18n_dom();
@@ -339893,8 +340747,9 @@ fn fs_main(in : VertexOutput) -> @location(0) vec4<f32> {
       if (!tab) return;
       try {
         document.getElementById("status-text").textContent = "Loading PDF...";
-        const loadingTask = await loadPdfDocument(getPdfjsLib(), filePath);
-        tab.pdfDoc = await loadingTask.promise;
+        const loaded2 = await openPdfDocumentPrompted(filePath);
+        tab.pdfDoc = loaded2.document;
+        tab.pdfPassword = loaded2.password;
         tab.pdfCurrentPage = 1;
         tab.pdfZoomLevel = 1;
         tab.pdfRotation = 0;
@@ -339905,6 +340760,11 @@ fn fs_main(in : VertexOutput) -> @location(0) vec4<f32> {
         await this.renderPdfPageInTab(tabId);
         document.getElementById("status-text").textContent = `PDF: ${tab.title} (${tab.pdfDoc.numPages} pages)`;
       } catch (error) {
+        if (error && error.code === "PDF_PASSWORD_CANCELLED") {
+          document.getElementById("status-text").textContent = "Password required to open this PDF";
+          notifyUser("This PDF is password protected. Enter its password to open it.", "warning");
+          return;
+        }
         console.error("Error loading PDF:", error);
         document.getElementById("status-text").textContent = "Error loading PDF";
         notifyUser(`Error loading PDF: ${error.message}`, "warning");
@@ -344736,6 +345596,9 @@ ${markdown}
           notifyUser("Diagnostics & Error Reports dialog is not available.", "warning");
         }
       },
+      getBackupStatus: () => ipcRenderer.invoke("backup:status"),
+      exportBackup: (payload) => ipcRenderer.invoke("backup:export", payload || {}),
+      restoreBackup: (payload) => ipcRenderer.invoke("backup:restore", payload || {}),
       notify: notifyUser
     });
   }
@@ -344851,6 +345714,26 @@ ${markdown}
     "show-office-preview-dialog",
     (_event, filePath) => openOfficePreviewDialog(typeof filePath === "string" ? filePath : "")
   );
+  function openWebCaptureDialog() {
+    const { showWebCaptureDialog } = require_web_capture_dialog();
+    return showWebCaptureDialog({
+      invoke: (channel3, payload) => ipcRenderer.invoke(channel3, payload),
+      insertMarkdown: (markdown, title) => {
+        if (!tabManager) return;
+        tabManager.createNewTab();
+        const tab = tabManager.tabs.get(tabManager.activeTabId);
+        if (tab) {
+          tabManager.setEditorContent(tab.id, markdown || "");
+          tab.title = title || "Web Capture";
+          tabManager.updateTabBar();
+        }
+        notifyUser("Captured Markdown inserted in a new tab.", "success");
+      },
+      notify: notifyUser
+    });
+  }
+  window.openWebCaptureDialog = openWebCaptureDialog;
+  ipcRenderer.on("show-web-capture", () => openWebCaptureDialog());
   function openLocalModelsDialogStandalone() {
     const { showLocalModelsDialog } = require_local_models_dialog();
     return showLocalModelsDialog({
@@ -346438,10 +347321,33 @@ ${content2}`);
     }
     return _pdfjsLib;
   }
-  async function loadPdfDocument(pdfjs, filePath) {
-    const raw = await window.electronAPI.file.readBytes(filePath);
-    const data2 = raw instanceof Uint8Array ? raw : new Uint8Array(raw || []);
-    return pdfjs.getDocument({ data: data2 });
+  function pdfLoadTaskFactory(pdfjs) {
+    return (options) => pdfjs.getDocument(options);
+  }
+  async function askPdfPassword({ incorrect }) {
+    const { showFormDialog } = require_prompt_dialog();
+    const result = await showFormDialog({
+      title: "Password Required",
+      confirmLabel: "Unlock PDF",
+      fields: [
+        {
+          name: "password",
+          label: incorrect ? "Incorrect password \u2014 enter the PDF password again:" : "This PDF is password protected. Enter its password:",
+          type: "password"
+        }
+      ]
+    });
+    return result === null ? null : result.password;
+  }
+  async function openPdfDocumentPrompted(filePath) {
+    const { openPdfDocumentWithPassword } = require_pdf_password();
+    const pdfjs = getPdfjsLib();
+    return openPdfDocumentWithPassword({
+      loadTaskFactory: pdfLoadTaskFactory(pdfjs),
+      filePath,
+      readBytes: (target) => window.electronAPI.file.readBytes(target),
+      askPassword: askPdfPassword
+    });
   }
   async function openPdfFile(filePath) {
     for (const [tabId, tab] of tabManager.tabs) {
@@ -346730,9 +347636,8 @@ ${content2}`);
     if (reorderInput) reorderInput.value = "";
     grid.innerHTML = '<div class="loading-thumbnails">Loading page thumbnails...</div>';
     try {
-      const pdfjs = getPdfjsLib();
-      const loadingTask = await loadPdfDocument(pdfjs, filePath);
-      pdfDocInstance = await loadingTask.promise;
+      const loaded2 = await openPdfDocumentPrompted(filePath);
+      pdfDocInstance = loaded2.document;
       pdfPreviewState.filePath = filePath;
       pdfPreviewState.pages = [];
       for (let i2 = 1; i2 <= pdfDocInstance.numPages; i2++) {
@@ -346744,6 +347649,14 @@ ${content2}`);
       }
       renderThumbnailGrid();
     } catch (err) {
+      if (err && err.code === "PDF_PASSWORD_CANCELLED") {
+        grid.textContent = "";
+        const message = document.createElement("div");
+        message.className = "thumbnail-error";
+        message.textContent = "This PDF is password protected. Enter its password to load thumbnails.";
+        grid.appendChild(message);
+        return;
+      }
       console.error("Error loading PDF thumbnails:", err);
       grid.innerHTML = '<div class="thumbnail-error">Failed to load PDF thumbnails.</div>';
     }

@@ -1523,6 +1523,80 @@ body[data-app-theme] #pdf-annotations-dialog .pdf-annotations-result-warning {
   color: hsl(32, 80%, 30%);
 }
 
+body[data-app-theme] #pdf-annotations-dialog .pdf-annotations-verification {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px 14px;
+  border: 1px solid var(--modal-border);
+  border-radius: var(--cams-radius-md);
+  font-family: var(--cams-font-sans);
+  font-size: 12.5px;
+  line-height: 1.45;
+  color: var(--modal-text);
+}
+
+body[data-app-theme] #pdf-annotations-dialog .pdf-annotations-verification.is-verified {
+  border-color: hsla(160, 65%, 32%, 0.35);
+  background: hsla(160, 65%, 32%, 0.08);
+}
+
+body[data-app-theme] #pdf-annotations-dialog .pdf-annotations-verification.is-unverified {
+  border-color: hsla(0, 72%, 45%, 0.35);
+  background: hsla(0, 72%, 45%, 0.08);
+}
+
+body[data-app-theme] #pdf-annotations-dialog .pdf-annotations-verification-title {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 700;
+}
+
+body[data-app-theme] #pdf-annotations-dialog .pdf-annotations-verification.is-verified .pdf-annotations-verification-title {
+  color: hsl(160, 65%, 26%);
+}
+
+body[data-app-theme] #pdf-annotations-dialog .pdf-annotations-verification.is-unverified .pdf-annotations-verification-title {
+  color: hsl(0, 72%, 38%);
+}
+
+body[data-app-theme] #pdf-annotations-dialog .pdf-annotations-verification-summary,
+body[data-app-theme] #pdf-annotations-dialog .pdf-annotations-verification-meta,
+body[data-app-theme] #pdf-annotations-dialog .pdf-annotations-verification-stamp {
+  margin: 0;
+  color: var(--modal-text);
+}
+
+body[data-app-theme] #pdf-annotations-dialog .pdf-annotations-verification-meta,
+body[data-app-theme] #pdf-annotations-dialog .pdf-annotations-verification-stamp {
+  font-size: 11.5px;
+  color: var(--modal-muted);
+}
+
+body[data-app-theme] #pdf-annotations-dialog .pdf-annotations-verification-checks {
+  margin: 0;
+  padding-left: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+body[data-app-theme] #pdf-annotations-dialog .pdf-annotations-verification-check.is-fail {
+  color: hsl(0, 72%, 38%);
+}
+
+body[data-app-theme] #pdf-annotations-dialog .pdf-annotations-verification-check.is-warn {
+  color: hsl(32, 80%, 30%);
+}
+
+body[data-app-theme] #pdf-annotations-dialog .pdf-annotations-verification-check.is-pass {
+  color: hsl(160, 65%, 26%);
+}
+
+body[data-app-theme] #pdf-annotations-dialog .pdf-annotations-verification-save {
+  align-self: flex-start;
+}
+
 body[data-app-theme] #pdf-annotations-dialog .hidden {
   display: none;
 }
@@ -2882,4 +2956,91 @@ body[data-app-theme] #pdf-annotations-dialog .hidden {
   font-family: var(--cams-font-sans, system-ui, sans-serif);
   font-size: 11.5px;
   color: var(--modal-muted, #5e646b);
+}
+
+/* Web Capture dialog (v5) */
+#web-capture-dialog .web-capture-dialog-content {
+  width: min(92vw, 840px);
+  max-width: 840px;
+}
+
+#web-capture-dialog .web-capture-section {
+  margin-bottom: 12px;
+}
+
+#web-capture-dialog .web-capture-url-row {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+
+#web-capture-dialog .web-capture-url-row input[type='url'] {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+#web-capture-dialog .web-capture-hint {
+  margin: 6px 0 0;
+  font-size: 11.5px;
+  line-height: 1.4;
+  color: var(--modal-muted);
+}
+
+#web-capture-dialog .web-capture-hint--inline {
+  display: block;
+  margin-top: 6px;
+}
+
+#web-capture-dialog .web-capture-status {
+  margin: 0 0 10px;
+  padding: 9px 12px;
+  border: 1px solid var(--modal-border);
+  border-radius: var(--cams-radius-md);
+  background: var(--modal-bg-2);
+  font-size: 12.5px;
+  color: var(--modal-text);
+}
+
+#web-capture-dialog .web-capture-status.web-capture-status--error {
+  border-color: hsla(0, 72%, 45%, 0.35);
+  background: hsla(0, 72%, 45%, 0.08);
+  color: hsl(0, 72%, 38%);
+}
+
+#web-capture-dialog .web-capture-status.web-capture-status--success {
+  border-color: hsla(160, 65%, 32%, 0.35);
+  background: hsla(160, 65%, 32%, 0.08);
+  color: hsl(160, 65%, 26%);
+}
+
+#web-capture-dialog .web-capture-preview-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+#web-capture-dialog .web-capture-meta {
+  margin: 0;
+  font-size: 11.5px;
+  color: var(--modal-muted);
+}
+
+#web-capture-dialog .web-capture-preview {
+  margin: 0;
+  max-height: 38vh;
+  overflow: auto;
+  padding: 12px;
+  border: 1px solid var(--modal-border);
+  border-radius: var(--cams-radius-md);
+  background: var(--modal-bg-2);
+  font-family: var(--cams-font-mono);
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--modal-text);
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+#web-capture-dialog .hidden {
+  display: none;
 }

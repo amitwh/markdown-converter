@@ -34,7 +34,7 @@ function createFieldElement(field, modalId) {
     control.value = field.value !== undefined && field.value !== null ? String(field.value) : '';
   } else {
     control = document.createElement('input');
-    control.type = type === 'number' ? 'number' : 'text';
+    control.type = type === 'number' ? 'number' : type === 'password' ? 'password' : 'text';
     control.value = field.value !== undefined && field.value !== null ? String(field.value) : '';
   }
   control.id = inputId;
@@ -50,7 +50,7 @@ function createFieldElement(field, modalId) {
  *
  * @param {object} options
  * @param {string} options.title
- * @param {Array<{name:string,label:string,type?:'text'|'textarea'|'number',value?:string,placeholder?:string,rows?:number}>} options.fields
+ * @param {Array<{name:string,label:string,type?:'text'|'password'|'textarea'|'number',value?:string,placeholder?:string,rows?:number}>} options.fields
  * @param {string} [options.confirmLabel='Save']
  * @param {string} [options.cancelLabel='Cancel']
  * @returns {Promise<object|null>} `{ [name]: string }` on submit, `null` on cancel/Escape/backdrop/X

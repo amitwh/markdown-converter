@@ -32,7 +32,9 @@ const { ipcRenderer } = require('electron');
 const { getFilePath } = require('../utils/file-path');
 const { computeLineDiff } = require('../utils/line-diff');
 
-const COMPARE_ACCEPT = '.md,.markdown,.txt,.text,.log,.json,.xml,.yml,.yaml,.csv';
+const COMPARE_ACCEPT =
+  '.md,.markdown,.txt,.text,.log,.json,.xml,.yml,.yaml,.csv,.docx,.odt,.pptx,.xlsx,.pdf';
+const REVIEW_EXTENSIONS = /\.(docx|odt|pptx|xlsx|pdf)$/i;
 
 const GIT_DIFF_ROW_CLASS = [
   { prefix: '@@', className: 'diff-hunk' },
@@ -46,6 +48,7 @@ let modalEl = null;
 let modalManager = null;
 let els = null;
 let currentFilePath = null;
+let reviewState = null;
 
 function buildDialogDom() {
   modalEl = document.createElement('div');
@@ -65,7 +68,8 @@ function buildDialogDom() {
         <div class="export-section">
           <label for="compare-mode-select">Mode:</label>
           <select id="compare-mode-select">
-            <option value="local">Compare Two Files</option>
+            <option value="local">Compare Two Files (line diff)</option>
+            <option value="review">Structured Document Review (Markdown, DOCX, PDF)</option>
             <option value="git">Compare Current File with Git HEAD</option>
           </select>
           <small id="compare-git-hint" class="hidden"></small>
@@ -96,6 +100,8 @@ function buildDialogDom() {
         <div id="compare-result" class="diff-view hidden"></div>
       </div>
       <div class="modal-footer">
+        <button id="compare-export-report" class="btn btn-secondary hidden" type="button">Export Review Report…</button>
+        <button id="compare-export-merged" class="btn btn-secondary hidden" type="button">Save Reviewed Copy…</button>
         <button id="document-compare-cancel" class="btn btn-secondary" data-close>Close</button>
         <button id="document-compare-run" class="btn btn-primary">Compare</button>
       </div>
@@ -117,6 +123,8 @@ function buildDialogDom() {
     result: modalEl.querySelector('#compare-result'),
     runBtn: modalEl.querySelector('#document-compare-run'),
     cancelBtn: modalEl.querySelector('#document-compare-cancel'),
+    exportReport: modalEl.querySelector('#compare-export-report'),
+    exportMerged: modalEl.querySelector('#compare-export-merged'),
   };
 
   els.modeSelect.addEventListener('change', updateModeSections);
@@ -124,6 +132,8 @@ function buildDialogDom() {
   els.fileBBrowse.addEventListener('click', () => chooseFile(els.fileBInput));
   els.runBtn.addEventListener('click', handleCompare);
   els.cancelBtn.addEventListener('click', hideDialog);
+  els.exportReport.addEventListener('click', () => exportReview('report'));
+  els.exportMerged.addEventListener('click', () => exportReview('merged'));
 
   modalManager = new window.ModalManager(modalEl);
   modalEl.addEventListener('modal:close', () => {
@@ -146,8 +156,13 @@ function chooseFile(input) {
   fileInput.onchange = (e) => {
     const file = e.target.files[0];
     if (file) {
-      input.value = getFilePath(file);
+      const filePath = getFilePath(file);
+      input.value = filePath;
       clearResult();
+      if (REVIEW_EXTENSIONS.test(filePath || '') && els.modeSelect.value === 'local') {
+        els.modeSelect.value = 'review';
+        updateModeSections();
+      }
     }
   };
   fileInput.click();
@@ -168,6 +183,9 @@ function showStatus(message, type = 'info') {
 }
 
 function clearResult() {
+  reviewState = null;
+  if (els && els.exportReport) els.exportReport.classList.add('hidden');
+  if (els && els.exportMerged) els.exportMerged.classList.add('hidden');
   if (!els.result) return;
   els.result.innerHTML = '';
   els.result.classList.add('hidden');
@@ -279,9 +297,356 @@ async function compareWithGitHead() {
 async function handleCompare() {
   if (els.modeSelect.value === 'git') {
     await compareWithGitHead();
+  } else if (els.modeSelect.value === 'review') {
+    await compareForReview();
   } else {
     await compareLocalFiles();
   }
+}
+
+function baseName(filePath) {
+  const name =
+    String(filePath || '')
+      .split(/[\\/]/)
+      .pop() || 'document';
+  return name.replace(/\.[^.]+$/, '') || 'document';
+}
+
+function appendElement(parent, tag, className, text) {
+  const el = document.createElement(tag);
+  if (className) el.className = className;
+  if (text !== undefined && text !== null) el.textContent = text;
+  parent.appendChild(el);
+  return el;
+}
+
+function decisionLabel(decision) {
+  if (decision === 'accept') return 'Accepted';
+  if (decision === 'reject') return 'Rejected';
+  return 'Pending';
+}
+
+function updateChangeDecision(card, decision) {
+  const id = card.dataset.changeId;
+  if (!reviewState || !id) return;
+  if (reviewState.decisions[id] === decision) {
+    delete reviewState.decisions[id];
+  } else {
+    reviewState.decisions[id] = decision;
+  }
+  const current = reviewState.decisions[id];
+  card.dataset.decision = current || '';
+  card.classList.toggle('is-accepted', current === 'accept');
+  card.classList.toggle('is-rejected', current === 'reject');
+  const status = card.querySelector('.review-change-status');
+  if (status) status.textContent = decisionLabel(current);
+  for (const button of card.querySelectorAll('.review-decision')) {
+    const buttonDecision = button.dataset.decision;
+    const active = buttonDecision === current;
+    button.classList.toggle('is-active', active);
+    button.setAttribute('aria-pressed', active ? 'true' : 'false');
+  }
+}
+
+function buildChangeCard(change) {
+  const card = document.createElement('div');
+  card.className = `review-change review-change--${change.type}`;
+  if (change.id) card.dataset.changeId = change.id;
+
+  const head = document.createElement('div');
+  head.className = 'review-change-head';
+  const typeLabel =
+    change.type === 'changed'
+      ? 'Changed'
+      : change.type === 'added'
+        ? 'Added'
+        : change.type === 'removed'
+          ? 'Removed'
+          : 'Moved';
+  appendElement(head, 'span', 'review-change-id', change.id || '');
+  appendElement(
+    head,
+    'span',
+    'review-change-type',
+    `${typeLabel}${change.kind || change.oldLevel ? ` · ${change.kind || 'heading'}` : ''}`
+  );
+  const lineInfo = [];
+  if (Number.isFinite(change.oldLine)) lineInfo.push(`A line ${change.oldLine}`);
+  if (Number.isFinite(change.newLine)) lineInfo.push(`B line ${change.newLine}`);
+  if (Number.isFinite(change.fromLine)) lineInfo.push(`from line ${change.fromLine}`);
+  if (Number.isFinite(change.toLine)) lineInfo.push(`to line ${change.toLine}`);
+  if (lineInfo.length) appendElement(head, 'span', 'review-change-lines', lineInfo.join(' → '));
+  appendElement(head, 'span', 'review-change-status', decisionLabel(undefined));
+  card.appendChild(head);
+
+  if (change.type === 'changed' || change.type === 'removed') {
+    if (
+      Number.isFinite(change.oldLevel) &&
+      Number.isFinite(change.newLevel) &&
+      change.type === 'changed'
+    ) {
+      appendElement(
+        card,
+        'p',
+        'review-change-note',
+        `Heading level ${change.oldLevel} → ${change.newLevel}`
+      );
+    }
+    appendElement(card, 'p', 'review-change-label', 'Original');
+    appendElement(card, 'pre', 'review-change-text review-change-old', change.oldText || '');
+  }
+  if (change.type === 'changed' || change.type === 'added') {
+    appendElement(card, 'p', 'review-change-label', 'Revised');
+    appendElement(card, 'pre', 'review-change-text review-change-new', change.newText || '');
+  }
+  if (change.type === 'moved') {
+    appendElement(card, 'pre', 'review-change-text review-change-moved', change.text || '');
+  }
+
+  if (change.kind === 'table' && change.type === 'changed') {
+    appendElement(
+      card,
+      'p',
+      'review-change-note',
+      `Rows added: ${change.rowsAdded || 0} · rows removed: ${change.rowsRemoved || 0} · rows changed: ${change.rowsChanged || 0} · cells changed: ${(change.cellChanges || []).length}`
+    );
+    const cells = Array.isArray(change.cellChanges) ? change.cellChanges : [];
+    if (cells.length) {
+      const table = document.createElement('table');
+      table.className = 'review-cell-table';
+      const thead = document.createElement('thead');
+      const headRow = document.createElement('tr');
+      for (const label of ['Row', 'Column', 'Original', 'Revised']) {
+        appendElement(headRow, 'th', '', label);
+      }
+      thead.appendChild(headRow);
+      table.appendChild(thead);
+      const tbody = document.createElement('tbody');
+      for (const cell of cells) {
+        const row = document.createElement('tr');
+        appendElement(row, 'td', '', String(cell.row));
+        appendElement(row, 'td', '', String(cell.column));
+        appendElement(row, 'td', 'review-cell-old', String(cell.oldCell ?? ''));
+        appendElement(row, 'td', 'review-cell-new', String(cell.newCell ?? ''));
+        tbody.appendChild(row);
+      }
+      table.appendChild(tbody);
+      card.appendChild(table);
+    }
+  }
+
+  const actions = document.createElement('div');
+  actions.className = 'review-change-actions';
+  for (const [decision, label] of [
+    ['accept', 'Accept'],
+    ['reject', 'Reject'],
+  ]) {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'btn btn-secondary review-decision';
+    button.dataset.decision = decision;
+    button.textContent = label;
+    button.setAttribute('aria-pressed', 'false');
+    button.addEventListener('click', () => updateChangeDecision(card, decision));
+    actions.appendChild(button);
+  }
+  card.appendChild(actions);
+  return card;
+}
+
+function buildReviewGroup(title, changes) {
+  if (!Array.isArray(changes) || changes.length === 0) return null;
+  const group = document.createElement('section');
+  group.className = 'review-group';
+  appendElement(group, 'h4', 'review-group-title', `${title} (${changes.length})`);
+  for (const change of changes) group.appendChild(buildChangeCard(change));
+  return group;
+}
+
+function renderReview(result) {
+  clearResult();
+  reviewState = {
+    pathA: els.fileAInput.value.trim(),
+    pathB: els.fileBInput.value.trim(),
+    decisions: {},
+    result,
+  };
+
+  const summary = document.createElement('section');
+  summary.className = 'review-summary';
+  appendElement(summary, 'h4', 'review-group-title', 'Review summary');
+  const files = result.files || { a: {}, b: {} };
+  const fileList = document.createElement('p');
+  fileList.className = 'review-files';
+  fileList.textContent = `A: ${files.a.name || 'document'} (${files.a.kind || 'file'}, ${files.a.words ?? 0} words${
+    files.a.pages ? `, ${files.a.pages} pages` : ''
+  }) · B: ${files.b.name || 'document'} (${files.b.kind || 'file'}, ${files.b.words ?? 0} words${
+    files.b.pages ? `, ${files.b.pages} pages` : ''
+  })`;
+  summary.appendChild(fileList);
+
+  const counts = result.summary || {};
+  const headings = counts.headings || {};
+  const paragraphs = counts.paragraphs || {};
+  const tables = counts.tables || {};
+  const statList = document.createElement('ul');
+  statList.className = 'review-stats';
+  const statLines = [
+    `Headings: +${headings.added || 0} / -${headings.removed || 0} / ~${headings.changed || 0}`,
+    `Paragraphs & blocks: +${paragraphs.added || 0} / -${paragraphs.removed || 0} / ~${paragraphs.changed || 0} / moved ${paragraphs.moved || 0}`,
+    `Tables: +${tables.added || 0} / -${tables.removed || 0} / ~${tables.changed || 0} / cells changed ${tables.cellsChanged || 0}`,
+    `Moved sections: ${counts.movedSections || 0}`,
+  ];
+  for (const line of statLines) appendElement(statList, 'li', '', line);
+  summary.appendChild(statList);
+
+  if (Array.isArray(result.metadataChanges) && result.metadataChanges.length) {
+    const metaList = document.createElement('ul');
+    metaList.className = 'review-metadata';
+    for (const change of result.metadataChanges) {
+      appendElement(metaList, 'li', '', `${change.label}: ${change.oldValue} → ${change.newValue}`);
+    }
+    summary.appendChild(metaList);
+  }
+  if (Array.isArray(result.sectionsMoved) && result.sectionsMoved.length) {
+    const movedList = document.createElement('ul');
+    movedList.className = 'review-moved-sections';
+    for (const section of result.sectionsMoved) {
+      appendElement(
+        movedList,
+        'li',
+        '',
+        `Section “${section.heading}” moved from position ${section.oldPosition} to ${section.newPosition}`
+      );
+    }
+    summary.appendChild(movedList);
+  }
+  if (result.approximate) {
+    appendElement(
+      summary,
+      'p',
+      'review-note',
+      'Large documents: changed regions were aligned with an approximate matching strategy.'
+    );
+  }
+  if (result.truncated) {
+    appendElement(
+      summary,
+      'p',
+      'review-note review-note--warn',
+      'One document exceeds the comparison block limit; only the first 4,000 blocks were compared.'
+    );
+  }
+  if (result.identical) {
+    appendElement(
+      summary,
+      'p',
+      'review-identical',
+      'No differences were found between the two documents.'
+    );
+  }
+  els.result.appendChild(summary);
+
+  const movedNonHeading = Array.isArray(result.moved) ? result.moved : [];
+  const groups = [
+    buildReviewGroup('Heading changes', result.headings || []),
+    buildReviewGroup('Moved blocks', movedNonHeading),
+    buildReviewGroup('Paragraph changes', result.paragraphs || []),
+    buildReviewGroup('Table changes', result.tables || []),
+  ].filter(Boolean);
+  for (const group of groups) els.result.appendChild(group);
+
+  els.result.classList.remove('hidden');
+  els.exportReport.classList.remove('hidden');
+  els.exportMerged.classList.remove('hidden');
+}
+
+async function compareForReview() {
+  const pathA = els.fileAInput.value.trim();
+  const pathB = els.fileBInput.value.trim();
+  if (!pathA || !pathB) {
+    showStatus('Choose both files to compare.', 'warning');
+    return;
+  }
+  clearStatus();
+  clearResult();
+  let result;
+  try {
+    result = await ipcRenderer.invoke('compare-documents', { pathA, pathB });
+  } catch (err) {
+    showStatus(`Comparison failed: ${err.message}`, 'warning');
+    return;
+  }
+  if (!result || result.success !== true) {
+    showStatus(
+      result && typeof result.error === 'string' && result.error.trim()
+        ? result.error.trim()
+        : 'Comparison failed.',
+      'warning'
+    );
+    return;
+  }
+  renderReview(result);
+  if (result.identical) {
+    showStatus('No differences were found between the two documents.', 'info');
+  } else {
+    const total =
+      result.summary && Number.isFinite(result.summary.totalChanges)
+        ? result.summary.totalChanges
+        : 0;
+    showStatus(
+      `${total} change(s) found. Mark Accept or Reject on each change, then export the review report.`,
+      'success'
+    );
+  }
+}
+
+async function exportReview(kind) {
+  if (!reviewState) return;
+  if (!currentDepsInvokeAvailable()) {
+    showStatus('Exporting review results is unavailable in this window.', 'warning');
+    return;
+  }
+  try {
+    const result = await ipcRenderer.invoke('compare-documents', {
+      pathA: reviewState.pathA,
+      pathB: reviewState.pathB,
+      decisions: reviewState.decisions,
+      includeReport: kind === 'report',
+    });
+    if (!result || result.success !== true) {
+      showStatus(
+        result && typeof result.error === 'string' && result.error.trim()
+          ? result.error.trim()
+          : 'Could not build the review export.',
+        'warning'
+      );
+      return;
+    }
+    const content = kind === 'report' ? result.reportMarkdown : result.mergedMarkdown;
+    if (typeof content !== 'string' || !content.trim()) {
+      showStatus('Nothing to export from this review.', 'warning');
+      return;
+    }
+    const base = baseName(reviewState.pathB || reviewState.pathA);
+    const saved = await ipcRenderer.invoke('save-text-file', {
+      content,
+      defaultName: kind === 'report' ? `${base}-review-report.md` : `${base}-reviewed.md`,
+      title: kind === 'report' ? 'Save Document Review Report' : 'Save Reviewed Copy',
+      filters: [
+        { name: 'Markdown', extensions: ['md'] },
+        { name: 'Text', extensions: ['txt'] },
+      ],
+    });
+    if (saved && saved.canceled === true) return;
+    showStatus(kind === 'report' ? 'Review report saved.' : 'Reviewed copy saved.', 'success');
+  } catch (err) {
+    showStatus(`Export failed: ${err.message}`, 'warning');
+  }
+}
+
+function currentDepsInvokeAvailable() {
+  return Boolean(typeof ipcRenderer.invoke === 'function');
 }
 
 // The Git HEAD option must degrade gracefully (disabled + hint), never error:
@@ -334,11 +699,12 @@ function hideDialog() {
 function showDocumentCompareDialog({ filePath = null } = {}) {
   ensureDialog();
   currentFilePath = filePath;
+  reviewState = null;
 
   els.fileAInput.value = filePath || '';
   els.fileBInput.value = '';
   els.gitFile.textContent = filePath || '(unsaved document)';
-  els.modeSelect.value = 'local';
+  els.modeSelect.value = REVIEW_EXTENSIONS.test(filePath || '') ? 'review' : 'local';
   updateModeSections();
   refreshGitModeAvailability();
   modalManager.open();

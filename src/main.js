@@ -7,6 +7,9 @@ const { fileURLToPath } = require('url');
 const PathGuards = require('./main/PathGuards');
 const SecureKeys = require('./main/SecureKeys');
 const AtomicFile = require('./main/AtomicFile');
+const BackupService = require('./main/BackupService');
+const WebCapture = require('./main/WebCapture');
+const DocumentCompare = require('./main/DocumentCompare');
 const ShortcutMap = require('./utils/shortcut-map');
 const I18n = require('./i18n');
 const TrashStore = require('./main/TrashStore');
@@ -310,6 +313,31 @@ function runPandocArgs(args, callback) {
     callback
   );
 }
+
+// Portable / explicit data directory resolution must run before any
+// app.getPath('userData') consumer (settings, snippets, templates, stores).
+let portableDataDirInfo = { dataDir: null, source: '', portable: false, warning: '' };
+(function configureDataDirectory() {
+  try {
+    const resolved = BackupService.resolvePortableDataDir({
+      argv: process.argv,
+      env: process.env,
+    });
+    if (resolved.dataDir) {
+      portableDataDirInfo = resolved;
+      app.setPath('userData', resolved.dataDir);
+    } else if (resolved.warning) {
+      portableDataDirInfo = resolved;
+    }
+  } catch (error) {
+    portableDataDirInfo = {
+      dataDir: null,
+      source: '',
+      portable: false,
+      warning: error && error.message ? error.message : 'Could not configure data directory.',
+    };
+  }
+})();
 
 // Simple storage implementation to replace electron-store
 const settingsPath = path.join(app.getPath('userData'), 'settings.json');
@@ -2353,6 +2381,10 @@ function createMenu() {
         {
           label: 'Document Compare',
           click: () => mainWindow.webContents.send('show-document-compare'),
+        },
+        {
+          label: 'Capture Web Page to Markdown…',
+          click: () => mainWindow.webContents.send('show-web-capture'),
         },
         {
           type: 'separator',
@@ -6576,6 +6608,219 @@ ipcMain.handle('pdf:annotations', async (event, data = {}) => {
     return await PdfAnnotations.applyAnnotations(payload);
   } catch (error) {
     return { success: false, error: error && error.message ? error.message : 'PDF operation failed' };
+  }
+});
+
+// Web capture to Markdown (v5 remaining high-value items).
+ipcMain.handle('web-capture:url', async (event, payload = {}) => {
+  if (!isMainWindowSender(event)) return { success: false, error: 'Unauthorized sender' };
+  try {
+    const url = payload && typeof payload.url === 'string' ? payload.url : '';
+    return await WebCapture.captureUrl(url, { fetchImpl: globalThis.fetch });
+  } catch (error) {
+    return { success: false, error: error && error.message ? error.message : 'Web capture failed' };
+  }
+});
+
+ipcMain.handle('web-capture:import-bookmarks', async (event) => {
+  if (!isMainWindowSender(event)) return { success: false, error: 'Unauthorized sender' };
+  try {
+    const pick = await dialog.showOpenDialog(mainWindow, {
+      title: 'Import Browser Bookmarks',
+      properties: ['openFile'],
+      filters: [
+        { name: 'Browser Bookmark Export', extensions: ['html', 'htm'] },
+        { name: 'All Files', extensions: ['*'] },
+      ],
+    });
+    if (pick.canceled || !pick.filePaths || !pick.filePaths[0]) return { canceled: true };
+    const validation = validatePath(pick.filePaths[0]);
+    if (!validation.valid) {
+      return { success: false, error: validation.error || 'Invalid bookmark file path' };
+    }
+    const resolved = validation.realPath || validation.resolved;
+    const stat = fs.statSync(resolved);
+    if (!stat.isFile()) return { success: false, error: 'Selected bookmark path is not a file.' };
+    if (stat.size > 10 * 1024 * 1024) {
+      return { success: false, error: 'Bookmark export is larger than the 10 MB import limit.' };
+    }
+    const html = fs.readFileSync(resolved, 'utf-8');
+    const links = WebCapture.parseBookmarksHtml(html);
+    const markdown = WebCapture.bookmarksToMarkdown(links);
+    if (!markdown || links.length === 0) {
+      return {
+        success: false,
+        error: 'No http(s) bookmarks were found in the selected file.',
+      };
+    }
+    return {
+      success: true,
+      count: links.length,
+      markdown,
+      fileName: path.basename(resolved),
+    };
+  } catch (error) {
+    return {
+      success: false,
+      error: error && error.message ? error.message : 'Bookmark import failed',
+    };
+  }
+});
+
+// Structured document review comparison (Markdown, text, DOCX/Office, PDF).
+ipcMain.handle('compare-documents', async (event, payload = {}) => {
+  if (!isMainWindowSender(event)) return { success: false, error: 'Unauthorized sender' };
+  try {
+    if (!payload || typeof payload !== 'object') {
+      return { success: false, error: 'Invalid comparison request' };
+    }
+    const first = validatePath(payload.pathA);
+    if (!first.valid) return { success: false, error: first.error || 'Invalid first document path' };
+    const second = validatePath(payload.pathB);
+    if (!second.valid) {
+      return { success: false, error: second.error || 'Invalid second document path' };
+    }
+    const decisions =
+      payload.decisions && typeof payload.decisions === 'object' && !Array.isArray(payload.decisions)
+        ? payload.decisions
+        : undefined;
+    const result = await DocumentCompare.compareDocuments(
+      first.realPath || first.resolved,
+      second.realPath || second.resolved,
+      {
+        officeToMarkdown: OfficePreview.officeToMarkdown,
+        pdfExtractText: PDFOperations.pdfExtractText,
+        getPdfPageCount: PDFOperations.getPageCount,
+        decisions,
+      }
+    );
+    if (payload.includeReport === true) {
+      result.reportMarkdown = DocumentCompare.buildReviewReport(result, decisions || {});
+    }
+    return result;
+  } catch (error) {
+    return {
+      success: false,
+      error: error && error.message ? error.message : 'Document comparison failed',
+    };
+  }
+});
+
+// Backup / restore and portable data directory status.
+ipcMain.handle('backup:status', async (event) => {
+  if (!isMainWindowSender(event)) return { success: false, error: 'Unauthorized sender' };
+  try {
+    return BackupService.getBackupStatus({
+      userDataDir: app.getPath('userData'),
+      portableInfo: portableDataDirInfo,
+    });
+  } catch (error) {
+    return {
+      success: false,
+      error: error && error.message ? error.message : 'Could not read backup status',
+    };
+  }
+});
+
+ipcMain.handle('backup:export', async (event, payload = {}) => {
+  if (!isMainWindowSender(event)) return { success: false, error: 'Unauthorized sender' };
+  try {
+    const stamp = new Date();
+    const istDate = new Date(stamp.getTime() + 330 * 60 * 1000).toISOString().slice(0, 10);
+    const saveResult = await dialog.showSaveDialog(mainWindow, {
+      title: 'Export PageWeaver Backup',
+      defaultPath: path.join(app.getPath('documents'), `PageWeaver-backup-${istDate}.zip`),
+      filters: [{ name: 'PageWeaver Backup', extensions: ['zip'] }],
+    });
+    if (saveResult.canceled || !saveResult.filePath) return { success: false, canceled: true };
+    const outputValidation = resolveWritablePath(saveResult.filePath);
+    if (!outputValidation.valid) {
+      return { success: false, error: outputValidation.error || 'Invalid backup output path' };
+    }
+    const outputPath = PathGuards.ensureFileExtension(
+      outputValidation.resolved,
+      ['zip'],
+      'zip'
+    );
+    const archive = await BackupService.createBackupArchive({
+      userDataDir: app.getPath('userData'),
+      appVersion: app.getVersion(),
+      includeKeys: payload && payload.includeKeys === false ? false : true,
+      include: payload && payload.include && typeof payload.include === 'object' ? payload.include : undefined,
+    });
+    if (!archive.success) return { success: false, error: archive.error };
+    fs.writeFileSync(outputPath, archive.bytes);
+    return {
+      success: true,
+      path: outputPath,
+      fileCount: archive.fileCount,
+      totalBytes: archive.totalBytes,
+      manifest: archive.manifest,
+      warnings: archive.warnings || [],
+    };
+  } catch (error) {
+    return {
+      success: false,
+      error: error && error.message ? error.message : 'Could not export backup',
+    };
+  }
+});
+
+ipcMain.handle('backup:restore', async (event, payload = {}) => {
+  if (!isMainWindowSender(event)) return { success: false, error: 'Unauthorized sender' };
+  try {
+    const pick = await dialog.showOpenDialog(mainWindow, {
+      title: 'Restore PageWeaver Backup',
+      properties: ['openFile'],
+      filters: [
+        { name: 'PageWeaver Backup', extensions: ['zip'] },
+        { name: 'All Files', extensions: ['*'] },
+      ],
+    });
+    if (pick.canceled || !pick.filePaths || !pick.filePaths[0]) return { success: false, canceled: true };
+    const validation = validatePath(pick.filePaths[0]);
+    if (!validation.valid) {
+      return { success: false, error: validation.error || 'Invalid backup file path' };
+    }
+    const resolved = validation.realPath || validation.resolved;
+    const stat = fs.statSync(resolved);
+    if (!stat.isFile()) return { success: false, error: 'Selected backup path is not a file.' };
+    if (stat.size > BackupService.MAX_ARCHIVE_BYTES) {
+      return { success: false, error: 'Backup archive exceeds the 100 MB restore limit.' };
+    }
+    const bytes = fs.readFileSync(resolved);
+    const inspected = await BackupService.inspectBackupArchive(bytes);
+    if (!inspected.success) return { success: false, error: inspected.error };
+    const mode = payload && payload.mode === 'merge' ? 'merge' : 'replace';
+    const manifest = inspected.manifest || {};
+    const categories = manifest.categories || {};
+    const confirm = await dialog.showMessageBox(mainWindow, {
+      type: 'warning',
+      title: 'Restore PageWeaver Backup',
+      message: 'Restore this backup over your current PageWeaver data?',
+      detail:
+        `Backup created: ${manifest.createdAt || 'unknown date'} (version ${manifest.appVersion || 'unknown'}), ${inspected.fileCount} file(s).\n` +
+        `Categories: settings ${categories.settings || 0}, snippets ${categories.snippets || 0}, templates ${categories.templates || 0}, notes ${categories.notes || 0}, logos ${categories.logos || 0}.\n\n` +
+        `Mode: ${mode === 'replace' ? 'Replace notes, templates and logos folders with backup contents' : 'Merge backup files into current data (keep extra files)'}.\n` +
+        'A pre-restore rollback backup of your current data will be saved in the data directory.\n' +
+        'Restart PageWeaver after restoring to apply the restored settings.',
+      buttons: ['Restore Backup', 'Cancel'],
+      defaultId: 1,
+      cancelId: 1,
+      noLink: true,
+    });
+    if (!confirm || confirm.response !== 0) return { success: false, canceled: true };
+    const result = await BackupService.restoreBackupArchive(bytes, {
+      userDataDir: app.getPath('userData'),
+      mode,
+      appVersion: app.getVersion(),
+    });
+    return result;
+  } catch (error) {
+    return {
+      success: false,
+      error: error && error.message ? error.message : 'Could not restore backup',
+    };
   }
 });
 

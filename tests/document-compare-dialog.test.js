@@ -119,6 +119,190 @@ describe('Document Compare dialog', () => {
     });
   });
 
+  describe('structured document review mode', () => {
+    function selectReviewMode() {
+      const modeSelect = document.getElementById('compare-mode-select');
+      modeSelect.value = 'review';
+      modeSelect.dispatchEvent(new Event('change'));
+    }
+
+    const reviewResult = {
+      success: true,
+      identical: false,
+      files: {
+        a: { name: 'old.docx', kind: 'docx', words: 100 },
+        b: { name: 'new.pdf', kind: 'pdf', words: 120, pages: 3 },
+      },
+      summary: {
+        headings: { added: 0, removed: 0, changed: 1 },
+        paragraphs: { added: 1, removed: 0, changed: 1, moved: 0 },
+        tables: { added: 0, removed: 0, changed: 1, cellsChanged: 1 },
+        movedSections: 1,
+        totalChanges: 4,
+      },
+      metadataChanges: [{ label: 'Page count', oldValue: '2', newValue: '3' }],
+      headings: [
+        { id: 'chg-1', type: 'changed', kind: 'heading', oldText: 'Old Heading', newText: 'New Heading', oldLevel: 2, newLevel: 2, oldLine: 5, newLine: 5 },
+      ],
+      moved: [],
+      paragraphs: [
+        { id: 'chg-2', type: 'added', kind: 'paragraph', newText: 'Added paragraph.', newLine: 9 },
+      ],
+      tables: [
+        {
+          id: 'chg-3',
+          type: 'changed',
+          kind: 'table',
+          oldText: 'old table',
+          newText: 'new table',
+          oldLine: 12,
+          newLine: 12,
+          rowsAdded: 0,
+          rowsRemoved: 0,
+          rowsChanged: 1,
+          cellChanges: [{ row: 2, column: 2, oldCell: '10', newCell: '12' }],
+        },
+      ],
+      sectionsMoved: [{ heading: 'Scope', oldPosition: 2, newPosition: 3, fromLine: 4, toLine: 20 }],
+    };
+
+    it('auto-selects review mode when the current file is a DOCX/PDF', () => {
+      showDocumentCompareDialog({ filePath: '/reports/review.docx' });
+      expect(document.getElementById('compare-mode-select').value).toBe('review');
+      showDocumentCompareDialog({ filePath: '/reports/review.md' });
+      expect(document.getElementById('compare-mode-select').value).toBe('local');
+    });
+
+    it('renders summary, change cards and table cell changes', async () => {
+      ipcRenderer.invoke.mockImplementation((channel) => {
+        if (channel === 'git-status') return { current: 'master', files: [] };
+        if (channel === 'compare-documents') return Promise.resolve(reviewResult);
+        return {};
+      });
+      document.getElementById('compare-file-a-input').value = '/docs/old.docx';
+      document.getElementById('compare-file-b-input').value = '/docs/new.pdf';
+      selectReviewMode();
+      clickCompare();
+      await flush();
+
+      expect(ipcRenderer.invoke).toHaveBeenCalledWith('compare-documents', {
+        pathA: '/docs/old.docx',
+        pathB: '/docs/new.pdf',
+      });
+      const resultEl = document.getElementById('compare-result');
+      expect(resultEl.classList.contains('hidden')).toBe(false);
+      expect(resultEl.querySelector('.review-summary').textContent).toContain('Page count: 2 → 3');
+      expect(resultEl.querySelector('.review-summary').textContent).toContain('Scope');
+      expect(resultEl.querySelectorAll('.review-change')).toHaveLength(3);
+      expect(resultEl.textContent).toContain('Old Heading');
+      expect(resultEl.textContent).toContain('Added paragraph.');
+      expect(resultEl.querySelector('.review-cell-table').textContent).toContain('12');
+      expect(statusText()).toMatch(/4 change\(s\) found/);
+      expect(document.getElementById('compare-export-report').classList.contains('hidden')).toBe(false);
+      expect(document.getElementById('compare-export-merged').classList.contains('hidden')).toBe(false);
+    });
+
+    it('toggles accept/reject decisions and exports a report with them', async () => {
+      ipcRenderer.invoke.mockImplementation((channel, payload) => {
+        if (channel === 'git-status') return { current: 'master', files: [] };
+        if (channel === 'compare-documents') {
+          if (payload && payload.includeReport) {
+            return Promise.resolve({ ...reviewResult, reportMarkdown: '# Document Review Report\nWith decisions' });
+          }
+          return Promise.resolve(reviewResult);
+        }
+        if (channel === 'save-text-file') {
+          return Promise.resolve({ canceled: false, path: '/docs/new-review-report.md' });
+        }
+        return {};
+      });
+      document.getElementById('compare-file-a-input').value = '/docs/old.docx';
+      document.getElementById('compare-file-b-input').value = '/docs/new.pdf';
+      selectReviewMode();
+      clickCompare();
+      await flush();
+
+      const firstCard = document.querySelector('#compare-result .review-change');
+      expect(firstCard.querySelector('.review-change-status').textContent).toBe('Pending');
+      firstCard.querySelector('.review-decision[data-decision="accept"]').click();
+      expect(firstCard.querySelector('.review-change-status').textContent).toBe('Accepted');
+      expect(firstCard.classList.contains('is-accepted')).toBe(true);
+
+      const secondCard = document.querySelectorAll('#compare-result .review-change')[1];
+      secondCard.querySelector('.review-decision[data-decision="reject"]').click();
+      expect(secondCard.querySelector('.review-change-status').textContent).toBe('Rejected');
+
+      // Clicking the active decision again clears it.
+      secondCard.querySelector('.review-decision[data-decision="reject"]').click();
+      expect(secondCard.querySelector('.review-change-status').textContent).toBe('Pending');
+
+      secondCard.querySelector('.review-decision[data-decision="reject"]').click();
+      document.getElementById('compare-export-report').click();
+      await flush();
+
+      const compareCalls = ipcRenderer.invoke.mock.calls.filter(([channel]) => channel === 'compare-documents');
+      expect(compareCalls[compareCalls.length - 1][1]).toEqual({
+        pathA: '/docs/old.docx',
+        pathB: '/docs/new.pdf',
+        decisions: { 'chg-1': 'accept', 'chg-2': 'reject' },
+        includeReport: true,
+      });
+      const saveCall = ipcRenderer.invoke.mock.calls.find(([channel]) => channel === 'save-text-file');
+      expect(saveCall[1]).toMatchObject({
+        content: '# Document Review Report\nWith decisions',
+        defaultName: 'new-review-report.md',
+      });
+      expect(statusText()).toBe('Review report saved.');
+    });
+
+    it('saves a reviewed merged copy built from decisions', async () => {
+      ipcRenderer.invoke.mockImplementation((channel, payload) => {
+        if (channel === 'git-status') return { current: 'master', files: [] };
+        if (channel === 'compare-documents') {
+          if (payload && payload.decisions) {
+            return Promise.resolve({ ...reviewResult, mergedMarkdown: 'Merged reviewed document\n' });
+          }
+          return Promise.resolve(reviewResult);
+        }
+        if (channel === 'save-text-file') return Promise.resolve({ canceled: false, path: '/docs/new-reviewed.md' });
+        return {};
+      });
+      document.getElementById('compare-file-a-input').value = '/docs/old.docx';
+      document.getElementById('compare-file-b-input').value = '/docs/new.pdf';
+      selectReviewMode();
+      clickCompare();
+      await flush();
+
+      document.querySelector('#compare-result .review-decision[data-decision="accept"]').click();
+      document.getElementById('compare-export-merged').click();
+      await flush();
+
+      const saveCall = ipcRenderer.invoke.mock.calls.find(([channel]) => channel === 'save-text-file');
+      expect(saveCall[1]).toMatchObject({
+        content: 'Merged reviewed document\n',
+        defaultName: 'new-reviewed.md',
+      });
+      expect(statusText()).toBe('Reviewed copy saved.');
+    });
+
+    it('shows comparison errors returned by the main process', async () => {
+      ipcRenderer.invoke.mockImplementation((channel) => {
+        if (channel === 'git-status') return { current: 'master', files: [] };
+        if (channel === 'compare-documents') {
+          return Promise.resolve({ success: false, error: 'Unsupported format for review compare: .exe' });
+        }
+        return {};
+      });
+      document.getElementById('compare-file-a-input').value = '/docs/a.exe';
+      document.getElementById('compare-file-b-input').value = '/docs/b.pdf';
+      selectReviewMode();
+      clickCompare();
+      await flush();
+      expect(statusText()).toBe('Unsupported format for review compare: .exe');
+      expect(document.getElementById('compare-result').classList.contains('hidden')).toBe(true);
+    });
+  });
+
   describe('git HEAD mode', () => {
     function selectGitMode() {
       const modeSelect = document.getElementById('compare-mode-select');

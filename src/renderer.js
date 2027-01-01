@@ -1166,8 +1166,9 @@ class TabManager {
     if (!tab) return;
     try {
       document.getElementById('status-text').textContent = 'Loading PDF...';
-      const loadingTask = await loadPdfDocument(getPdfjsLib(), filePath);
-      tab.pdfDoc = await loadingTask.promise;
+      const loaded = await openPdfDocumentPrompted(filePath);
+      tab.pdfDoc = loaded.document;
+      tab.pdfPassword = loaded.password;
       tab.pdfCurrentPage = 1;
       tab.pdfZoomLevel = 1.0;
       tab.pdfRotation = 0;
@@ -1181,6 +1182,12 @@ class TabManager {
       document.getElementById('status-text').textContent =
         `PDF: ${tab.title} (${tab.pdfDoc.numPages} pages)`;
     } catch (error) {
+      if (error && error.code === 'PDF_PASSWORD_CANCELLED') {
+        document.getElementById('status-text').textContent =
+          'Password required to open this PDF';
+        notifyUser('This PDF is password protected. Enter its password to open it.', 'warning');
+        return;
+      }
       console.error('Error loading PDF:', error);
       document.getElementById('status-text').textContent = 'Error loading PDF';
       notifyUser(`Error loading PDF: ${error.message}`, 'warning');
@@ -6870,6 +6877,9 @@ function openPreferencesDialog() {
         notifyUser('Diagnostics & Error Reports dialog is not available.', 'warning');
       }
     },
+    getBackupStatus: () => ipcRenderer.invoke('backup:status'),
+    exportBackup: (payload) => ipcRenderer.invoke('backup:export', payload || {}),
+    restoreBackup: (payload) => ipcRenderer.invoke('backup:restore', payload || {}),
     notify: notifyUser,
   });
 }
@@ -6994,6 +7004,28 @@ window.openOfficePreviewDialog = openOfficePreviewDialog;
 ipcRenderer.on('show-office-preview-dialog', (_event, filePath) =>
   openOfficePreviewDialog(typeof filePath === 'string' ? filePath : '')
 );
+
+// Web Capture dialog (Tools → Capture Web Page to Markdown…)
+function openWebCaptureDialog() {
+  const { showWebCaptureDialog } = require('./renderer/web-capture-dialog');
+  return showWebCaptureDialog({
+    invoke: (channel, payload) => ipcRenderer.invoke(channel, payload),
+    insertMarkdown: (markdown, title) => {
+      if (!tabManager) return;
+      tabManager.createNewTab();
+      const tab = tabManager.tabs.get(tabManager.activeTabId);
+      if (tab) {
+        tabManager.setEditorContent(tab.id, markdown || '');
+        tab.title = title || 'Web Capture';
+        tabManager.updateTabBar();
+      }
+      notifyUser('Captured Markdown inserted in a new tab.', 'success');
+    },
+    notify: notifyUser,
+  });
+}
+window.openWebCaptureDialog = openWebCaptureDialog;
+ipcRenderer.on('show-web-capture', () => openWebCaptureDialog());
 
 // Local GGUF models dialog (Tools → Local GGUF Models…)
 function openLocalModelsDialogStandalone() {
@@ -8872,10 +8904,39 @@ function getPdfjsLib() {
 
 // pdfjs-dist v6 requires a data/url/range object (a bare path is rejected).
 // Bytes arrive through the validated preload file bridge (no Node fs here).
-async function loadPdfDocument(pdfjs, filePath) {
-  const raw = await window.electronAPI.file.readBytes(filePath);
-  const data = raw instanceof Uint8Array ? raw : new Uint8Array(raw || []);
-  return pdfjs.getDocument({ data });
+// Build the PDF.js loading task with password-prompt support for encrypted
+// PDFs. The password is kept only in the tab's memory and never persisted.
+function pdfLoadTaskFactory(pdfjs) {
+  return (options) => pdfjs.getDocument(options);
+}
+
+async function askPdfPassword({ incorrect }) {
+  const { showFormDialog } = require('./renderer/prompt-dialog');
+  const result = await showFormDialog({
+    title: 'Password Required',
+    confirmLabel: 'Unlock PDF',
+    fields: [
+      {
+        name: 'password',
+        label: incorrect
+          ? 'Incorrect password — enter the PDF password again:'
+          : 'This PDF is password protected. Enter its password:',
+        type: 'password',
+      },
+    ],
+  });
+  return result === null ? null : result.password;
+}
+
+async function openPdfDocumentPrompted(filePath) {
+  const { openPdfDocumentWithPassword } = require('./renderer/pdf-password');
+  const pdfjs = getPdfjsLib();
+  return openPdfDocumentWithPassword({
+    loadTaskFactory: pdfLoadTaskFactory(pdfjs),
+    filePath,
+    readBytes: (target) => window.electronAPI.file.readBytes(target),
+    askPassword: askPdfPassword,
+  });
 }
 
 // Open PDF file - now creates a tab instead of replacing the entire view
@@ -9227,9 +9288,8 @@ async function loadPDFThumbnails(filePath) {
   if (reorderInput) reorderInput.value = '';
   grid.innerHTML = '<div class="loading-thumbnails">Loading page thumbnails...</div>';
   try {
-    const pdfjs = getPdfjsLib();
-    const loadingTask = await loadPdfDocument(pdfjs, filePath);
-    pdfDocInstance = await loadingTask.promise;
+    const loaded = await openPdfDocumentPrompted(filePath);
+    pdfDocInstance = loaded.document;
     pdfPreviewState.filePath = filePath;
     pdfPreviewState.pages = [];
     for (let i = 1; i <= pdfDocInstance.numPages; i++) {
@@ -9241,6 +9301,14 @@ async function loadPDFThumbnails(filePath) {
     }
     renderThumbnailGrid();
   } catch (err) {
+    if (err && err.code === 'PDF_PASSWORD_CANCELLED') {
+      grid.textContent = '';
+      const message = document.createElement('div');
+      message.className = 'thumbnail-error';
+      message.textContent = 'This PDF is password protected. Enter its password to load thumbnails.';
+      grid.appendChild(message);
+      return;
+    }
     console.error('Error loading PDF thumbnails:', err);
     grid.innerHTML = '<div class="thumbnail-error">Failed to load PDF thumbnails.</div>';
   }

@@ -230,6 +230,106 @@ describe('Preferences dialog — v5 privacy, RAG and tools hub', () => {
     );
   });
 
+  test('shows backup status and portable data directory details', async () => {
+    const getBackupStatus = jest.fn().mockResolvedValue({
+      success: true,
+      dataDir: '/home/user/.config/PageWeaver',
+      portable: true,
+      source: 'cli',
+      warning: '',
+      encryptedKeysPresent: true,
+      available: true,
+      counts: { settings: 1, snippets: 2, templates: 1, notes: 4, logos: 1 },
+    });
+    const deps = makeDeps({ getPreferences: jest.fn().mockResolvedValue(basePrefs()), getBackupStatus });
+    const modal = await open(deps);
+    await flush();
+    expect(getBackupStatus).toHaveBeenCalledTimes(1);
+    const text = modal.querySelector('#pref-backup-status').textContent;
+    expect(text).toContain('/home/user/.config/PageWeaver');
+    expect(text).toContain('portable data directory (cli)');
+    expect(text).toContain('4 note file(s)');
+    expect(text).toContain('Encrypted API-key envelopes');
+  });
+
+  test('exports and restores backups from the Preferences modal', async () => {
+    const exportBackup = jest.fn().mockResolvedValue({
+      success: true,
+      path: '/docs/PageWeaver-backup.zip',
+      fileCount: 7,
+      warnings: [],
+    });
+    const restoreBackup = jest.fn().mockResolvedValue({
+      success: true,
+      restoredFiles: 7,
+      rollbackBackupPath: '/data/backups/pre-restore.zip',
+      requiresRestart: true,
+    });
+    const getBackupStatus = jest.fn().mockResolvedValue({
+      success: true,
+      dataDir: '/data',
+      portable: false,
+      source: 'default',
+      counts: { settings: 1 },
+      available: true,
+    });
+    const deps = makeDeps({
+      getPreferences: jest.fn().mockResolvedValue(basePrefs()),
+      getBackupStatus,
+      exportBackup,
+      restoreBackup,
+    });
+    const modal = await open(deps);
+    expect(modal.querySelector('#pref-backup-export').classList.contains('hidden')).toBe(false);
+    expect(modal.querySelector('#pref-backup-restore').classList.contains('hidden')).toBe(false);
+
+    modal.querySelector('#pref-backup-export').click();
+    await flush();
+    expect(exportBackup).toHaveBeenCalledWith({ includeKeys: true });
+    expect(modal.querySelector('#preferences-status').textContent).toContain(
+      'Backup exported to /docs/PageWeaver-backup.zip (7 file(s)).'
+    );
+
+    modal.querySelector('#pref-backup-restore').click();
+    await flush();
+    await flush();
+    expect(restoreBackup).toHaveBeenCalledWith({ mode: 'replace' });
+    expect(modal.querySelector('#preferences-status').textContent).toContain(
+      'Restart PageWeaver to apply the restored settings.'
+    );
+    expect(modal.querySelector('#preferences-status').textContent).toContain('pre-restore.zip');
+    expect(deps.notify).toHaveBeenCalledWith(
+      'Backup restored. Restart PageWeaver to apply the restored settings.',
+      'success'
+    );
+    expect(getBackupStatus).toHaveBeenCalledTimes(2);
+  });
+
+  test('reports backup export and restore failures and cancellations', async () => {
+    const deps = makeDeps({
+      getPreferences: jest.fn().mockResolvedValue(basePrefs()),
+      getBackupStatus: jest.fn().mockResolvedValue({ success: true, dataDir: '/d', counts: {} }),
+      exportBackup: jest.fn().mockResolvedValueOnce({ canceled: true }).mockResolvedValueOnce({
+        success: false,
+        error: 'Invalid backup output path',
+      }),
+      restoreBackup: jest.fn().mockResolvedValue({ success: false, error: 'Backup archive is missing manifest.json.' }),
+    });
+    const modal = await open(deps);
+    modal.querySelector('#pref-backup-export').click();
+    await flush();
+    expect(modal.querySelector('#preferences-status').textContent).toBe('Backup export cancelled.');
+    modal.querySelector('#pref-backup-export').click();
+    await flush();
+    expect(modal.querySelector('#preferences-status').textContent).toBe('Invalid backup output path');
+
+    modal.querySelector('#pref-backup-restore').click();
+    await flush();
+    expect(modal.querySelector('#preferences-status').textContent).toBe(
+      'Backup archive is missing manifest.json.'
+    );
+  });
+
   test('tools hub buttons invoke provided launchers and hide missing ones', async () => {
     const openLocalModels = jest.fn();
     const openPromptLibrary = jest.fn();

@@ -1565,6 +1565,142 @@ async function runChecks(pdfPath, batchFixture) {
     securityReport === true
   );
 
+  // 7b-3. v5 structured document review IPC (paragraph + table cell diff + report).
+  let compareE2eOk = false;
+  let compareE2eDetail = '';
+  try {
+    const cmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'pw-e2e-compare-'));
+    const oldPath = path.join(cmpDir, 'old.md');
+    const newPath = path.join(cmpDir, 'new.md');
+    fs.writeFileSync(
+      oldPath,
+      '# Report\n\nOld paragraph text.\n\n| Item | Qty |\n| --- | --- |\n| Cement | 10 |\n'
+    );
+    fs.writeFileSync(
+      newPath,
+      '# Report\n\nNew paragraph text.\n\n| Item | Qty |\n| --- | --- |\n| Cement | 12 |\n'
+    );
+    const report = await evaluate(`(async () => {
+      try {
+        const r = await window.electronAPI.invoke('compare-documents', {
+          pathA: ${JSON.stringify(oldPath)},
+          pathB: ${JSON.stringify(newPath)},
+          includeReport: true,
+        });
+        return {
+          ok: Boolean(
+            r &&
+              r.success === true &&
+              r.summary &&
+              r.summary.tables &&
+              r.summary.tables.cellsChanged === 1 &&
+              Array.isArray(r.paragraphs) &&
+              r.paragraphs.some((entry) => entry.type === 'changed') &&
+              typeof r.reportMarkdown === 'string' &&
+              r.reportMarkdown.includes('# Document Review Report') &&
+              r.reportMarkdown.includes('Table changes')
+          ),
+          error: r && r.error ? r.error : null,
+        };
+      } catch (error) {
+        return { ok: false, error: error && error.message ? error.message : String(error) };
+      }
+    })()`);
+    compareE2eOk = Boolean(report && report.ok);
+    compareE2eDetail = report ? JSON.stringify(report) : '';
+    fs.rmSync(cmpDir, { recursive: true, force: true });
+  } catch (error) {
+    compareE2eOk = false;
+    compareE2eDetail = error.message;
+  }
+  record('v5 structured document review IPC returns paragraph, table and report', compareE2eOk, compareE2eDetail);
+
+  // 7b-4. v5 backup status + web capture guard IPC.
+  const backupCaptureReport = await evaluate(`(async () => {
+    try {
+      const status = await window.electronAPI.invoke('backup:status');
+      const rejectedCapture = await window.electronAPI.invoke('web-capture:url', {
+        url: 'file:///etc/passwd',
+      });
+      return {
+        ok: Boolean(
+          status &&
+            status.success === true &&
+            typeof status.dataDir === 'string' &&
+            status.counts &&
+            typeof status.counts.settings === 'number' &&
+            typeof status.portable === 'boolean' &&
+            rejectedCapture &&
+            rejectedCapture.success === false
+        ),
+        error: status && status.error ? status.error : null,
+      };
+    } catch (error) {
+      return { ok: false, error: error && error.message ? error.message : String(error) };
+    }
+  })()`);
+  record(
+    'v5 backup status IPC reports data directory and web capture rejects non-http URLs',
+    Boolean(backupCaptureReport && backupCaptureReport.ok),
+    backupCaptureReport ? JSON.stringify(backupCaptureReport) : ''
+  );
+
+  // 7b-5. v5 redaction verification IPC reports a visual cover as not verified.
+  let verifyE2eOk = false;
+  let verifyE2eDetail = '';
+  try {
+    const verifyDir = fs.mkdtempSync(path.join(os.tmpdir(), 'pw-e2e-verify-'));
+    const inputPath = path.join(verifyDir, 'secret.pdf');
+    const outputPath = path.join(verifyDir, 'covered.pdf');
+    const { PDFDocument, StandardFonts, rgb } = require('@cantoo/pdf-lib');
+    const pdfDoc = await PDFDocument.create();
+    const font = await pdfDoc.embedFont(StandardFonts.Helvetica);
+    const pdfPage = pdfDoc.addPage([600, 800]);
+    pdfPage.drawText('SECRET ALPHA CODE', { x: 40, y: 680, size: 18, font, color: rgb(0, 0, 0) });
+    pdfPage.drawText('Visible footer text', { x: 40, y: 60, size: 12, font, color: rgb(0, 0, 0) });
+    fs.writeFileSync(inputPath, await pdfDoc.save());
+    const verificationReport = await evaluate(`(async () => {
+      try {
+        const r = await window.electronAPI.invoke('pdf:annotations', {
+          action: 'redact',
+          inputPath: ${JSON.stringify(inputPath)},
+          outputPath: ${JSON.stringify(outputPath)},
+          page: 1,
+          x: 30,
+          y: 670,
+          width: 200,
+          height: 40,
+          trueRemoval: false,
+        });
+        return {
+          ok: Boolean(
+            r &&
+              r.success === true &&
+              r.verified === false &&
+              r.verification &&
+              r.verification.verified === false &&
+              r.verification.method === 'cover-only' &&
+              Array.isArray(r.verification.checks) &&
+              r.verification.checks.some(
+                (check) => check.id === 'page-rasterized' && check.status === 'fail'
+              )
+          ),
+          error: r && r.error ? r.error : null,
+          method: r && r.verification ? r.verification.method : null,
+        };
+      } catch (error) {
+        return { ok: false, error: error && error.message ? error.message : String(error) };
+      }
+    })()`);
+    verifyE2eOk = Boolean(verificationReport && verificationReport.ok);
+    verifyE2eDetail = verificationReport ? JSON.stringify(verificationReport) : '';
+    fs.rmSync(verifyDir, { recursive: true, force: true });
+  } catch (error) {
+    verifyE2eOk = false;
+    verifyE2eDetail = error.message;
+  }
+  record('v5 redaction verification IPC reports cover-only as not verified', verifyE2eOk, verifyE2eDetail);
+
   // 7c. AI streaming IPC validates requests through the bridge.
   const streamValidation = await evaluate(`(async () => {
     try {

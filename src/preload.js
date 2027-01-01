@@ -112,6 +112,15 @@ const ALLOWED_SEND_CHANNELS = [
   // PDF operations
   'process-pdf-operation',
   'pdf:annotations',
+  // v5 — structured document review comparison
+  'compare-documents',
+  // v5 — web capture to Markdown + bookmark import
+  'web-capture:url',
+  'web-capture:import-bookmarks',
+  // v5 — backup / restore and portable data directory
+  'backup:status',
+  'backup:export',
+  'backup:restore',
   'get-pdf-page-count',
   'get-pdf-form-fields',
   'get-pdf-capabilities',
@@ -375,6 +384,7 @@ const ALLOWED_RECEIVE_CHANNELS = [
   'show-table-generator',
   'show-pdf-editor-dialog',
   'show-document-compare',
+  'show-web-capture',
   'show-ai-slop-checker',
   'show-prompt-library-dialog',
   'show-lint-dialog',

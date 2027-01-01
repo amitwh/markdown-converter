@@ -741,6 +741,111 @@ describe('PDF Annotations dialog', () => {
     expect(deps.notify).not.toHaveBeenCalled();
   });
 
+  test('renders the redaction verification report with checks and saves it', async () => {
+    const invoke = jest.fn().mockImplementation((channel) => {
+      if (channel === 'pdf:annotations') {
+        return Promise.resolve({
+          success: true,
+          trueRemoval: true,
+          verified: true,
+          message: 'Rasterized page 2',
+          verification: {
+            verified: true,
+            method: 'rasterized',
+            page: 2,
+            summary: 'TRUE REDACTION VERIFIED — page 2 was rasterized.',
+            checks: [
+              { id: 'area-text-removable', label: 'No selectable text', status: 'pass', detail: 'Clean.' },
+              { id: 'page-rasterized', label: 'Page rasterized', status: 'pass', detail: 'Image page.' },
+            ],
+            removedTokenCount: 3,
+            leakedTokenCount: 0,
+            generatedAt: '01/01/2027 16:51 (IST)',
+          },
+        });
+      }
+      if (channel === 'save-text-file') return Promise.resolve({ canceled: false, path: '/tmp/r.json' });
+      return Promise.resolve({});
+    });
+    const deps = baseDeps({ invoke });
+    const promise = showPdfAnnotationsDialog(deps);
+    setAction('redact');
+    q('input-path').value = '/docs/in.pdf';
+    q('output-path').value = '/docs/out.pdf';
+    q('page').value = '2';
+    await submit(deps);
+
+    const card = dialogEl().querySelector('.pdf-annotations-verification');
+    expect(card).not.toBeNull();
+    expect(card.classList.contains('is-verified')).toBe(true);
+    expect(card.querySelector('.pdf-annotations-verification-title').textContent).toBe(
+      'True redaction verified'
+    );
+    expect(card.querySelector('.pdf-annotations-verification-summary').textContent).toContain(
+      'TRUE REDACTION VERIFIED'
+    );
+    expect(card.querySelectorAll('.pdf-annotations-verification-check')).toHaveLength(2);
+    expect(card.querySelector('.pdf-annotations-verification-meta').textContent).toContain(
+      'Method: rasterized'
+    );
+    expect(card.querySelector('.pdf-annotations-verification-meta').textContent).toContain(
+      'Extractable in output: 0'
+    );
+
+    card.querySelector('.pdf-annotations-verification-save').click();
+    await flush();
+    const saveCall = invoke.mock.calls.find(([channel]) => channel === 'save-text-file');
+    expect(saveCall).toBeTruthy();
+    expect(saveCall[1].defaultName).toBe('redaction-verification-page-2.json');
+    expect(JSON.parse(saveCall[1].content)).toMatchObject({
+      verified: true,
+      method: 'rasterized',
+    });
+    expect(deps.notify).toHaveBeenCalledWith('Redaction verification report saved.', 'success');
+
+    closePdfAnnotationsDialog();
+    await expect(promise).resolves.toBe(true);
+  });
+
+  test('warns clearly when redaction verification fails', async () => {
+    const invoke = jest.fn().mockResolvedValue({
+      success: true,
+      trueRemoval: false,
+      verified: false,
+      message: 'Covered the selected area',
+      verification: {
+        verified: false,
+        method: 'cover-only',
+        page: 1,
+        summary: 'VISUAL COVER ONLY — NOT A SECURE REDACTION.',
+        checks: [
+          { id: 'page-rasterized', label: 'Page rasterized', status: 'fail', detail: 'Text layer remains.' },
+        ],
+        removedTokenCount: 5,
+        leakedTokenCount: 5,
+      },
+    });
+    const deps = baseDeps({ invoke });
+    const promise = showPdfAnnotationsDialog(deps);
+    setAction('redact');
+    q('input-path').value = '/docs/in.pdf';
+    q('overwrite').checked = true;
+    await submit(deps);
+
+    const card = dialogEl().querySelector('.pdf-annotations-verification');
+    expect(card.classList.contains('is-unverified')).toBe(true);
+    expect(card.querySelector('.pdf-annotations-verification-title').textContent).toBe(
+      'Not verified — not a secure redaction'
+    );
+    expect(card.querySelector('[class*="is-fail"]')).not.toBeNull();
+    expect(card.querySelector('.pdf-annotations-verification-meta').textContent).toContain(
+      'Extractable in output: 5'
+    );
+
+    closePdfAnnotationsDialog();
+    await expect(promise).resolves.toBe(true);
+  });
+
   test('has no forbidden implementation markers', () => {
     const source = fs.readFileSync(
       path.join(__dirname, '../src/renderer/pdf-annotations-dialog.js'),

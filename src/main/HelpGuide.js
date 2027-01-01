@@ -184,7 +184,7 @@ const GUIDE_SECTIONS = [
           },
           {
             label: 'API keys',
-            text: 'Keys are stored locally in settings.json for the app profile. Prefer local models when working with sensitive documents, and protect your OS account.',
+            text: 'API keys are encrypted at rest with the OS credential store via Electron safeStorage and legacy plaintext keys are migrated automatically; Preferences → Privacy & Export shows the actual storage backend and enables Local-only mode. Prefer local models for sensitive documents and protect your OS account.',
           },
         ],
       },
@@ -304,7 +304,7 @@ const GUIDE_SECTIONS = [
       },
       {
         label: 'Document Compare & tools',
-        text: 'Document Compare shows a line diff of two documents. Image, Audio and Video Tools handle media conversion, cropping and covering; the Table Generator window builds standalone tables.',
+        text: 'Document Compare offers a line diff and a structured Document Review mode for Markdown, text, DOCX, ODT, PPTX, XLSX and PDF (extracted text): paragraph-level changes, heading changes, table row and cell differences, moved blocks and moved sections, metadata/page-count comparisons, per-change Accept/Reject decisions, a Markdown review report export and a merged reviewed copy. Capture Web Page to Markdown… fetches an http/https page into clean Markdown with front matter (or imports a Netscape bookmark export). Image, Audio and Video Tools handle media conversion, cropping and covering; the Table Generator window builds standalone tables.',
       },
     ],
   },
@@ -319,7 +319,7 @@ const GUIDE_SECTIONS = [
     items: [
       {
         label: 'PDF viewer',
-        text: 'Open PDFs in a tab (Ctrl+Shift+O): selectable text layer, in-document search, page navigation, zoom in/out, fit width/page, page rotation and thumbnails.',
+        text: 'Open PDFs in a tab (Ctrl+Shift+O): selectable text layer, in-document search, page navigation, zoom in/out, fit width/page, page rotation and thumbnails. Password-protected PDFs prompt for the password (with a clear retry on an incorrect password) in both the viewer and PDF Editor thumbnails.',
       },
       {
         label: 'PDF Editor toolkit',
@@ -327,7 +327,7 @@ const GUIDE_SECTIONS = [
       },
       {
         label: 'Annotations, signatures & redaction',
-        text: 'Tools → PDF Annotations, Signature & Redaction… adds sticky notes, highlights, underlines, visible signature images and opaque cover redaction (with true rasterized removal when poppler and sharp are available).',
+        text: 'Tools → PDF Annotations, Signature & Redaction… adds sticky notes, highlights, underlines, visible signature images and opaque cover redaction. After redacting, a verification report inspects the output: true rasterized redaction is marked verified only when the page was rasterized and no text from the area remains extractable; a page that still has a selectable text layer is reported as VISUAL COVER ONLY — NOT A SECURE REDACTION. The report lists checks, hashes the area tokens instead of re-exposing them, and can be saved as JSON.',
       },
       {
         label: 'Office preview without LibreOffice',
@@ -447,6 +447,10 @@ const GUIDE_SECTIONS = [
       {
         label: 'Data locality',
         text: 'Documents, settings, chats, snippets, templates, history and diagnostics stay in the local app data folder. Network access happens only for configured AI providers, update checks and opt-in remote PlantUML/publish actions.',
+      },
+      {
+        label: 'Backup, restore & portable data',
+        text: 'Preferences → Backup & portable data exports a ZIP archive of settings (including AI prompt library, export presets and shortcuts), snippets, custom templates, notes and logos, or restores one. Restore validates the manifest schema and paths, creates a pre-restore rollback backup, and asks for a restart to apply settings; encrypted API keys only restore for the same OS user and machine. Portable runs can redirect data with --data-dir=<path> or PAGEWEAVER_DATA_DIR, and electron-builder portable builds use PageWeaverData next to the executable automatically.',
       },
       {
         label: 'REPL note',

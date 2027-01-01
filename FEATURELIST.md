@@ -163,7 +163,8 @@ Every Export-menu entry resolves to a real writer.
 - **Import with MarkItDown** — turns PDF, DOCX, PPTX, XLSX, Outlook `.msg`, EPUB, HTML, images, ZIP, CSV, JSON and XML into Markdown. Bundled in release builds when its PyInstaller bundle is present; otherwise falls back to system `markitdown`. `markitdown[all]` adds audio transcription and OCR.
 - **Batch Jobs** — Tools → Batch Jobs…: persistent background queue stored in `<userData>/batch-jobs.json`. Converts whole folders with recipe/format, include-subfolders, concurrency 1–4, per-file progress/status, cancel, retry failed, remove/clear and completion summary. Jobs survive restarts.
 - **Legacy batch converters** — Batch PDF, Image, Audio and Video Conversion menu entries plus **Convert Markdown Folder…**.
-- **Document Compare** — line diff of two documents.
+- **Document Compare** — Tools → Document Compare… offers a line diff of two Markdown/text files plus a **Structured Document Review** mode for Markdown, text, DOCX, ODT, PPTX, XLSX and PDF: paragraph/block changes, heading changes, table row and table-cell differences, moved blocks, moved top-level sections, metadata/page-count/word comparisons, per-change **Accept/Reject** decisions, exportable Markdown review report, and a merged reviewed copy built from the decisions.
+- **Web capture to Markdown** — Tools → Capture Web Page to Markdown… fetches an http/https page (15 s timeout, 5 MB cap), extracts the readable article, converts HTML to Markdown (headings, lists, links, images, code fences, tables, blockquotes) and adds YAML front matter (title, source, site, captured timestamp in IST, excerpt), with preview and insert-into-new-tab. **Import Browser Bookmarks…** reads a Netscape bookmark export into grouped Markdown lists (http/https only, deduplicated).
 - **Publish** — File → Publish…: self-contained HTML bundle (local images inlined, CSS embedded, no CDN) or Markdown/HTML to a GitHub Gist with an ephemeral token or `GITHUB_TOKEN`.
 
 ### Export path handling
@@ -190,7 +191,7 @@ Save and export dialogs run through `PathGuards.ensureFileExtension`: a bare fil
   - Encrypt/decrypt with real passwords; set permissions.
   - Fill forms.
   - OCR PDF to Markdown; PDF to Markdown conversion.
-- **PDF Annotations, Signature & Redaction** — Tools → PDF Annotations…: sticky notes, highlights, underlines, visible signature images and opaque cover redaction; true rasterised removal when poppler + sharp are available.
+- **PDF Annotations, Signature & Redaction** — Tools → PDF Annotations…: sticky notes, highlights, underlines, visible signature images and opaque cover redaction; true rasterised removal when poppler + sharp are available. Every redaction returns a **verification report**: page-rasterized, area-text-removable, removed-token-absent (hashed tokens), page-geometry and rotation checks; a page still carrying a selectable text layer is labelled **VISUAL COVER ONLY — NOT A SECURE REDACTION** and never marked verified; the report can be saved as JSON from the dialog.
 - **Visible-mark tools** — PDF → Remove Watermark Annotations, PDF → Cover Area, Image Tools → Crop and Cover Area alter content. Burned-in/pixel watermarks cannot be guaranteed removed by annotation removal; those need content editing.
 - **PDF export** — markdown/HTML to PDF via Electron hidden window with page footer and print-to-PDF; DOCX→PDF falls back to built-in Office renderer plus Chromium `printToPDF` when LibreOffice is unavailable.
 
@@ -284,9 +285,10 @@ Save and export dialogs run through `PathGuards.ensureFileExtension`: a bare fil
 - **Editing** — Vim keybindings, snippet Tab expansion, writing goal.
 - **Privacy & export** — Clean AI Metadata on Export, Local-only mode (block remote AI/remote PlantUML), Allow remote PlantUML, API-key storage status note.
 - **Local RAG index** — embedding backend (`local-hash` or `local-gguf` neural), excluded glob patterns.
+- **Backup & portable data** — shows the active data directory (portable/source when redirected), present data counts and encrypted-key presence; **Export Backup…** writes a versioned ZIP (settings incl. prompt library/export presets/shortcuts, snippets, custom templates, notes, logos; optional exclusion of encrypted API keys) and **Restore Backup…** validates manifest schema/paths/JSON, creates a pre-restore rollback backup in `<userData>/backups`, restores atomically and asks for a restart.
 - **Tools & diagnostics hub** — launchers for AI Assistant Settings, Local GGUF Models, AI Prompt Library, Template Manager, Plugin Manager, Diagnostics & Error Reports and Keyboard Shortcuts (moved out of the clutter of the Tools menu).
 - **Shortcuts** — remappable keyboard shortcuts with conflict warnings, clear and reset.
-- **Preferences hub** — Privacy/Export and Local RAG settings above plus a Tools & diagnostics button grid; Tools menu now keeps document actions, generators, capture and media tools.
+- **Preferences hub** — Privacy/Export, Local RAG, Backup & portable data and a Tools & diagnostics button grid; Tools menu keeps document actions (including Capture Web Page to Markdown… and Document Compare), generators and media tools. Portable mode resolves `--data-dir=<path>` / `--user-data-dir`, `PAGEWEAVER_DATA_DIR`, or electron-builder's `PORTABLE_EXECUTABLE_DIR` (`PageWeaverData`) before any userData path is created.
 - **AI Assistant settings** — open the AI Settings modal (provider, model, base URL, API key, temperature, Test connection, Load models, Select model… for `.gguf`, Local GGUF & local servers…).
 
 ---
@@ -340,7 +342,7 @@ Selected theme persists in `<userData>/settings.json` (`theme`, default `atomone
 ## 12. Security and privacy model
 
 - **Sandboxed windows** — main, auxiliary, PDF/CLI and Quick Note windows run with `contextIsolation`, sandbox and `nodeIntegration: false`. The main page loads the esbuild renderer bundle and a strict CSP: `default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'; worker-src 'self' blob:; media-src 'self' blob: data:; object-src 'none'; base-uri 'self'; form-action 'none'`. PDF.js worker is local (`src/pdf.worker.mjs`).
-- **Preload bridge** — `window.electronAPI` through `contextBridge`; whitelisted send/receive channels plus validated file helpers and generic send/invoke gated by whitelists; no raw `ipcRenderer` or Node globals in pages. Current whitelists: 154 send / 75 receive channels.
+- **Preload bridge** — `window.electronAPI` through `contextBridge`; whitelisted send/receive channels plus validated file helpers and generic send/invoke gated by whitelists; no raw `ipcRenderer` or Node globals in pages. Current whitelists: 160 send / 76 receive channels.
 - **Path guards** — `PathGuards` canonicalises real paths (symlinks), blocks system/credential directories on path boundaries, uses safe joins inside user-data folders, enforces size limits, and only opens allowed `http(s)`/`mailto` URLs externally via `PathGuards.isAllowedExternalUrl`.
 - **Navigation hardening** — every created window wires `will-navigate` and `setWindowOpenHandler`: external http/https/mailto open in the system browser; new Electron windows denied; local navigation restricted to the window's own file (same-document `#fragment` allowed for the Help Guide TOC). Local navigation supports the offline Help Guide anchors.
 - **Rendering** — DOMPurify sanitises preview HTML. Remote PlantUML rendering is opt-in (default off, main-proxied via `plantuml:render-remote`) so diagram source reaches `plantuml.com` only when enabled.
@@ -351,6 +353,7 @@ Selected theme persists in `<userData>/settings.json` (`theme`, default `atomone
 - **API-key protection (v5)** — `SecureKeys` encrypts `plugins.ai-assistant.apiKey` and every `profiles.*.apiKey` with Electron `safeStorage` (`pwenc:v1:` envelopes), decrypts only in main memory, and migrates legacy plaintext keys on startup. Credential-store status is exposed via `security:storage-status` and shown in Preferences/AI Settings; Linux `basic_text` fallback is reported honestly rather than claimed as strong encryption.
 - **REPL caveat** — the command-palette/bottom-panel code REPL intentionally executes Node/Python/Bash code through the bridge with a 10-second timeout; use only with trusted input.
 - **Network access & local-only mode** — **Preferences → Privacy & Export → Local-only mode** blocks remote AI providers and remote PlantUML (`local_only` error from complete/stream/list-models/test-connection/doc-qa:answer; remote PlantUML denied). Local GGUF and localhost/127.0.0.1/::1 providers stay allowed. Remote document context requires explicit consent. Network access otherwise occurs only for configured providers, update checks and opt-in publish actions.
+- **Backup & restore safety** — backup archives contain only an allowlisted set of user-data paths (settings, snippets, custom templates, notes, logos); restore rejects archives with unsafe/traversal paths, unknown locations, wrong app id, newer schema versions, invalid JSON or oversized entries, and writes files atomically. A pre-restore rollback backup is created before overwriting existing data. Encrypted API keys restore only for the same OS user and machine. Portable data directories can be selected with `--data-dir=<path>`, `PAGEWEAVER_DATA_DIR`, or `PORTABLE_EXECUTABLE_DIR` (electron-builder portable).
 
 ---
 
@@ -380,6 +383,8 @@ Selected theme persists in `<userData>/settings.json` (`theme`, default `atomone
 | Flowchart session | `<userData>/flowchart-session.json` |
 | Help guide HTML | `<userData>/help-guide.html` |
 | Persistent RAG index | `<userData>/rag-index.json` (incremental folder cache with embedding backend/vector metadata; delete or use Clear index to rebuild) |
+| Backup archives | User-chosen `.zip` (manifest schema v1; `data/settings.json`, `snippets.json`, `custom-templates.json`, `notes/**`, `logos/**`) |
+| Pre-restore rollback backups | `<userData>/backups/pre-restore-<timestamp>.zip` |
 | Session tabs | `localStorage` `editor-session` (2 MB budget) |
 | Sidebar width | `localStorage` `mc-sidebar-panel-width` |
 | Inserted image assets | `<document-dir>/assets/` |
@@ -403,9 +408,9 @@ Selected theme persists in `<userData>/settings.json` (`theme`, default `atomone
 
 ## 16. Quality baseline (v5.0.0)
 
-- **Jest** — 197 suites, 4,110 tests total: 4,108 passed, 2 skipped; 0 failures.
+- **Jest** — 203 suites, 4,214 tests total: 4,212 passed, 2 skipped; 0 failures.
 - **ESLint** — clean across `src` and `tests`; CI runs `npm audit --omit=dev --audit-level=high`.
-- **Electron E2E smoke** — 39/39 checks under Xvfb: axe-core 4.14.1 with 0 critical/serious violations, accessibility tree, keyboard/focus trap, English↔Hindi DOM switch, PDF viewer/search, Office preview, Local GGUF dialog, batch jobs real conversions, v5 persistent hybrid RAG IPC retrieval, security storage status + local-only remote block, AI chat streaming IPC validation, AI settings Local GGUF provider + context field, chat panel axe, all dialogs axe, sidebar resizer/panels/status bar/toolbar/tab accents.
+- **Electron E2E smoke** — 42/42 checks under Xvfb: axe-core 4.14.1 with 0 critical/serious violations, accessibility tree, keyboard/focus trap, English↔Hindi DOM switch, PDF viewer/search, Office preview, Local GGUF dialog, batch jobs real conversions, v5 persistent hybrid RAG IPC retrieval, security storage status + local-only remote block, structured document review IPC (paragraph/table/report), backup status + web-capture URL guard IPC, redaction verification IPC (cover-only reported not verified), AI chat streaming IPC validation, AI settings Local GGUF provider + context field, chat panel axe, all dialogs axe, sidebar resizer/panels/status bar/toolbar/tab accents.
 - **Local release artifacts** — latest built release remains `dist/pageweaver_4.19.12_amd64.deb` (248 MB) and `dist/PageWeaver-4.19.12.AppImage` (318 MB); v5.0.0 artifacts require `npm run build:deb:local` after implementation.
 
 ---

@@ -463,8 +463,21 @@ async function pdfExtractText(data) {
     for (let pageNum = 1; pageNum <= pdf.numPages; pageNum++) {
       const page = await pdf.getPage(pageNum);
       const content = await page.getTextContent();
-      const pageText = content.items.map((item) => item.str).join(' ');
-      text += pageText + '\n';
+      let pageText;
+      if (data.preserveLines === true) {
+        // Preserve visual line breaks (pdf.js marks line ends with hasEOL)
+        // so review comparisons can split paragraphs on line boundaries.
+        let assembled = '';
+        for (const item of content.items) {
+          assembled += item.str || '';
+          assembled += item.hasEOL ? '\n' : ' ';
+        }
+        pageText = assembled.replace(/[ \t]+\n/g, '\n').trim();
+        text += pageText + '\n\n';
+      } else {
+        pageText = content.items.map((item) => item.str).join(' ');
+        text += pageText + '\n';
+      }
     }
 
     const trimmedText = text.trim();

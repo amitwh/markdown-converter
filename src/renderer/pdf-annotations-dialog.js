@@ -668,6 +668,119 @@ function renderResults(action, result) {
     warning.textContent = TRUE_REDACTION_FALLBACK_WARNING;
     els.results.appendChild(warning);
   }
+
+  if (
+    action === 'redact' &&
+    result.verification &&
+    typeof result.verification === 'object' &&
+    !Array.isArray(result.verification)
+  ) {
+    els.results.appendChild(buildVerificationCard(result.verification));
+  }
+}
+
+function buildVerificationCard(verification) {
+  const verified = verification.verified === true;
+  const card = document.createElement('div');
+  card.className = `pdf-annotations-verification ${verified ? 'is-verified' : 'is-unverified'}`;
+  card.setAttribute('role', 'status');
+
+  const title = document.createElement('p');
+  title.className = 'pdf-annotations-verification-title';
+  title.textContent = verified
+    ? 'True redaction verified'
+    : 'Not verified — not a secure redaction';
+  card.appendChild(title);
+
+  const summary = document.createElement('p');
+  summary.className = 'pdf-annotations-verification-summary';
+  summary.textContent =
+    typeof verification.summary === 'string' && verification.summary.trim()
+      ? verification.summary.trim()
+      : verified
+        ? 'No selectable text remains in the redacted area.'
+        : 'The redacted content could not be verified as removed.';
+  card.appendChild(summary);
+
+  const meta = document.createElement('p');
+  meta.className = 'pdf-annotations-verification-meta';
+  const method =
+    typeof verification.method === 'string' && verification.method
+      ? verification.method
+      : 'unknown';
+  const removed = Number.isFinite(verification.removedTokenCount)
+    ? verification.removedTokenCount
+    : 0;
+  const leaked = Number.isFinite(verification.leakedTokenCount) ? verification.leakedTokenCount : 0;
+  meta.textContent = `Method: ${method} · Area tokens checked: ${removed} · Extractable in output: ${leaked}`;
+  card.appendChild(meta);
+
+  const checks = Array.isArray(verification.checks) ? verification.checks : [];
+  if (checks.length) {
+    const list = document.createElement('ul');
+    list.className = 'pdf-annotations-verification-checks';
+    for (const check of checks) {
+      const item = document.createElement('li');
+      const status =
+        check && (check.status === 'pass' || check.status === 'fail' || check.status === 'warn')
+          ? check.status
+          : 'warn';
+      item.className = `pdf-annotations-verification-check is-${status}`;
+      const label =
+        check && typeof check.label === 'string' && check.label.trim()
+          ? check.label.trim()
+          : check && check.id
+            ? String(check.id)
+            : 'Check';
+      const detail = check && typeof check.detail === 'string' ? check.detail.trim() : '';
+      item.textContent = `${label}${detail ? ` — ${detail}` : ''}`;
+      list.appendChild(item);
+    }
+    card.appendChild(list);
+  }
+
+  if (typeof verification.generatedAt === 'string' && verification.generatedAt.trim()) {
+    const stamp = document.createElement('p');
+    stamp.className = 'pdf-annotations-verification-stamp';
+    stamp.textContent = `Report generated: ${verification.generatedAt.trim()}`;
+    card.appendChild(stamp);
+  }
+
+  const save = document.createElement('button');
+  save.type = 'button';
+  save.className = 'btn btn-secondary pdf-annotations-verification-save';
+  save.textContent = 'Save verification report…';
+  save.disabled = !currentDeps || typeof currentDeps.invoke !== 'function';
+  save.addEventListener('click', async () => {
+    if (!currentDeps || typeof currentDeps.invoke !== 'function') return;
+    const pageNumber = Number.isFinite(verification.page) ? verification.page : 1;
+    save.disabled = true;
+    try {
+      const response = await currentDeps.invoke('save-text-file', {
+        content: JSON.stringify(verification, null, 2),
+        defaultName: `redaction-verification-page-${pageNumber}.json`,
+        title: 'Save Redaction Verification Report',
+        filters: [
+          { name: 'JSON Report', extensions: ['json'] },
+          { name: 'Text', extensions: ['txt'] },
+        ],
+      });
+      if (response && response.canceled === true) {
+        safeNotify('Verification report was not saved.', 'info');
+      } else {
+        safeNotify('Redaction verification report saved.', 'success');
+      }
+    } catch (err) {
+      const message = sanitizeError(errorMessage(err), 'Could not save verification report.');
+      setStatus(message, 'error');
+      safeNotify(message, 'error');
+    } finally {
+      save.disabled = false;
+    }
+  });
+  card.appendChild(save);
+
+  return card;
 }
 
 function handleResult(session, action, result) {
