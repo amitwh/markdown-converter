@@ -7,7 +7,7 @@
 Electron desktop app for Markdown editing, PDF viewing/editing, and universal file conversion (Pandoc, FFmpeg, MarkItDown). Cross-platform (Win/macOS/Linux). Features: multi-tab CodeMirror 6 editor with live preview, 37 themes, PDF viewer/editor (merge/split/compress/rotate/delete/reorder/watermark/password/permissions), export to 20+ formats, batch conversion, Mermaid + visual flowchart generator, Git integration, quick switcher, inline AI assist, comments/wiki-links, version history, crash recovery, and a manifest-based plugin system.
 
 - **Version:** 4.19.2 · **License:** MIT · **App ID:** `com.concreteinfo.markdownconverter`
-- **Stack:** Electron 45, Node 24 LTS, vanilla CommonJS JavaScript, **no renderer framework/bundler except the esbuild bundles (maxGraph flowchart + Lucide icons)**, CodeMirror 6, Jest 30 (jsdom). Key libraries: maxGraph 0.25 (flowchart), Lucide 1.77 (bundled icons), marked 18, Mermaid 12, pdfjs-dist 6, KaTeX 0.19, simple-git 4, ESLint 10.
+- **Stack:** Electron 45, Node 24 LTS, vanilla CommonJS JavaScript, **no renderer framework/bundler except the esbuild bundles (maxGraph flowchart + Lucide icons)**, CodeMirror 6, Jest 30 (jsdom). Key libraries: maxGraph 0.25, Lucide 1.98 (bundled icons), marked 18, Mermaid 13, pdfjs-dist 6, KaTeX 0.19, simple-git 4, ESLint 10, node-llama-cpp 3.22 (built-in local GGUF AI), mammoth 1.13 (DOCX preview).
 
 ## Branch Roles
 
@@ -28,7 +28,7 @@ The earlier React + Tauri + PWA design was **not** executed as written: the v5 r
 | `src/preload.js` — IPC bridge | 639 |
 | `src/index.html` — single-page UI | 2,499 |
 | `src/**` total (JS/HTML/CSS, excl. generated bundles) | ~54,600 |
-| Tests | 102 suites · 1,260 cases |
+| Tests | 177 suites · 3,700 cases |
 
 ## Architecture
 
@@ -40,7 +40,8 @@ The earlier React + Tauri + PWA design was **not** executed as written: the v5 r
 - Documents/export: `PandocArgs`, `ExportThemes`, `ExportPresets`, `ExportCss`, `OdtStyling`, `DocxFontEmbedder`, `EpubFontEmbedder`, `MonospaceFontConfig`, `DataExport` (valid YAML/TOML documents — Pandoc has no writer for either), `AboutDialog` (pure HTML builder for the standalone About window, which cannot inherit the app stylesheet).
 - ASCII: `AsciiArt` (orchestrator: hand-coded fonts, `template:<id>`, `figlet:<font>` with width/layout/spacing/justify options), `AsciiArt.fonts`, `AsciiArt.templates`, `AsciiArt.figlet-adapter`, plus `renderer/ascii-controller.js` driving the standalone studio window.
 - Content/knowledge: `WorkspaceSearch`, `SemanticEngine`, `DocQA`, `UrlTitle`, `VersionHistory`, `DailyNotes`, `DailyNotesTemplates`, `AutosaveBuffer`, `collectFilesByExtension`.
-- AI/system: `AiProviders`, `auto-updater`, `GitOperations`, `ThemeRegistry` + `ThemeRegistry.bootstrap` + `themeMenuBuilder`, `settings/monospaceSettings`, `AsciiArt*`.
+- AI/system: `AiProviders`, `LocalLlama` (node-llama-cpp GGUF engine + GPU detection), `LocalEmbeddings`, `Diagnostics` (opt-in redacted capture), `auto-updater`, `GitOperations` (hunks/conflicts/graph), `ThemeRegistry` + `ThemeRegistry.bootstrap` + `themeMenuBuilder`, `settings/monospaceSettings`, `AsciiArt*`, `AsciiFontManager`.
+- Office/knowledge: `OfficePreview` (DOCX/PPTX/XLSX/ODF structured preview + mammoth DOCX→HTML), `OdpExporter` (native ODP 1.3, no LibreOffice), `TemplateStore`, `PdfAnnotations` (notes/highlights/signature images/redaction), `PublishBundle` (HTML bundle + GitHub Gist), `BatchJobManager` (persistent job queue module; UI wiring pending), `PdfTextTools`.
 
 ### Preload (`src/preload.js`)
 
@@ -189,7 +190,7 @@ only when GitHub Releases are intentionally re-enabled.
 - **Electron 42+ no longer downloads its binary in `postinstall`** — it downloads on first `npx electron`/`npm start`. CI builds still work; offline dev must run Electron once before packaging.
 - **npm 12 blocks install scripts by default.** `package.json` has `allowScripts: { "ffmpeg-static": true }` so the FFmpeg binary can download; other blocked scripts (`electron`, `electron-winstaller`, `@parcel/watcher`, `unrs-resolver`) are not required locally.
 - **Dependency cleanup (4.14):** removed unused `electron-store`, `docx`, `pdfkit`, `html2pdf.js`, `core-util-is`, `tslib`, `codemirror`, `@codemirror/lint`, and `@testing-library/dom`.
-- **Mermaid 12 defaults to ELK layout**; `renderer.js` pins `layout: 'dagre'` to preserve existing document appearance. Mermaid 12 requires ES2024 (Electron 45’s Chromium 156 is fine).
+- **Mermaid 13** is installed (modular rewrite). `renderer.js` pins `layout: 'dagre'` to preserve existing document appearance and must not pre-set `data-processed` before `mermaid.run()` (Mermaid skips nodes that already carry it). Mermaid 13 requires ES2024+ (Electron 45 / Chromium 156 is fine).
 - **Flowchart editor uses maxGraph** (added 4.14): `Graph` (not `BaseGraph`) for built-in plugins/shapes; bundled with esbuild because the standalone window is sandboxed. The old custom SVG canvas/store/bundle modules and their 8 test suites were removed.
 - **pdfjs-dist 6** is ESM-first; the main process uses `legacy/build/pdf.mjs`, and the renderer relies on Node 24's `require(ESM)` support.
 - `CLAUDE.md` is the tracked single source of truth (removed from `.gitignore`); `.remember/` holds local session memory and is gitignored.
@@ -217,6 +218,10 @@ Full detail is in git history; this is the shape of the product.
 | 4.6.0 | — | AI assistant, collaboration comments, knowledge-base/wiki-links, daily notes, version history, quick note. |
 | 4.2.0 | — | Writing Studio feature pack (zen mode, outline, analytics). |
 | 4.0.0 | — | Unified modal system (`ModalManager`). |
+
+## v5 Progress (01/01/2027)
+
+Phases 0–3 plus most of v5 M2–M7 are implemented (see `docs/plans/2026-12-31-v5-roadmap.md` status table and `docs/upgrades/2027-01-01-markdown-converter-upgrade.md`): Preferences + customizable shortcuts, local GGUF/GPU AI, local embeddings, PDF annotations/signature/redaction, Office preview + native ODP + DOCX→PDF fallback, publish bundles/Gist, template manager, diagnostics, Git conflicts/graph, flowchart templates, ASCII history/custom fonts, `packages/core`, plugin manifest validation, i18n seam, and the CDP-based `npm run test:e2e` smoke harness. Still open: main-window isolation/strict CSP, batch job manager UI/runner wiring, formal accessibility audit, full renderer i18n, and E2E in CI.
 
 ## Planned Work (not started)
 
