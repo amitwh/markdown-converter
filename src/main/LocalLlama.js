@@ -41,6 +41,8 @@ const MAX_TOKENS_MAX = 131072;
 const GPU_LAYERS_MIN = 0;
 const GPU_LAYERS_MAX = 999;
 const EMBED_TEXT_MAX_CHARS = 4000;
+const GENERATION_DRAIN_TIMEOUT_MS = 5000;
+const DEFAULT_DISPOSE_TIMEOUT_MS = 15000;
 
 /** Collapse whitespace/control characters and cap the message length. */
 function sanitizeError(error, fallback = 'Unexpected local model error.') {
@@ -339,6 +341,8 @@ function isAbortError(error, signal) {
  *   defaults to `() => import('node-llama-cpp')`. Never called at import time.
  * @param {string} [deps.appVersion] App version used as a fallback when the
  *   module does not expose its own version.
+ * @param {number} [deps.disposeTimeoutMs] Maximum time to wait for each
+ *   resource's `dispose()` during unload; defaults to 15000 ms.
  */
 function execFileCapture(execFileImpl, command, args, options) {
   return new Promise((resolve) => {
@@ -428,8 +432,13 @@ function createLocalLlamaManager({
   execFileImpl,
   env,
   detectNvidia,
+  disposeTimeoutMs,
 } = {}) {
   const fsys = fsImpl || require('fs');
+  const disposeTimeout =
+    typeof disposeTimeoutMs === 'number' && Number.isFinite(disposeTimeoutMs) && disposeTimeoutMs > 0
+      ? disposeTimeoutMs
+      : DEFAULT_DISPOSE_TIMEOUT_MS;
   const storeImpl = store || createMemoryStore();
   const appVersionText =
     typeof appVersion === 'string' && appVersion.trim() ? appVersion.trim() : '';
@@ -468,6 +477,8 @@ function createLocalLlamaManager({
   let modelRef = null;
   let contextRef = null;
   let embeddingContextRef = null;
+  const activeGenerations = new Set();
+  const activeGenerationPromises = new Map();
 
   function defaultLoadModule() {
     return import('node-llama-cpp');
@@ -494,14 +505,21 @@ function createLocalLlamaManager({
     return Boolean(contextRef && modelRef && llamaRef);
   }
 
-  async function safeDispose(resource) {
-    if (!resource) return;
+  async function safeDispose(resource, timeoutMs = disposeTimeout) {
+    if (!resource || typeof resource.dispose !== 'function') return;
+    let timer = null;
     try {
-      if (typeof resource.dispose === 'function') {
-        await resource.dispose();
-      }
+      await Promise.race([
+        Promise.resolve().then(() => resource.dispose()),
+        new Promise((resolve) => {
+          timer = setTimeout(resolve, timeoutMs);
+          if (timer && typeof timer.unref === 'function') timer.unref();
+        }),
+      ]);
     } catch {
       // Disposal is best-effort; the resource is released from our refs below.
+    } finally {
+      if (timer) clearTimeout(timer);
     }
   }
 
@@ -509,19 +527,19 @@ function createLocalLlamaManager({
   async function disposeActive() {
     const embedding = embeddingContextRef;
     embeddingContextRef = null;
-    await safeDispose(embedding);
+    await safeDispose(embedding, disposeTimeout);
 
     const context = contextRef;
     contextRef = null;
-    await safeDispose(context);
+    await safeDispose(context, disposeTimeout);
 
     const model = modelRef;
     modelRef = null;
-    await safeDispose(model);
+    await safeDispose(model, disposeTimeout);
 
     const llama = llamaRef;
     llamaRef = null;
-    await safeDispose(llama);
+    await safeDispose(llama, disposeTimeout);
   }
 
   /** Return a copy of the current normalized configuration. */
@@ -801,16 +819,44 @@ function createLocalLlamaManager({
   }
 
   /**
-   * Dispose the loaded context/model/llama and clear busy/error state.
+   * Abort any in-flight generation, wait (bounded) for it to settle, then
+   * dispose the loaded context/model/llama and clear busy/error state.
    *
    * @returns {Promise<ReturnType<typeof getStatus>>}
    */
   async function unloadModel() {
     loading = false;
     busy = false;
-    error = null;
-    gpuBackend = null;
+
+    // Abort any in-flight generations and wait for them to settle (bounded)
+    // before releasing the native resources they are still using.
+    for (const controller of activeGenerations) {
+      try {
+        controller.abort();
+      } catch {
+        // Aborting a controller is best-effort.
+      }
+    }
+    if (activeGenerationPromises.size > 0) {
+      const drainTimeoutMs = Math.min(disposeTimeout, GENERATION_DRAIN_TIMEOUT_MS);
+      let drainTimer = null;
+      try {
+        await Promise.race([
+          Promise.allSettled([...activeGenerationPromises.values()]),
+          new Promise((resolve) => {
+            drainTimer = setTimeout(resolve, drainTimeoutMs);
+            if (drainTimer && typeof drainTimer.unref === 'function') drainTimer.unref();
+          }),
+        ]);
+      } finally {
+        if (drainTimer) clearTimeout(drainTimer);
+      }
+    }
+
     await disposeActive();
+    error = null;
+    busy = false;
+    gpuBackend = null;
     return getStatus();
   }
 
@@ -845,6 +891,27 @@ function createLocalLlamaManager({
     const parsed = parseChatMessages(messages);
     busy = true;
     let session = null;
+
+    // Internal abort controller so unloadModel() can abort an in-flight
+    // generation; a caller-supplied signal is bridged onto it.
+    const internalController = new AbortController();
+    const internalSignal = internalController.signal;
+    const onCallerAbort = () => {
+      if (!internalSignal.aborted) internalController.abort();
+    };
+    if (signal) {
+      if (signal.aborted) {
+        onCallerAbort();
+      } else if (typeof signal.addEventListener === 'function') {
+        signal.addEventListener('abort', onCallerAbort, { once: true });
+      }
+    }
+    activeGenerations.add(internalController);
+    let settleGeneration;
+    const generationSettled = new Promise((resolve) => {
+      settleGeneration = resolve;
+    });
+    activeGenerationPromises.set(internalController, generationSettled);
 
     try {
       if (!isLoaded()) {
@@ -890,7 +957,7 @@ function createLocalLlamaManager({
       const promptOptions = {
         maxTokens: effective.maxTokens,
         temperature: effective.temperature,
-        signal,
+        signal: internalSignal,
         onTextChunk,
         stopOnAbortSignal: true,
       };
@@ -899,7 +966,7 @@ function createLocalLlamaManager({
       try {
         responseText = await session.prompt(parsed.lastUserText, promptOptions);
       } catch (err) {
-        if (isAbortError(err, signal)) {
+        if (isAbortError(err, internalSignal)) {
           return {
             content: partial,
             aborted: true,
@@ -912,7 +979,7 @@ function createLocalLlamaManager({
       }
 
       const content = typeof responseText === 'string' ? responseText : String(responseText ?? '');
-      if (signal && signal.aborted) {
+      if (internalSignal.aborted) {
         return {
           content: content || partial,
           aborted: true,
@@ -936,6 +1003,9 @@ function createLocalLlamaManager({
       error = message;
       throw makeLocalError(message, 'local_generation_failed');
     } finally {
+      if (signal && typeof signal.removeEventListener === 'function') {
+        signal.removeEventListener('abort', onCallerAbort);
+      }
       if (session) {
         try {
           if (typeof session.dispose === 'function') {
@@ -945,7 +1015,10 @@ function createLocalLlamaManager({
           // Session disposal is best-effort.
         }
       }
+      activeGenerations.delete(internalController);
+      activeGenerationPromises.delete(internalController);
       busy = false;
+      settleGeneration();
     }
   }
 

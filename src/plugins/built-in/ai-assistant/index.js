@@ -1080,6 +1080,14 @@ class AiAssistantPlugin extends PluginAPI {
           setStatus('');
           showError(result.error);
         } else {
+          if (result && result.status && typeof result.status === 'object') {
+            localStatusCache = result.status;
+          } else if (localStatusCache) {
+            localStatusCache = { ...localStatusCache, loaded: false, gpuBackend: null };
+          } else {
+            localStatusCache = { loaded: false, gpuBackend: null };
+          }
+          updateUsageSummary();
           setStatus('Local model unloaded.');
         }
       } catch (error) {

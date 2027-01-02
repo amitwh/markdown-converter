@@ -206,6 +206,7 @@ function makeHarness({
   detectNvidia,
   execFileImpl,
   env,
+  disposeTimeoutMs,
 } = {}) {
   const fake = createFakeLlamaModule(moduleOptions);
   const fakeFs = createFakeFs(fsOptions);
@@ -223,6 +224,7 @@ function makeHarness({
     detectNvidia: resolvedDetectNvidia,
     execFileImpl,
     env,
+    disposeTimeoutMs,
   });
   return {
     manager,
@@ -241,8 +243,8 @@ function makeHarness({
   };
 }
 
-async function loadedHarness(moduleOptions) {
-  const h = makeHarness({ moduleOptions });
+async function loadedHarness(moduleOptions, managerOptions = {}) {
+  const h = makeHarness({ moduleOptions, ...managerOptions });
   h.manager.saveConfig({ modelPath: MODEL_PATH });
   await h.manager.loadModel();
   return h;
@@ -1060,6 +1062,79 @@ describe('LocalLlama', () => {
       expect(status.loaded).toBe(false);
       expect(h.state.disposeOrder).toEqual(['context', 'model', 'llama']);
     });
+
+    it('aborts an in-flight generation before disposing resources', async () => {
+      let promptStarted;
+      const started = new Promise((resolve) => {
+        promptStarted = resolve;
+      });
+      const h = makeHarness({
+        moduleOptions: {
+          promptHandler: (prompt, promptOptions) =>
+            new Promise((resolve, reject) => {
+              promptOptions.onTextChunk('Partial');
+              const abortError = new Error('The operation was aborted');
+              abortError.name = 'AbortError';
+              promptOptions.signal.addEventListener('abort', () => reject(abortError), {
+                once: true,
+              });
+              promptStarted();
+            }),
+        },
+      });
+      h.manager.saveConfig({ modelPath: MODEL_PATH });
+
+      const gen = h.manager.generate({
+        messages: [{ role: 'user', content: 'go' }],
+        maxTokens: 50,
+      });
+      await started;
+
+      const status = await h.manager.unloadModel();
+      await expect(gen).resolves.toMatchObject({
+        content: 'Partial',
+        aborted: true,
+        stopReason: 'abort',
+      });
+      expect(h.state.disposeOrder).toEqual(['context', 'model', 'llama']);
+      expect(status.loaded).toBe(false);
+      expect(status.error).toBeNull();
+      expect(status.loading).toBe(false);
+    });
+
+    it('bounds disposal with disposeTimeoutMs and still disposes remaining resources', async () => {
+      const h = await loadedHarness(undefined, { disposeTimeoutMs: 20 });
+      h.context.dispose.mockImplementationOnce(() => new Promise(() => {}));
+
+      const started = Date.now();
+      const status = await h.manager.unloadModel();
+      const elapsed = Date.now() - started;
+
+      expect(elapsed).toBeLessThan(1000);
+      expect(status.loaded).toBe(false);
+      expect(status.error).toBeNull();
+      expect(h.state.disposeOrder).toEqual(['model', 'llama']);
+    });
+
+    it('clears a stale error after unload', async () => {
+      const h = makeHarness({
+        moduleOptions: {
+          promptHandler: async () => {
+            throw new Error('prompt exploded');
+          },
+        },
+      });
+      h.manager.saveConfig({ modelPath: MODEL_PATH });
+
+      await expect(
+        h.manager.generate({ messages: [{ role: 'user', content: 'hi' }] })
+      ).rejects.toMatchObject({ code: 'local_generation_failed' });
+      expect(h.manager.getStatus().error).toBe('prompt exploded');
+
+      const status = await h.manager.unloadModel();
+      expect(status.error).toBeNull();
+      expect(status.loaded).toBe(false);
+    });
   });
 
   describe('generate', () => {
@@ -1158,7 +1233,8 @@ describe('LocalLlama', () => {
       expect(call.prompt).toBe('How are you?');
       expect(call.options.maxTokens).toBe(1024);
       expect(call.options.temperature).toBe(0.7);
-      expect(call.options.signal).toBe(controller.signal);
+      expect(call.options.signal).not.toBe(controller.signal);
+      expect(call.options.signal.aborted).toBe(false);
       expect(call.options.stopOnAbortSignal).toBe(true);
       expect(typeof call.options.onTextChunk).toBe('function');
       call.options.onTextChunk(' again');

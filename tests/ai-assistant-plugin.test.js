@@ -500,6 +500,59 @@ describe('AI Assistant plugin — settings modal and chat status', () => {
     expect(overlay.querySelector('[data-role="error"]').textContent).toContain('Model is busy');
   });
 
+  test('Unload model updates the usage summary from the returned status', async () => {
+    const harness = mountPlugin({ provider: 'local-gguf', model: '/models/qwen.gguf' });
+    harness.setLocalStatusResult({
+      loaded: true,
+      gpuBackend: 'cuda',
+      config: { contextSize: 4096, maxTokens: 1024 },
+    });
+    harness.setUnloadModelResult({
+      success: true,
+      status: { loaded: false, gpuBackend: null },
+    });
+    await flush();
+    const container = renderChat(harness.getPanel());
+    const overlay = await openSettings(container);
+    await flush();
+    await flush();
+
+    const usageSummary = () => overlay.querySelector('[data-role="usage-summary"]').textContent;
+    expect(usageSummary()).toContain('loaded (cuda)');
+
+    overlay.querySelector('[data-role="unload-model"]').click();
+    await flush();
+    await flush();
+
+    expect(usageSummary()).toContain('Local GGUF: not loaded');
+    expect(usageSummary()).not.toContain('loaded (cuda)');
+  });
+
+  test('Unload model success without a status object still clears the usage summary', async () => {
+    const harness = mountPlugin({ provider: 'local-gguf', model: '/models/qwen.gguf' });
+    harness.setLocalStatusResult({
+      loaded: true,
+      gpuBackend: 'vulkan',
+      config: { contextSize: 4096, maxTokens: 1024 },
+    });
+    harness.setUnloadModelResult({ success: true });
+    await flush();
+    const container = renderChat(harness.getPanel());
+    const overlay = await openSettings(container);
+    await flush();
+    await flush();
+
+    const usageSummary = () => overlay.querySelector('[data-role="usage-summary"]').textContent;
+    expect(usageSummary()).toContain('loaded (vulkan)');
+
+    overlay.querySelector('[data-role="unload-model"]').click();
+    await flush();
+    await flush();
+
+    expect(usageSummary()).toContain('Local GGUF: not loaded');
+    expect(usageSummary()).not.toContain('loaded (vulkan)');
+  });
+
   test('context and usage settings load, display estimates and persist with local config', async () => {
     const harness = mountPlugin({
       provider: 'local-gguf',
