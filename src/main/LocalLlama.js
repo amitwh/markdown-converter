@@ -826,7 +826,6 @@ function createLocalLlamaManager({
    */
   async function unloadModel() {
     loading = false;
-    busy = false;
 
     // Abort any in-flight generations and wait for them to settle (bounded)
     // before releasing the native resources they are still using.

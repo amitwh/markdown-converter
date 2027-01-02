@@ -34,6 +34,7 @@ const AsciiFontManager = require('./main/AsciiFontManager');
 const BatchJobManager = require('./main/BatchJobManager');
 const Diagnostics = require('./main/Diagnostics');
 const LocalLlama = require('./main/LocalLlama');
+const LocalLlamaHost = require('./main/LocalLlamaHost');
 const MetadataStripper = require('./main/MetadataStripper');
 const ImageOperations = require('./main/ImageOperations');
 const ImageImport = require('./main/ImageImport');
@@ -7038,10 +7039,11 @@ ipcMain.handle('publish:gist', async (event, payload = {}) => {
 // with the same store the rest of the app uses.
 const AiProviders = require('./main/AiProviders');
 
-// Built-in local GGUF engine (node-llama-cpp, MIT). Lazy-loads the native
-// library only when a model is actually loaded/generated, so cold start and
-// non-local providers pay nothing.
-const localLlamaManager = LocalLlama.createLocalLlamaManager({
+// Built-in local GGUF engine (node-llama-cpp, MIT). Runs in a dedicated child
+// process so Unload can terminate it and return every native byte (RAM + VRAM)
+// to the OS. The worker is spawned lazily on the first native operation, so
+// cold start and non-local providers pay nothing.
+const localLlamaManager = LocalLlamaHost.createLocalLlamaHost({
   store,
   fsImpl: fs,
   appVersion: app.getVersion(),
@@ -9278,6 +9280,11 @@ app.on('will-quit', () => {
     }
   }
   registeredGlobalShortcuts.clear();
+  try {
+    localLlamaManager.dispose();
+  } catch {
+    // Local model worker shutdown is best-effort.
+  }
 });
 
 // IPC Handler for loading document templates
